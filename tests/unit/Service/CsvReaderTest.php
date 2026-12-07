@@ -41,7 +41,7 @@ final class CsvReaderTest extends TestCase {
 	 */
 	private const ONE_ROW = self::HEADINGS . "\n"
 		. 'CESFAM de Prueba,Salud,CESFAM,-33.5211,-70.5991,"Avenida Uno 123, local 4",'
-		. "229112233,cesfam@ejemplo.cl,Marcela Ríos,Directora,Lunes a viernes,Sin novedad,"
+		. '229112233,cesfam@ejemplo.cl,Marcela Ríos,Directora,Lunes a viernes,Sin novedad,'
 		. "Catastro municipal,exacta\n";
 
 	public function testAMinimalFileBecomesOneRow(): void {

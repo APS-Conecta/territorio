@@ -7,15 +7,14 @@ namespace OCA\Territorio\Tests\Integration;
 use OCA\Territorio\Db\DatasetMapper;
 use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Db\SubcategoryMapper;
-use OCA\Territorio\Exception\InvalidImportException;
 use OCA\Territorio\Domain\Comuna;
+use OCA\Territorio\Domain\Kind;
+use OCA\Territorio\Exception\InvalidImportException;
 use OCA\Territorio\Service\ComunaConfig;
 use OCA\Territorio\Service\ImportService;
-use OCA\Territorio\Domain\Kind;
 use OCA\Territorio\Service\RegistryService;
 use OCP\IDBConnection;
 use OCP\Server;
-
 use function Territorio\Tools\Comuna\cutComuna;
 
 require_once __DIR__ . '/../../tools/comuna-cut.php';

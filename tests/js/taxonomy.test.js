@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-	categoryColour,
-	colourOf,
-	defaultSubcategoryId,
-	divisionsOf,
 	boundsOf,
 	boundsOfRecords,
+	categoryColour,
+	colourOf,
 	DEFAULT_SECTOR_COLOUR,
+	defaultSubcategoryId,
+	divisionsOf,
 	indexSubcategories,
 	isDivision,
 	isSectorSubcategory,
@@ -172,7 +172,9 @@ describe('what colour stands for a whole Category', () => {
 describe('the extent of a division', () => {
 	const subcategories = indexSubcategories(TAXONOMY)
 	const uv = (id, coordinates) => ({
-		id, subcategoryId: 21, geometry: { type: 'Polygon', coordinates },
+		id,
+		subcategoryId: 21,
+		geometry: { type: 'Polygon', coordinates },
 	})
 
 	/** Opening on the comuna the install serves, measured from its own boundaries. */
@@ -284,8 +286,7 @@ describe('the pictogram a Category carries', () => {
 	 * `undefined` would reach `glyphFor()` as a chosen mark rather than as none.
 	 */
 	it('is null and not undefined when the served tree predates the column', () => {
-		const old = [{ id: 9, slug: 'salud', label: 'Salud', color: '#dc2626',
-			subcategories: [{ id: 91, slug: 'otro', label: 'Otro' }] }]
+		const old = [{ id: 9, slug: 'salud', label: 'Salud', color: '#dc2626', subcategories: [{ id: 91, slug: 'otro', label: 'Otro' }] }]
 
 		expect(indexSubcategories(old).get(91).categoryGlyph).toBe(null)
 	})

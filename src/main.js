@@ -5,9 +5,10 @@ __webpack_public_path__ = window.OC?.linkTo('territorio', 'js/')
 
 import axios from '@nextcloud/axios'
 import { addPasswordConfirmationInterceptors } from '@nextcloud/password-confirmation'
-import '@nextcloud/password-confirmation/style.css'
 import { createApp } from 'vue'
 import App from './App.vue'
+
+import '@nextcloud/password-confirmation/style.css'
 import './lightTheme.css'
 
 /**

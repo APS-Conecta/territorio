@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 import { fold } from '../../src/aps/filters.js'
 
 const corpus = JSON.parse(readFileSync(fileURLToPath(new URL('../../src/aps/fold-corpus.json', import.meta.url))))

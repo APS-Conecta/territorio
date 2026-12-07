@@ -12,7 +12,13 @@
 import { toggleGroup, togglePick } from '../boundaries.js'
 import { partsFrom, withNote, without, withoutNote } from '../limit.js'
 
-/** Clicking a line on the map is the same pick as choosing its name. */
+/**
+ * Clicking a line on the map is the same pick as choosing its name.
+ *
+ * @param draft
+ * @param onScreen
+ * @param id
+ */
 export function togglePicked(draft, onScreen, id) {
 	if (draft?.picked !== undefined) {
 		draft.picked = togglePick(draft.picked, id)
@@ -21,7 +27,13 @@ export function togglePicked(draft, onScreen, id) {
 	}
 }
 
-/** A whole named group, as the picker's checkbox means it. */
+/**
+ * A whole named group, as the picker's checkbox means it.
+ *
+ * @param draft
+ * @param onScreen
+ * @param ids
+ */
 export function togglePickedGroup(draft, onScreen, ids) {
 	if (draft?.picked !== undefined) {
 		draft.picked = toggleGroup(draft.picked, ids)
@@ -30,7 +42,12 @@ export function togglePickedGroup(draft, onScreen, ids) {
 	}
 }
 
-/** A stretch that follows nothing anybody could pick. */
+/**
+ * A stretch that follows nothing anybody could pick.
+ *
+ * @param draft
+ * @param text
+ */
 export function addLimitNote(draft, text) {
 	if (draft?.limit !== undefined) {
 		draft.limit = withNote(draft.limit, text)
@@ -49,6 +66,10 @@ export function addLimitNote(draft, text) {
  * A described row is ONE stretch (#99): removed by the identity it was
  * stamped with, never by its words, which a same-named street beside it —
  * or a second stretch saying the same thing — is still saying.
+ *
+ * @param draft
+ * @param onScreen
+ * @param row
  */
 export function removeLimitPart(draft, onScreen, row) {
 	if (draft?.limit === undefined) {
@@ -89,6 +110,10 @@ export function removeLimitPart(draft, onScreen, row) {
  * because the line that would have closed the small one was missing. The
  * second is silent and wrong, which is the kind this app has been bitten
  * by before.
+ *
+ * @param draft
+ * @param onScreen
+ * @param ids
  */
 export function keepPickedGeometry(draft, onScreen, ids) {
 	const kept = { ...(draft.pickedGeometry ?? {}) }
@@ -114,13 +139,17 @@ export function keepPickedGeometry(draft, onScreen, ids) {
 	draft.pickedGeometry = kept
 }
 
-/** The Limit follows what is picked, keeping what is already written down.
+/**
+ * The Limit follows what is picked, keeping what is already written down.
  *
  * Names are taken from the lines on screen at the moment of picking and
  * then kept, because a Limit outlives the picker: the lines load only
  * while the editor is open and only for the part of the comuna in view
  * (issue #12), so a Limit holding bare ids would read as blanks as soon as
  * anybody scrolled away.
+ *
+ * @param draft
+ * @param onScreen
  */
 export function recordLimit(draft, onScreen) {
 	draft.limit = partsFrom(draft.picked, onScreen, draft.limit ?? [])

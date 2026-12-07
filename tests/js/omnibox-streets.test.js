@@ -27,7 +27,7 @@ const map = read('components/TerritorioMap.vue')
 const app = read('App.vue')
 
 /** The body of one method, from its name to the next method at the same indent. */
-const methodOf = (source, name) => {
+function methodOf(source, name) {
 	const at = source.search(new RegExp(`\\n\\t\\t(async )?${name}\\(`))
 	expect(at, `${name}() is in the file`).toBeGreaterThan(-1)
 	return source.slice(at, source.indexOf('\n\t\t},', at))

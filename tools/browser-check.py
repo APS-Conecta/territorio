@@ -34,10 +34,10 @@ import io
 import json
 import math
 import re
+import struct
 import subprocess
 import sys
 import unicodedata
-import struct
 import uuid
 import zipfile
 import zlib
@@ -45,7 +45,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from playwright.sync_api import sync_playwright
 
 BASE = "http://localhost:8083"
 USER, PASSWORD = "admin", "dev"
@@ -71,7 +72,10 @@ REDESIGN = uuid.uuid4().hex[:6]
 # are the new layout's way to what the old sidebar and Capas column showed at once.
 ONLY = None
 if "--only" in sys.argv:
-    ONLY = sys.argv[sys.argv.index("--only") + 1:][:1] and sys.argv[sys.argv.index("--only") + 1]
+    ONLY = (
+        sys.argv[sys.argv.index("--only") + 1 :][:1]
+        and sys.argv[sys.argv.index("--only") + 1]
+    )
     if ONLY not in ("redesign", "extent", "tiles", "analytics"):
         sys.exit("usage: browser-check.py [--only redesign|extent|tiles|analytics]")
 
@@ -90,6 +94,7 @@ SKIPPED = []
 def skip(reason):
     SKIPPED.append(reason)
     print(f"SKIP  {reason}")
+
 
 # Where this run clicks, nudged so it never lands on what the last run left.
 # Clicking a marker selects that record and clicking inside a polygon selects
@@ -140,12 +145,27 @@ def dismiss_first_run_wizard():
     modal reads — and neither call is fatal: a Nextcloud without the app, or a
     container that is not running, both fail later and more honestly than here.
     """
-    container = ["docker", "compose", "-f", "compose.dev.yaml", "exec", "-T",
-                 "-u", "www-data", "nextcloud", "php", "occ"]
-    for args in (["app:disable", "firstrunwizard"],
-                 ["user:setting", USER, "firstrunwizard", "show", "0"]):
+    container = [
+        "docker",
+        "compose",
+        "-f",
+        "compose.dev.yaml",
+        "exec",
+        "-T",
+        "-u",
+        "www-data",
+        "nextcloud",
+        "php",
+        "occ",
+    ]
+    for args in (
+        ["app:disable", "firstrunwizard"],
+        ["user:setting", USER, "firstrunwizard", "show", "0"],
+    ):
         try:
-            subprocess.run([*container, *args], capture_output=True, timeout=120, check=False)
+            subprocess.run(
+                [*container, *args], capture_output=True, timeout=120, check=False
+            )
         except (subprocess.SubprocessError, OSError):
             return
 
@@ -192,18 +212,26 @@ OSM_GRID = (0xD9, 0xD4, 0xCC)
 
 def osm_tile_png():
     """A 256 x 256 PNG tile in OpenStreetMap's land colour, encoded with the standard library."""
+
     def chunk(kind, data):
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
 
     rows = b"".join(
-        b"\x00" + b"".join(bytes(OSM_GRID if x == 0 or y == 0 else OSM_LAND) for x in range(256))
+        b"\x00"
+        + b"".join(
+            bytes(OSM_GRID if x == 0 or y == 0 else OSM_LAND) for x in range(256)
+        )
         for y in range(256)
     )
     header = struct.pack(">IIBBBBB", 256, 256, 8, 2, 0, 0, 0)
 
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
 
 
 class OsmTiles(list):
@@ -241,9 +269,12 @@ def mock_osm(context):
         if tiles.mode == "down":
             route.fulfill(status=503, body="")
         else:
-            route.fulfill(status=403 if tiles.mode == "blocked" else 200,
-                          content_type="image/png", body=png,
-                          headers={"cache-control": "max-age=3600"})
+            route.fulfill(
+                status=403 if tiles.mode == "blocked" else 200,
+                content_type="image/png",
+                body=png,
+                headers={"cache-control": "max-age=3600"},
+            )
 
     def refuse(route):
         tiles.refused.append(route.request.url)
@@ -283,7 +314,9 @@ def the_basemap_is_painted(page, failures):
     attribution = page.locator(".leaflet-control-attribution")
     painted = attribution.first.inner_text() if attribution.count() > 0 else ""
     if "OpenStreetMap" not in painted:
-        failures.append(f"the map credits {painted!r}, which does not name OpenStreetMap")
+        failures.append(
+            f"the map credits {painted!r}, which does not name OpenStreetMap"
+        )
 
     if page.get_by_text("No se pudo cargar el fondo de mapa").count() > 0:
         failures.append(
@@ -326,7 +359,9 @@ def the_tiles_follow_the_policy(page, tiles, failures):
     try:
         requests = _settled_tile_requests(page, tiles)
     except PlaywrightTimeout:
-        failures.append("no tile painted after a reload, so the tile policy could not be checked")
+        failures.append(
+            "no tile painted after a reload, so the tile policy could not be checked"
+        )
         return
 
     refused = tiles.refused[refused_before:]
@@ -337,12 +372,18 @@ def the_tiles_follow_the_policy(page, tiles, failures):
         )
 
     if not requests:
-        failures.append("a settled load asked for no tile, so the tile policy could not be checked")
+        failures.append(
+            "a settled load asked for no tile, so the tile policy could not be checked"
+        )
         return
 
-    odd = [r.url for r in requests if "?" in r.url or not r.url.startswith(OSM_TILE_PREFIX)]
+    odd = [
+        r.url for r in requests if "?" in r.url or not r.url.startswith(OSM_TILE_PREFIX)
+    ]
     if odd:
-        failures.append(f"{len(odd)} tile request(s) were not the bare https tile URL, e.g. {odd[0]!r}")
+        failures.append(
+            f"{len(odd)} tile request(s) were not the bare https tile URL, e.g. {odd[0]!r}"
+        )
 
     origin = BASE + "/"
     no_referer = [r.url for r in requests if r.headers.get("referer") != origin]
@@ -358,7 +399,9 @@ def the_tiles_follow_the_policy(page, tiles, failures):
             f"limit here is 80 to allow for the view settling",
         )
 
-    policy = page.request.get(f"{BASE}/apps/territorio/").headers.get("content-security-policy", "")
+    policy = page.request.get(f"{BASE}/apps/territorio/").headers.get(
+        "content-security-policy", ""
+    )
     images = re.search(r"img-src ([^;]*)", policy)
     sources = images.group(1).split() if images else []
     if "https://tile.openstreetmap.org" not in sources:
@@ -372,10 +415,19 @@ def the_tiles_follow_the_policy(page, tiles, failures):
 # collapsed, in both themes. The surfaces are OpenStreetMap's land, water and park colours,
 # which are what the credit sits on.
 ATTRIBUTION_VIEWPORTS = [(1400, 900), (810, 900), (640, 900), (360, 740), (320, 568)]
-OSM_SURFACES = {"land": (0xF2, 0xEF, 0xE9), "water": (0xAA, 0xD3, 0xDF), "park": (0xCD, 0xEB, 0xB0)}
-ATTRIBUTION_LINK = '.leaflet-control-attribution a[href="https://www.openstreetmap.org/copyright"]'
-ATTRIBUTION_READING = """() => {
-    const link = document.querySelector('""" + ATTRIBUTION_LINK + """')
+OSM_SURFACES = {
+    "land": (0xF2, 0xEF, 0xE9),
+    "water": (0xAA, 0xD3, 0xDF),
+    "park": (0xCD, 0xEB, 0xB0),
+}
+ATTRIBUTION_LINK = (
+    '.leaflet-control-attribution a[href="https://www.openstreetmap.org/copyright"]'
+)
+ATTRIBUTION_READING = (
+    """() => {
+    const link = document.querySelector('"""
+    + ATTRIBUTION_LINK
+    + """')
     if (link === null) return null
     const control = link.closest('.leaflet-control-attribution')
     const r = link.getBoundingClientRect()
@@ -401,6 +453,7 @@ ATTRIBUTION_READING = """() => {
         hidden: text.visibility !== 'visible' || text.display === 'none',
     }
 }"""
+)
 
 
 def _composite(background, surface):
@@ -430,7 +483,9 @@ def the_attribution_is_visible(page, failures):
         for width, height in ATTRIBUTION_VIEWPORTS:
             page.set_viewport_size({"width": width, "height": height})
             for panel in ("open", "collapsed"):
-                if (toggle.get_attribute("aria-expanded") == "true") != (panel == "open"):
+                if (toggle.get_attribute("aria-expanded") == "true") != (
+                    panel == "open"
+                ):
                     toggle.click()
                     page.wait_for_timeout(450)
 
@@ -439,21 +494,38 @@ def the_attribution_is_visible(page, failures):
                 if reading is None:
                     problems.append(f"{where}: no link to openstreetmap.org/copyright")
                     continue
-                if reading["hidden"] or reading["left"] < 0 or reading["top"] < 0 \
-                        or reading["right"] > reading["width"] or reading["bottom"] > reading["viewportHeight"]:
+                if (
+                    reading["hidden"]
+                    or reading["left"] < 0
+                    or reading["top"] < 0
+                    or reading["right"] > reading["width"]
+                    or reading["bottom"] > reading["viewportHeight"]
+                ):
                     problems.append(f"{where}: the credit is hidden or off screen")
                 if reading["covered"]:
-                    problems.append(f"{where}: something sits over {reading['covered']} of 5 points of the credit")
+                    problems.append(
+                        f"{where}: something sits over {reading['covered']} of 5 points of the credit"
+                    )
                 if reading["filtered"]:
-                    problems.append(f"{where}: an ancestor filters or dims it: {reading['filtered']}")
+                    problems.append(
+                        f"{where}: an ancestor filters or dims it: {reading['filtered']}"
+                    )
                 if reading["fontSize"] < 11:
-                    problems.append(f"{where}: the credit is {reading['fontSize']}px, under 11px")
+                    problems.append(
+                        f"{where}: the credit is {reading['fontSize']}px, under 11px"
+                    )
                 for surface, rgb in OSM_SURFACES.items():
-                    ratio = _contrast(reading["colour"], _composite(reading["background"], rgb))
+                    ratio = _contrast(
+                        reading["colour"], _composite(reading["background"], rgb)
+                    )
                     if ratio < 4.5:
-                        problems.append(f"{where}: contrast {ratio:.2f}:1 over {surface}, under 4.5:1")
+                        problems.append(
+                            f"{where}: contrast {ratio:.2f}:1 over {surface}, under 4.5:1"
+                        )
                 if width == 360 and panel == "open" and scheme == "light":
-                    page.screenshot(path=str(SHOTS / "attribution-360.png"), full_page=False)
+                    page.screenshot(
+                        path=str(SHOTS / "attribution-360.png"), full_page=False
+                    )
 
     page.emulate_media(color_scheme="no-override")
     page.set_viewport_size({"width": 1400, "height": 900})
@@ -486,9 +558,15 @@ def the_search_flies_without_a_tile_storm(page, tiles, failures):
         return
 
     page.wait_for_timeout(3500)
-    asked = [corners for corners in (_tile_corners(r.url) for r in tiles[first:]) if corners is not None]
+    asked = [
+        corners
+        for corners in (_tile_corners(r.url) for r in tiles[first:])
+        if corners is not None
+    ]
     if not asked:
-        failures.append("flying to a search result asked for no tile, so no flight was measured")
+        failures.append(
+            "flying to a search result asked for no tile, so no flight was measured"
+        )
         return
 
     zooms = sorted({corners[0] for corners in asked})
@@ -498,7 +576,9 @@ def the_search_flies_without_a_tile_storm(page, tiles, failures):
             f"(at most 54), and the limit here is 90 to allow for the view settling",
         )
     if len(zooms) > 2:
-        failures.append(f"flying to a search result asked for tiles at zooms {zooms}, not only where it landed")
+        failures.append(
+            f"flying to a search result asked for tiles at zooms {zooms}, not only where it landed"
+        )
 
 
 @contextmanager
@@ -513,7 +593,9 @@ def expected_console_errors(errors, status):
     try:
         yield
     finally:
-        errors[mark:] = [line for line in errors[mark:] if f"status of {status}" not in line]
+        errors[mark:] = [
+            line for line in errors[mark:] if f"status of {status}" not in line
+        ]
 
 
 def the_map_survives_its_tiles_failing_and_recovers(page, tiles, errors, failures):
@@ -538,7 +620,9 @@ def _the_map_survives_its_tiles_failing_and_recovers(page, tiles, failures):
         page.wait_for_selector(OMNIBOX_INPUT, timeout=15_000)
         banner.first.wait_for(timeout=20_000)
     except PlaywrightTimeout:
-        failures.append("with the tile service down, the page showed no note that the basemap could not load")
+        failures.append(
+            "with the tile service down, the page showed no note that the basemap could not load"
+        )
         tiles.mode = "ok"
         return
 
@@ -547,12 +631,16 @@ def _the_map_survives_its_tiles_failing_and_recovers(page, tiles, failures):
     sent = [r.url for r in tiles[first:]]
     retries = len(sent) - len(set(sent))
     if retries > 16:
-        failures.append(f"with the tile service down the page repeated {retries} tile requests; its budget is 16")
+        failures.append(
+            f"with the tile service down the page repeated {retries} tile requests; its budget is 16"
+        )
 
     place = f"Cesfam Rediseño {REDESIGN}"
     titles, problem = _omnibox_pick(page, f"Rediseño {REDESIGN}", place)
     if problem:
-        failures.append(f"with the tile service down the search stopped working: {problem} (rows: {titles})")
+        failures.append(
+            f"with the tile service down the search stopped working: {problem} (rows: {titles})"
+        )
 
     tiles.mode = "ok"
     page.mouse.move(700, 450)
@@ -563,7 +651,9 @@ def _the_map_survives_its_tiles_failing_and_recovers(page, tiles, failures):
         page.wait_for_function(TILE_PAINTED, timeout=10_000, polling=500)
         banner.first.wait_for(state="hidden", timeout=10_000)
     except PlaywrightTimeout:
-        failures.append("when the tile service came back, a pan did not bring the basemap back")
+        failures.append(
+            "when the tile service came back, a pan did not bring the basemap back"
+        )
 
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector(OMNIBOX_INPUT, timeout=15_000)
@@ -617,7 +707,9 @@ def the_instance_starts_without_a_comuna(page, failures):
         }""",
     )
     if chosen is None:
-        failures.append("the page carries no comuna at #initial-state-territorio-comuna")
+        failures.append(
+            "the page carries no comuna at #initial-state-territorio-comuna"
+        )
     elif chosen:
         failures.append(
             "the instance already has a Comuna chosen, which opens the map somewhere these checks "
@@ -642,7 +734,7 @@ def _tile_corners(url):
     if found is None:
         return None
     z, x, y = (int(group) for group in found.groups())
-    n = 2 ** z
+    n = 2**z
 
     def lat(row):
         return math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * row / n))))
@@ -674,7 +766,9 @@ def the_map_opens_on_the_comuna_extent(page, tiles, failures):
         headers={"requesttoken": token, "content-type": "application/json"},
     )
     if not saved.ok:
-        failures.append(f"choosing the comuna {cut} through the settings endpoint answered {saved.status}")
+        failures.append(
+            f"choosing the comuna {cut} through the settings endpoint answered {saved.status}"
+        )
         return
 
     first = len(tiles)
@@ -687,16 +781,23 @@ def the_map_opens_on_the_comuna_extent(page, tiles, failures):
         return
     page.wait_for_timeout(1500)
 
-    opened = [corners for corners in (_tile_corners(request.url) for request in tiles[first:])
-              if corners is not None]
+    opened = [
+        corners
+        for corners in (_tile_corners(request.url) for request in tiles[first:])
+        if corners is not None
+    ]
     if not opened:
         failures.append("the page opened with a comuna chosen and asked for no tile")
         return
 
     zoom = max(corners[0] for corners in opened)
     at_zoom = [corners for corners in opened if corners[0] == zoom]
-    covered = (min(c[1] for c in at_zoom), min(c[2] for c in at_zoom),
-               max(c[3] for c in at_zoom), max(c[4] for c in at_zoom))
+    covered = (
+        min(c[1] for c in at_zoom),
+        min(c[2] for c in at_zoom),
+        max(c[3] for c in at_zoom),
+        max(c[4] for c in at_zoom),
+    )
     centre = ((south + north) / 2, (west + east) / 2)
 
     if not 11 <= zoom <= 15:
@@ -704,7 +805,9 @@ def the_map_opens_on_the_comuna_extent(page, tiles, failures):
             f"the map opened at zoom {zoom} on {name}, whose extent is "
             f"{north - south:.2f} x {east - west:.2f} degrees: a comuna frames at zoom 11 to 15",
         )
-    if not (covered[0] <= centre[1] <= covered[2] and covered[1] <= centre[0] <= covered[3]):
+    if not (
+        covered[0] <= centre[1] <= covered[2] and covered[1] <= centre[0] <= covered[3]
+    ):
         failures.append(
             f"the tiles the map opened on cover lon {covered[0]:.3f}..{covered[2]:.3f}, "
             f"lat {covered[1]:.3f}..{covered[3]:.3f}, which does not contain {name}'s "
@@ -814,7 +917,9 @@ def the_locate_control_can_ask_where_the_person_is(page, errors, failures):
     """
     page.add_init_script(GEOLOCATION_COUNTER)
     response = page.goto(f"{BASE}/apps/territorio/", wait_until="domcontentloaded")
-    policy = response.all_headers().get("feature-policy", "") if response is not None else ""
+    policy = (
+        response.all_headers().get("feature-policy", "") if response is not None else ""
+    )
     if "geolocation 'self'" not in policy:
         failures.append(
             f"the app page's Feature-Policy is {policy!r}, not geolocation 'self' — every "
@@ -874,7 +979,9 @@ def the_locate_control_can_ask_where_the_person_is(page, errors, failures):
             f"were painted",
         )
     if button.get_attribute("aria-pressed") != "true":
-        failures.append("the button is not pressed while the map is following a granted fix")
+        failures.append(
+            "the button is not pressed while the map is following a granted fix"
+        )
     if notice.count() > 0:
         failures.append(
             f"a 30 m fix, which the accuracy gate trusts, still showed "
@@ -889,7 +996,9 @@ def the_locate_control_can_ask_where_the_person_is(page, errors, failures):
             f"stopping left {paths.count() - drawn_before} location path(s) on the map",
         )
     if button.get_attribute("aria-pressed") != "false":
-        failures.append("the button stays pressed after the second click, which is the stop")
+        failures.append(
+            "the button stays pressed after the second click, which is the stop"
+        )
     stopped = gps()
     if (stopped["watch"], stopped["clear"]) != (2, 2):
         failures.append(
@@ -913,8 +1022,10 @@ def the_locate_control_can_ask_where_the_person_is(page, errors, failures):
             if view is None:
                 return False
             lat, lon = _centre(view)
-            return (abs(lat - LOCATION_FIX_ELSEWHERE["latitude"]) <= 0.0001
-                    and abs(lon - LOCATION_FIX_ELSEWHERE["longitude"]) <= 0.0001)
+            return (
+                abs(lat - LOCATION_FIX_ELSEWHERE["latitude"]) <= 0.0001
+                and abs(lon - LOCATION_FIX_ELSEWHERE["longitude"]) <= 0.0001
+            )
 
         if not settles(page, recentred, timeout=6_000):
             failures.append(
@@ -922,10 +1033,14 @@ def the_locate_control_can_ask_where_the_person_is(page, errors, failures):
                 f"not on {LOCATION_FIX_ELSEWHERE} — only the page's first watch recentres (#212)",
             )
         button.click()
-        if not settles(page, lambda: button.get_attribute("aria-pressed") == "false", timeout=6_000):
+        if not settles(
+            page, lambda: button.get_attribute("aria-pressed") == "false", timeout=6_000
+        ):
             failures.append("the button stays pressed after stopping the second watch")
 
-    violations = [line for line in errors[logged_before:] if "ermissions policy" in line]
+    violations = [
+        line for line in errors[logged_before:] if "ermissions policy" in line
+    ]
     if violations:
         failures.append(
             f"the header grants geolocation 'self' but the browser still refused it: "
@@ -945,8 +1060,11 @@ def _holds(view, line):
     """Whether a view VIEW_RECORDER saw has the whole of a line in it, given as
     (latitude, west, east) — the fixture's lines run west to east."""
     latitude, west, east = line
-    return (view["south"] <= latitude <= view["north"]
-            and view["west"] <= west and east <= view["east"])
+    return (
+        view["south"] <= latitude <= view["north"]
+        and view["west"] <= west
+        and east <= view["east"]
+    )
 
 
 def _last_view(page):
@@ -975,7 +1093,9 @@ def save(page, failures, what):
         ".notecard--error, .notecard--warning:not(.territorio-detail__duplicate-alert)",
     )
     if refusal.count() > 0:
-        failures.append(f"saving {what} was refused: {refusal.first.inner_text().strip()}")
+        failures.append(
+            f"saving {what} was refused: {refusal.first.inner_text().strip()}"
+        )
 
 
 def create_a_place(page, name, failures, lat=None, lon=None):
@@ -1011,7 +1131,11 @@ LAYERS_PANEL = ".territorio-layers-panel"
 
 def division_row(page, label):
     """The layers menu's row for one territorial division; the menu has to be open."""
-    return page.locator(f"{LAYERS_PANEL} .territorio-layers-item").filter(has_text=label).last
+    return (
+        page.locator(f"{LAYERS_PANEL} .territorio-layers-item")
+        .filter(has_text=label)
+        .last
+    )
 
 
 def dismiss(page):
@@ -1038,7 +1162,9 @@ def to_list(page):
     # A dialog left open (an import that was only read, say) swallows every click.
     dialog = page.get_by_role("dialog")
     if dialog.count() > 0:
-        dialog.first.get_by_role("button", name=re.compile("Cerrar|Close")).first.click()
+        dialog.first.get_by_role(
+            "button", name=re.compile("Cerrar|Close")
+        ).first.click()
         page.wait_for_timeout(300)
     if page.locator(".territorio-fullscreen-view").count() > 0:
         _pane(page, "Mapa")
@@ -1056,7 +1182,9 @@ def run(check, page, *args, **kwargs):
 def open_optional_fields(page):
     """Manual coordinate/contact checks explicitly expand the optional controls."""
     for title in ("Coordenadas y exactitud", "Contacto (opcional)"):
-        section = page.locator("details.territorio-detail__section").filter(has=page.locator("summary", has_text=title))
+        section = page.locator("details.territorio-detail__section").filter(
+            has=page.locator("summary", has_text=title)
+        )
         if section.count() and section.first.get_attribute("open") is None:
             section.first.locator("summary").click()
 
@@ -1207,7 +1335,13 @@ def _draw(page, name, failures, colour, save_it):
     left, top = MAP_CLEAR["x"] + NUDGE, MAP_CLEAR["y"] + (NUDGE % 60)
     # The first vertex again closes the ring: with no Geoman toolbar there is no
     # Finalizar. The same pixel hits the same marker, so it is no coin toss.
-    for x, y in [(left, top), (left + 110, top), (left + 110, top + 90), (left, top + 90), (left, top)]:
+    for x, y in [
+        (left, top),
+        (left + 110, top),
+        (left + 110, top + 90),
+        (left, top + 90),
+        (left, top),
+    ]:
         canvas.click(position={"x": x, "y": y})
 
     # The sidebar for a Sector carries a colour input and no coordinate fields.
@@ -1268,7 +1402,9 @@ def a_tramo_typed_before_the_first_save_is_kept(page, failures):
 
     picker = page.locator(".territorio-picker")
     if picker.count() == 0:
-        failures.append("a Sector drawn by hand has no Limit picker before its first save")
+        failures.append(
+            "a Sector drawn by hand has no Limit picker before its first save"
+        )
         return
 
     page.get_by_label("Agregar un tramo a mano").fill(tramo)
@@ -1294,7 +1430,9 @@ def a_tramo_typed_before_the_first_save_is_kept(page, failures):
     page.wait_for_timeout(1500)
     kept = page.locator(".territorio-picker__parts li")
     if kept.count() == 0 or tramo not in kept.first.inner_text():
-        failures.append(f"a tramo typed before the first save did not survive it: {tramo!r}")
+        failures.append(
+            f"a tramo typed before the first save did not survive it: {tramo!r}"
+        )
 
     dismiss(page)
     page.locator(SEARCH).fill("")
@@ -1321,8 +1459,10 @@ def a_save_that_lands_after_leaving_the_record_still_lists_it(page, failures):
     page.get_by_label("Latitud").fill(f"-33.5{800 + NUDGE}")
     page.get_by_label("Longitud").fill(f"-70.5{800 + NUDGE}")
 
-    with hold(page, "**/apps/territorio/changes**", "GET"), \
-            hold(page, "**/apps/territorio/features", "POST") as (posts, release):
+    with (
+        hold(page, "**/apps/territorio/changes**", "GET"),
+        hold(page, "**/apps/territorio/features", "POST") as (posts, release),
+    ):
         page.get_by_role("button", name="Guardar").click()
         if not settles(page, lambda: len(posts) == 1, timeout=5_000):
             failures.append("«Guardar» on a new record sent no POST to hold (#198)")
@@ -1336,21 +1476,33 @@ def a_save_that_lands_after_leaving_the_record_still_lists_it(page, failures):
         if not settles(page, lambda: page.locator(ROWS).count() == 0, timeout=2_000):
             failures.append(f"{name!r} was listed before its POST was answered (#198)")
         with page.expect_response(
-            lambda response: response.request.method == "POST"
-            and response.url.endswith("/apps/territorio/features"),
+            lambda response: (
+                response.request.method == "POST"
+                and response.url.endswith("/apps/territorio/features")
+            ),
         ):
             release()
 
         if not settles(page, lambda: page.locator(ROWS).count() > 0, timeout=1_500):
-            failures.append(f"{name!r} saved after its record was left is not in the list (#198)")
+            failures.append(
+                f"{name!r} saved after its record was left is not in the list (#198)"
+            )
         panel = page.locator(".territorio-docked-panel")
-        if (panel.locator(".territorio-main__error").count() > 0
-                or panel.get_by_text("No se pudo guardar").count() > 0):
-            failures.append("a save that succeeded after its record was left reported an error (#198)")
+        if (
+            panel.locator(".territorio-main__error").count() > 0
+            or panel.get_by_text("No se pudo guardar").count() > 0
+        ):
+            failures.append(
+                "a save that succeeded after its record was left reported an error (#198)"
+            )
 
-    saved = [feature for feature in registry_features(page) if feature.get("name") == name]
+    saved = [
+        feature for feature in registry_features(page) if feature.get("name") == name
+    ]
     if len(saved) != 1:
-        failures.append(f"the Registry holds {len(saved)} records named {name!r}, expected 1 (#198)")
+        failures.append(
+            f"the Registry holds {len(saved)} records named {name!r}, expected 1 (#198)"
+        )
 
     page.locator(SEARCH).fill("")
     page.wait_for_timeout(400)
@@ -1370,12 +1522,16 @@ def a_save_that_lands_on_another_record_leaves_it_alone(page, failures):
     a, b = f"Sector a mano {RUN}", f"Sector Navegador {RUN}"
     sector_a, sector_b = registry_feature(page, a), registry_feature(page, b)
     if sector_a is None or sector_b is None:
-        failures.append(f"{a!r} or {b!r} is not in the Registry, so #198's second check did not run")
+        failures.append(
+            f"{a!r} or {b!r} is not in the Registry, so #198's second check did not run"
+        )
         return
 
     picks = any("featureId" in part for part in sector_b.get("limit") or [])
     if not picks:
-        skip(f"{b!r} cites no boundary feature; its picked lines after a late save are unchecked")
+        skip(
+            f"{b!r} cites no boundary feature; its picked lines after a late save are unchecked"
+        )
 
     page.locator(SEARCH).fill(a)
     page.wait_for_timeout(800)
@@ -1383,7 +1539,10 @@ def a_save_that_lands_on_another_record_leaves_it_alone(page, failures):
     page.wait_for_timeout(800)
 
     rows = page.locator('[data-testid="boundary-picker"] .territorio-picker__parts li')
-    with hold(page, f"**/apps/territorio/features/{sector_a['id']}", "PUT") as (puts, release):
+    with hold(page, f"**/apps/territorio/features/{sector_a['id']}", "PUT") as (
+        puts,
+        release,
+    ):
         page.get_by_role("button", name="Guardar").click()
         if not settles(page, lambda: len(puts) == 1, timeout=5_000):
             failures.append(f"«Guardar» on {a!r} sent no PUT to hold (#198)")
@@ -1400,8 +1559,10 @@ def a_save_that_lands_on_another_record_leaves_it_alone(page, failures):
         before = [rows.nth(index).inner_text() for index in range(rows.count())]
 
         with page.expect_response(
-            lambda response: response.request.method == "PUT"
-            and response.url.endswith(f"/apps/territorio/features/{sector_a['id']}"),
+            lambda response: (
+                response.request.method == "PUT"
+                and response.url.endswith(f"/apps/territorio/features/{sector_a['id']}")
+            ),
         ):
             release()
         page.wait_for_timeout(600)
@@ -1409,15 +1570,21 @@ def a_save_that_lands_on_another_record_leaves_it_alone(page, failures):
     field = page.get_by_label("Nombre")
     shown = field.input_value() if field.count() > 0 else None
     if shown != b:
-        failures.append(f"{a!r}'s save landing while {b!r} was open left «Nombre» at {shown!r} (#198)")
+        failures.append(
+            f"{a!r}'s save landing while {b!r} was open left «Nombre» at {shown!r} (#198)"
+        )
     if picks:
         after = [rows.nth(index).inner_text() for index in range(rows.count())]
         if after != before:
-            failures.append(f"{a!r}'s late save changed {b!r}'s Limit rows: {before} became {after} (#198)")
+            failures.append(
+                f"{a!r}'s late save changed {b!r}'s Limit rows: {before} became {after} (#198)"
+            )
 
     stored = (registry_feature(page, a) or {}).get("limit")
     if stored != sector_a.get("limit"):
-        failures.append(f"{a!r}'s Limit is not its own after the late save: {stored} (#198)")
+        failures.append(
+            f"{a!r}'s Limit is not its own after the late save: {stored} (#198)"
+        )
 
     dismiss(page)
     page.locator(SEARCH).fill("")
@@ -1435,7 +1602,9 @@ def clicking_places_the_coordinate(page, failures):
     page.get_by_role("button", name="Agregar", exact=True).click()
     page.get_by_label("Nombre").fill(f"Prueba de clic {RUN}")
 
-    page.locator('[data-testid="map-canvas"]').click(position={"x": MAP_CLEAR["x"] + 100, "y": 300})
+    page.locator('[data-testid="map-canvas"]').click(
+        position={"x": MAP_CLEAR["x"] + 100, "y": 300}
+    )
     page.wait_for_timeout(400)
 
     if page.get_by_label("Latitud").input_value().strip() == "":
@@ -1459,15 +1628,23 @@ def clicking_places_the_coordinate(page, failures):
     create_a_place(page, name, failures)
     before = registry_feature(page, name)
     if before is None:
-        failures.append(f"{name!r} was not saved, so the read-only card click check could not run")
+        failures.append(
+            f"{name!r} was not saved, so the read-only card click check could not run"
+        )
         return
 
     def read_only():
         editar = page.get_by_role("button", name="Editar", exact=True)
-        return editar.count() > 0 and editar.first.is_visible() and page.get_by_label("Latitud").count() == 0
+        return (
+            editar.count() > 0
+            and editar.first.is_visible()
+            and page.get_by_label("Latitud").count() == 0
+        )
 
     def coordinate():
-        return float(page.get_by_label("Latitud").input_value()), float(page.get_by_label("Longitud").input_value())
+        return float(page.get_by_label("Latitud").input_value()), float(
+            page.get_by_label("Longitud").input_value()
+        )
 
     lon0, lat0 = before["geometry"]["coordinates"]
     canvas = page.locator('[data-testid="map-canvas"]')
@@ -1478,10 +1655,14 @@ def clicking_places_the_coordinate(page, failures):
         # own query would also take this run's Sector off the map (#19).
         titles, problem = _omnibox_pick(page, name, name)
         if problem:
-            failures.append(f"{name!r} could not be reopened: {problem} (offered {titles})")
+            failures.append(
+                f"{name!r} could not be reopened: {problem} (offered {titles})"
+            )
             return
         if not read_only():
-            failures.append(f"{name!r} reopened from the search box did not show its read-only card")
+            failures.append(
+                f"{name!r} reopened from the search box did not show its read-only card"
+            )
             return
 
         canvas.click(position=MAP_CLEAR)
@@ -1497,7 +1678,11 @@ def clicking_places_the_coordinate(page, failures):
         save(page, failures, f"{name!r} with no change typed")
         after = registry_feature(page, name) or {}
         for what, was, now in (
-            ("coordinate", before["geometry"]["coordinates"], (after.get("geometry") or {}).get("coordinates")),
+            (
+                "coordinate",
+                before["geometry"]["coordinates"],
+                (after.get("geometry") or {}).get("coordinates"),
+            ),
             ("Sector", before["sectorId"], after.get("sectorId")),
             ("Unidad Vecinal", before["unidadVecinalId"], after.get("unidadVecinalId")),
         ):
@@ -1514,18 +1699,24 @@ def clicking_places_the_coordinate(page, failures):
         page.wait_for_timeout(400)
         field = page.get_by_label("Nombre")
         if field.count() == 0 or field.input_value() != name:
-            failures.append(f"a map click after «Editar» on {name!r} did not stay with its form")
+            failures.append(
+                f"a map click after «Editar» on {name!r} did not stay with its form"
+            )
         else:
             lat, lon = coordinate()
             if abs(lat - lat0) <= 1e-7 or abs(lon - lon0) <= 1e-7:
-                failures.append(f"a map click after «Editar» on {name!r} did not fill «Latitud»/«Longitud»")
+                failures.append(
+                    f"a map click after «Editar» on {name!r} did not fill «Latitud»/«Longitud»"
+                )
         dismiss(page)
 
         # Closed and reopened, the card is read-only again, and a click on a Sector
         # opens it exactly as with no record open.
         titles, problem = _omnibox_pick(page, name, name)
         if problem:
-            failures.append(f"{name!r} could not be reopened: {problem} (offered {titles})")
+            failures.append(
+                f"{name!r} could not be reopened: {problem} (offered {titles})"
+            )
             return
         if not read_only():
             failures.append(f"{name!r} reopened after an edit still showed its form")
@@ -1541,9 +1732,13 @@ def clicking_places_the_coordinate(page, failures):
                 return False
             box, view = largest(shape).bounding_box(), page.viewport_size
             # Clear of the panel and the topbar (MAP_CLEAR), the zoom buttons and the credit.
-            return (box["width"] >= 8 and box["x"] >= MAP_CLEAR["x"] and box["y"] >= MAP_CLEAR["y"]
-                    and box["x"] + box["width"] <= view["width"] - 60
-                    and box["y"] + box["height"] <= view["height"] - 40)
+            return (
+                box["width"] >= 8
+                and box["x"] >= MAP_CLEAR["x"]
+                and box["y"] >= MAP_CLEAR["y"]
+                and box["x"] + box["width"] <= view["width"] - 60
+                and box["y"] + box["height"] <= view["height"] - 40
+            )
 
         for _ in range(9):
             if on_the_map():
@@ -1551,8 +1746,12 @@ def clicking_places_the_coordinate(page, failures):
             page.locator(".leaflet-control-zoom-out").click()
             page.wait_for_timeout(600)
         if not on_the_map():
-            failures.append(f"Sector Navegador {RUN} is not on the map, so the Sector click check could not run")
-            page.screenshot(path=str(SHOTS / "read-only-card-sector-click.png"), full_page=False)
+            failures.append(
+                f"Sector Navegador {RUN} is not on the map, so the Sector click check could not run"
+            )
+            page.screenshot(
+                path=str(SHOTS / "read-only-card-sector-click.png"), full_page=False
+            )
             return
         largest(shape).click(force=True)
         title = page.locator(".territorio-detail__place-title")
@@ -1577,7 +1776,9 @@ def clicking_places_the_coordinate(page, failures):
 def _a_click_opens(page, point, name, when, failures):
     """Click a point on the map and say whether it opened the named record."""
     page.mouse.click(*point)
-    if not settles(page, lambda: page.locator(".territorio-history").count() > 0, timeout=6_000):
+    if not settles(
+        page, lambda: page.locator(".territorio-history").count() > 0, timeout=6_000
+    ):
         failures.append(f"a click on {name!r} {when} opened nothing")
         return
 
@@ -1612,14 +1813,18 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
         # Read before arming: Geoman adds its own working path to the overlay pane.
         path = _only_shape(page, a).first
         box = path.bounding_box()
-        stroke = path.evaluate("(element) => parseFloat(getComputedStyle(element).strokeWidth)")
+        stroke = path.evaluate(
+            "(element) => parseFloat(getComputedStyle(element).strokeWidth)"
+        )
         edge_x = box["x"] + box["width"] - stroke / 2
         mid_y = box["y"] + box["height"] / 2
 
         draw.click()
         page.wait_for_timeout(300)
         if handles.count() != 0:
-            failures.append(f"{handles.count()} vertices on the map before drawing began, so none could be counted")
+            failures.append(
+                f"{handles.count()} vertices on the map before drawing began, so none could be counted"
+            )
             return
 
         # Inside A's fill, 10 px in from its right edge and clear of its corners:
@@ -1628,19 +1833,28 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
         page.wait_for_timeout(400)
         found = []
         if handles.count() != 1:
-            found.append(f"a click inside {a!r} while drawing left {handles.count()} vertex handles on the map, not 1")
+            found.append(
+                f"a click inside {a!r} while drawing left {handles.count()} vertex handles on the map, not 1"
+            )
         else:
             handle = handles.first.bounding_box()
             x, y = handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
             if abs(x - edge_x) > 2 or not box["y"] <= y <= box["y"] + box["height"]:
-                found.append(f"the vertex is at ({x:.0f}, {y:.0f}), not snapped onto {a!r}'s edge at x={edge_x:.0f}")
-        if page.locator(".territorio-history").count() > 0 or page.locator(".territorio-detail__back").count() > 0:
+                found.append(
+                    f"the vertex is at ({x:.0f}, {y:.0f}), not snapped onto {a!r}'s edge at x={edge_x:.0f}"
+                )
+        if (
+            page.locator(".territorio-history").count() > 0
+            or page.locator(".territorio-detail__back").count() > 0
+        ):
             found.append(f"a click inside {a!r} while drawing opened a record")
         if "Cancelar Dibujo" not in draw.inner_text():
             found.append(f"a click inside {a!r} while drawing left drawing mode")
         if found:
             failures.extend(found)
-            page.screenshot(path=str(SHOTS / "draw-inside-a-sector.png"), full_page=False)
+            page.screenshot(
+                path=str(SHOTS / "draw-inside-a-sector.png"), full_page=False
+            )
             return
 
         # Out on clear map, more than the snap distance from A, then the first vertex closes the ring.
@@ -1650,17 +1864,23 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
         try:
             page.wait_for_selector('input[type="color"]', timeout=5_000)
         except PlaywrightTimeout:
-            failures.append(f"a ring begun on {a!r}'s edge did not become a Sector draft")
+            failures.append(
+                f"a ring begun on {a!r}'s edge did not become a Sector draft"
+            )
             return
         if page.locator(".territorio-history").count() > 0:
-            failures.append(f"closing a ring begun on {a!r}'s edge opened an existing record")
+            failures.append(
+                f"closing a ring begun on {a!r}'s edge opened an existing record"
+            )
             return
 
         page.get_by_label("Nombre").fill(b)
         save(page, failures, "the Sector begun on another Sector's edge")
         drawn = registry_feature(page, b)
         if drawn is None or (drawn.get("geometry") or {}).get("type") != "Polygon":
-            failures.append(f"{b!r}, begun on {a!r}'s edge, is not a Polygon in the Registry")
+            failures.append(
+                f"{b!r}, begun on {a!r}'s edge, is not a Polygon in the Registry"
+            )
         dismiss(page)
 
         # Drawing ended, finished or cancelled: a click on A opens it again.
@@ -1738,17 +1958,23 @@ def _click_a_pin(page, pin, what, failures):
             return False
         area, box = canvas.bounding_box(), pin.bounding_box()
         # Clear of the docked panel and the topbar (MAP_CLEAR), and inside the canvas.
-        return box is not None and (area["x"] + MAP_CLEAR["x"] <= box["x"]
-                                    and area["y"] + MAP_CLEAR["y"] <= box["y"]
-                                    and box["x"] + box["width"] <= area["x"] + area["width"]
-                                    and box["y"] + box["height"] <= area["y"] + area["height"])
+        return box is not None and (
+            area["x"] + MAP_CLEAR["x"] <= box["x"]
+            and area["y"] + MAP_CLEAR["y"] <= box["y"]
+            and box["x"] + box["width"] <= area["x"] + area["width"]
+            and box["y"] + box["height"] <= area["y"] + area["height"]
+        )
 
     if not settles(page, reachable, timeout=6_000):
         drawn = pin.count()
         failures.append(
-            f"{what}: {drawn} pins match, " + (f"the one at {pin.bounding_box()} is not on the map canvas "
-                                               f"{canvas.bounding_box()} beside the panel" if drawn == 1
-                                               else "expected exactly one unclustered pin"),
+            f"{what}: {drawn} pins match, "
+            + (
+                f"the one at {pin.bounding_box()} is not on the map canvas "
+                f"{canvas.bounding_box()} beside the panel"
+                if drawn == 1
+                else "expected exactly one unclustered pin"
+            ),
         )
         return False
 
@@ -1771,7 +1997,9 @@ def _a_pin_click_is_a_map_click_while_placing(page, failures):
     plaza, typed = f"Plaza del Navegador {RUN}", f"Prueba de clic {RUN}"
     stored = registry_feature(page, plaza)
     if stored is None:
-        failures.append(f"{plaza!r} is not in the Registry, so the pin click checks could not run")
+        failures.append(
+            f"{plaza!r} is not in the Registry, so the pin click checks could not run"
+        )
         return
     lon0, lat0 = stored["geometry"]["coordinates"]
     title = page.locator(".territorio-detail__place-title")
@@ -1786,11 +2014,18 @@ def _a_pin_click_is_a_map_click_while_placing(page, failures):
 
         page.get_by_role("button", name="Agregar", exact=True).click()
         page.get_by_label("Nombre").fill(typed)
-        if not _click_a_pin(page, page.locator(PIN), f"{plaza!r}'s pin with a new record's form open", failures):
+        if not _click_a_pin(
+            page,
+            page.locator(PIN),
+            f"{plaza!r}'s pin with a new record's form open",
+            failures,
+        ):
             return
 
         open_optional_fields(page)
-        name, lat, lon = (page.get_by_label(label) for label in ("Nombre", "Latitud", "Longitud"))
+        name, lat, lon = (
+            page.get_by_label(label) for label in ("Nombre", "Latitud", "Longitud")
+        )
         if name.count() == 0 or name.input_value() != typed:
             failures.append(
                 f"a click on {plaza!r}'s pin replaced the new record's form with "
@@ -1807,17 +2042,27 @@ def _a_pin_click_is_a_map_click_while_placing(page, failures):
                     f"a click on {plaza!r}'s pin filled «Latitud»/«Longitud» with {placed}, "
                     f"expected its coordinate {lat0}, {lon0} (#196)",
                 )
-        if page.get_by_role("button", name="Editar", exact=True).count() > 0 \
-                or page.locator(".territorio-detail__inspection").count() > 0:
-            failures.append(f"a click on {plaza!r}'s pin with a new record's form open showed a read-only card (#196)")
+        if (
+            page.get_by_role("button", name="Editar", exact=True).count() > 0
+            or page.locator(".territorio-detail__inspection").count() > 0
+        ):
+            failures.append(
+                f"a click on {plaza!r}'s pin with a new record's form open showed a read-only card (#196)"
+            )
         # Cancelled, never saved: «← Volver a la lista» closes the new record's draft.
         dismiss(page)
 
         # With the list showing, the same pin opens its record exactly as before.
-        if _click_a_pin(page, page.locator(PIN), f"{plaza!r}'s pin with no record open", failures) \
-                and not settles(page, lambda: title.count() > 0 and title.first.inner_text().strip() == plaza,
-                                timeout=6_000):
-            failures.append(f"a click on {plaza!r}'s pin with no record open did not open its card")
+        if _click_a_pin(
+            page, page.locator(PIN), f"{plaza!r}'s pin with no record open", failures
+        ) and not settles(
+            page,
+            lambda: title.count() > 0 and title.first.inner_text().strip() == plaza,
+            timeout=6_000,
+        ):
+            failures.append(
+                f"a click on {plaza!r}'s pin with no record open did not open its card"
+            )
     finally:
         dismiss(page)
         page.locator(SEARCH).fill("")
@@ -1836,7 +2081,10 @@ def a_pin_opens_its_record_while_a_place_card_is_open(page, failures):
     that is two pins and never one bubble.
     """
     names = (f"Pin {RUN} A", f"Pin {RUN} B")
-    typed = {names[0]: ("-33.5600000", "-70.5200000"), names[1]: ("-33.5600000", "-70.5182000")}
+    typed = {
+        names[0]: ("-33.5600000", "-70.5200000"),
+        names[1]: ("-33.5600000", "-70.5182000"),
+    }
     for name, (lat, lon) in typed.items():
         create_a_place(page, name, failures, lat=lat, lon=lon)
 
@@ -1846,7 +2094,9 @@ def a_pin_opens_its_record_while_a_place_card_is_open(page, failures):
         page.wait_for_timeout(700)
         row = page.locator(ROWS).filter(has=page.get_by_text(names[0], exact=True))
         if row.count() != 1:
-            failures.append(f"{names[0]!r} is not in the list, so the read-only card pin check could not run")
+            failures.append(
+                f"{names[0]!r} is not in the list, so the read-only card pin check could not run"
+            )
             return
         row.click()
         page.wait_for_timeout(1500)
@@ -1855,21 +2105,36 @@ def a_pin_opens_its_record_while_a_place_card_is_open(page, failures):
         if not settles(page, lambda: selected.count() == 1, timeout=6_000):
             failures.append(f"{names[0]!r} opened from its row did not select its pin")
             return
-        if not _click_a_pin(page, page.locator(f"{PIN}:not(.territorio-pin__dot--selected)"),
-                            f"{names[1]!r}'s pin with {names[0]!r}'s read-only card open", failures):
+        if not _click_a_pin(
+            page,
+            page.locator(f"{PIN}:not(.territorio-pin__dot--selected)"),
+            f"{names[1]!r}'s pin with {names[0]!r}'s read-only card open",
+            failures,
+        ):
             return
 
-        if not settles(page, lambda: title.count() > 0 and title.first.inner_text().strip() == names[1],
-                       timeout=6_000):
+        if not settles(
+            page,
+            lambda: title.count() > 0 and title.first.inner_text().strip() == names[1],
+            timeout=6_000,
+        ):
             failures.append(
                 f"a click on {names[1]!r}'s pin with {names[0]!r}'s read-only card open did not open it: "
                 f"the panel shows {title.first.inner_text().strip() if title.count() > 0 else None!r} (#196, #194)",
             )
 
         lat, lon = typed[names[0]]
-        coordinates = ((registry_feature(page, names[0]) or {}).get("geometry") or {}).get("coordinates")
-        if coordinates is None or abs(coordinates[0] - float(lon)) > 1e-7 or abs(coordinates[1] - float(lat)) > 1e-7:
-            failures.append(f"{names[0]!r} is stored at {coordinates}, not where it was typed: {lon}, {lat}")
+        coordinates = (
+            (registry_feature(page, names[0]) or {}).get("geometry") or {}
+        ).get("coordinates")
+        if (
+            coordinates is None
+            or abs(coordinates[0] - float(lon)) > 1e-7
+            or abs(coordinates[1] - float(lat)) > 1e-7
+        ):
+            failures.append(
+                f"{names[0]!r} is stored at {coordinates}, not where it was typed: {lon}, {lat}"
+            )
     finally:
         for name in names:
             retire_the_runs_record(page, name)
@@ -1886,7 +2151,9 @@ def the_assignment_is_shown_and_not_editable(page, failures):
 
     sidebar = page.locator(".territorio-detail")
     if sidebar.get_by_text("Unidad Vecinal:").count() == 0:
-        failures.append("the sidebar does not say which Unidad Vecinal the record is in")
+        failures.append(
+            "the sidebar does not say which Unidad Vecinal the record is in"
+        )
 
     # The criterion is that there is nowhere to type one. Any input carrying the
     # word would be exactly the promise ADR-0008 says the app cannot keep.
@@ -1915,20 +2182,36 @@ def boundary_features_in_view(page):
     it is on screen wherever opening the Sector put the map. The ids are far
     above any the instance hands out.
     """
+
     def handler(route):
         query = parse_qs(urlparse(route.request.url).query)
-        south, west, north, east = (float(query[key][0]) for key in ("south", "west", "north", "east"))
-        features = [{
-            "id": 900_000_001 + index,
-            "name": name,
-            "geometry": {"type": "LineString", "coordinates": [
-                [west + (east - west) * 0.2, latitude], [east - (east - west) * 0.2, latitude],
-            ]},
-        } for index, (name, latitude) in enumerate(zip(BOUNDARY_NAMES, (
-            south + (north - south) * share for share in (0.35, 0.5, 0.65)
-        )))]
-        route.fulfill(status=200, content_type="application/json",
-                      body=json.dumps({"features": features, "gone": []}))
+        south, west, north, east = (
+            float(query[key][0]) for key in ("south", "west", "north", "east")
+        )
+        features = [
+            {
+                "id": 900_000_001 + index,
+                "name": name,
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [
+                        [west + (east - west) * 0.2, latitude],
+                        [east - (east - west) * 0.2, latitude],
+                    ],
+                },
+            }
+            for index, (name, latitude) in enumerate(
+                zip(
+                    BOUNDARY_NAMES,
+                    (south + (north - south) * share for share in (0.35, 0.5, 0.65)),
+                )
+            )
+        ]
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps({"features": features, "gone": []}),
+        )
 
     page.route(BOUNDARIES_REQUEST, handler)
     try:
@@ -1944,7 +2227,9 @@ def a_failed_catastro_can_be_retried(page, errors, failures):
     console lines are forgiven, and only while the request fails.
     """
     with expected_console_errors(errors, 500):
-        page.route(BOUNDARIES_REQUEST, lambda route: route.fulfill(status=500, body="{}"))
+        page.route(
+            BOUNDARIES_REQUEST, lambda route: route.fulfill(status=500, body="{}")
+        )
         page.locator(SEARCH).fill(f"Sector Navegador {RUN}")
         page.wait_for_timeout(400)
         open_first_row(page)
@@ -1961,7 +2246,11 @@ def a_failed_catastro_can_be_retried(page, errors, failures):
         if "button-vue" not in (retry.get_attribute("class") or ""):
             failures.append("«Reintentar» in the Limit picker is not an NcButton")
         retry.click()
-        if not settles(page, lambda: picker.get_by_text("No se pudieron cargar").count() == 0, timeout=5_000):
+        if not settles(
+            page,
+            lambda: picker.get_by_text("No se pudieron cargar").count() == 0,
+            timeout=5_000,
+        ):
             failures.append("«Reintentar» did not load the catastro's lines")
         page.screenshot(path=str(SHOTS / "map-controls-boundary.png"), full_page=False)
     dismiss(page)
@@ -1999,8 +2288,12 @@ def the_limit_is_picked_by_name_and_by_click(page, failures):
     page.wait_for_timeout(600)
 
     offered = picker.locator(".territorio-picker__suggestions li")
-    if not any(name in text for text in offered.all_inner_texts() for name in BOUNDARY_NAMES):
-        failures.append(f"typing 'a' offered {offered.all_inner_texts()}, none of {BOUNDARY_NAMES}")
+    if not any(
+        name in text for text in offered.all_inner_texts() for name in BOUNDARY_NAMES
+    ):
+        failures.append(
+            f"typing 'a' offered {offered.all_inner_texts()}, none of {BOUNDARY_NAMES}"
+        )
         return
 
     # Picking by name puts it in the Limit…
@@ -2039,7 +2332,9 @@ def the_limit_is_picked_by_name_and_by_click(page, failures):
 
         after = picker.locator(".territorio-picker__parts li")
         if after.count() != 1:
-            failures.append(f"clicking a line picked {after.count()} things, expected 1")
+            failures.append(
+                f"clicking a line picked {after.count()} things, expected 1"
+            )
 
         page.mouse.click(*spot)
         page.wait_for_timeout(500)
@@ -2074,7 +2369,9 @@ def a_pin_opens_a_record_while_the_retired_list_is_shown(page, failures):
 
     shape = page.locator(f'.leaflet-overlay-pane path[stroke="{colour}"]')
     if not settles(page, lambda: shape.count() > 0, timeout=6_000):
-        failures.append(f"{name!r} saved but was not drawn, so the retired-toggle check could not run")
+        failures.append(
+            f"{name!r} saved but was not drawn, so the retired-toggle check could not run"
+        )
         retire_the_runs_record(page, name)
         return
 
@@ -2087,17 +2384,26 @@ def a_pin_opens_a_record_while_the_retired_list_is_shown(page, failures):
     # passes without exercising #67 at all, and the cleanup below then raises on a
     # button that is not there — leaving this run's Sector live on the map, which
     # reassigns every Place inside it (issue #58).
-    if not settles(page, lambda: page.get_by_role("button", name="Ver activos", exact=True).count() > 0):
-        failures.append("«Ver retirados» did not switch the list, so the dead-click check did not run")
+    if not settles(
+        page,
+        lambda: page.get_by_role("button", name="Ver activos", exact=True).count() > 0,
+    ):
+        failures.append(
+            "«Ver retirados» did not switch the list, so the dead-click check did not run"
+        )
         retire_the_runs_record(page, name)
         return
 
     largest(shape).click(force=True)
-    if not settles(page, lambda: page.locator(".territorio-detail").count() > 0, timeout=6_000):
+    if not settles(
+        page, lambda: page.locator(".territorio-detail").count() > 0, timeout=6_000
+    ):
         failures.append(
             "clicking the map with «Ver retirados» on opened nothing — the click is dead (#67)",
         )
-        page.screenshot(path=str(SHOTS / "retired-toggle-dead-click.png"), full_page=False)
+        page.screenshot(
+            path=str(SHOTS / "retired-toggle-dead-click.png"), full_page=False
+        )
     else:
         # And the record it opens has to be savable. `applyIncoming` closed the
         # draft for any record whose retired flag differed from the toggle — which
@@ -2198,21 +2504,23 @@ def the_duplicate_queue_works(page, failures):
 
     # Two records, one coordinate, two names — the first of the two shapes the
     # real data actually contains.
-    geojson = json.dumps({
-        "type": "FeatureCollection",
-        "features": [
-            {
-                "type": "Feature",
-                "properties": {"id": f"nav-{RUN}-a", "name": twin},
-                "geometry": {"type": "Point", "coordinates": [lon, lat]},
-            },
-            {
-                "type": "Feature",
-                "properties": {"id": f"nav-{RUN}-b", "name": partner},
-                "geometry": {"type": "Point", "coordinates": [lon, lat]},
-            },
-        ],
-    }).encode()
+    geojson = json.dumps(
+        {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {"id": f"nav-{RUN}-a", "name": twin},
+                    "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                },
+                {
+                    "type": "Feature",
+                    "properties": {"id": f"nav-{RUN}-b", "name": partner},
+                    "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                },
+            ],
+        }
+    ).encode()
 
     page.get_by_role("button", name="Importar / deshacer").click()
     page.wait_for_timeout(600)
@@ -2220,11 +2528,13 @@ def the_duplicate_queue_works(page, failures):
     # rows: matching is on (Dataset, external id), and an import into the same
     # Dataset would find the twins already there and change nothing.
     page.get_by_label("Conjunto de datos").fill(f"navegador-{RUN}")
-    page.locator('input[type="file"]').set_input_files({
-        "name": f"navegador-{RUN}.geojson",
-        "mimeType": "application/geo+json",
-        "buffer": geojson,
-    })
+    page.locator('input[type="file"]').set_input_files(
+        {
+            "name": f"navegador-{RUN}.geojson",
+            "mimeType": "application/geo+json",
+            "buffer": geojson,
+        }
+    )
     page.wait_for_timeout(500)
     page.get_by_role("button", name="Importar", exact=True).click()
     page.wait_for_timeout(2500)
@@ -2248,9 +2558,11 @@ def the_duplicate_queue_works(page, failures):
     # from some earlier run is a real candidate pair and none of this check's
     # business; asserting on "any card mentioning this name" made the check fail
     # for a queue that was working correctly.
-    card = (page.locator(".territorio-duplicados__pair")
-            .filter(has_text=twin)
-            .filter(has_text=partner))
+    card = (
+        page.locator(".territorio-duplicados__pair")
+        .filter(has_text=twin)
+        .filter(has_text=partner)
+    )
     if card.count() == 0:
         failures.append("the imported pair was not offered in the queue")
         _pane(page, "Mapa")
@@ -2262,15 +2574,20 @@ def the_duplicate_queue_works(page, failures):
 
     # Keep one. The other leaves the Registry, and the pair leaves the queue.
     card.locator(".territorio-duplicados__side").first.get_by_role(
-        "button", name="Revisar fusión con esta ficha",
+        "button",
+        name="Revisar fusión con esta ficha",
     ).click()
     card.get_by_role("button", name="Confirmar fusión", exact=True).click()
 
     if not settles(
         page,
-        lambda: (page.locator(".territorio-duplicados__pair")
-                 .filter(has_text=twin)
-                 .filter(has_text=partner).count() == 0),
+        lambda: (
+            page.locator(".territorio-duplicados__pair")
+            .filter(has_text=twin)
+            .filter(has_text=partner)
+            .count()
+            == 0
+        ),
     ):
         failures.append("the pair is still in the queue after being merged")
 
@@ -2292,8 +2609,11 @@ def exports_ask_for_a_password_only_when_earned(page, failures):
     prompt that appears every time teaches people to type their password without
     reading why, which is the failure the rule exists to avoid.
     """
+
     def open_dialog():
-        page.locator(".territorio-docked-panel").get_by_role("button", name="Exportar", exact=True).click()
+        page.locator(".territorio-docked-panel").get_by_role(
+            "button", name="Exportar", exact=True
+        ).click()
         page.wait_for_timeout(600)
 
     # A record with a telephone number in it, because the criterion is about
@@ -2343,14 +2663,18 @@ def exports_ask_for_a_password_only_when_earned(page, failures):
             # notice here would be a false claim about the clinic's own catastro
             # — and a notice on every file is read as boilerplate, which is how
             # the real one stops being seen.
-            failures.append("an export of local records claimed OpenStreetMap's licence")
+            failures.append(
+                "an export of local records claimed OpenStreetMap's licence"
+            )
 
     # Turning contacts on says so before anything is downloaded.
     open_dialog()
     page.get_by_text("Incluir datos de contacto").click()
     page.wait_for_timeout(300)
     if page.get_by_text("Se le pedirá su contraseña").count() == 0:
-        failures.append("turning on contact details did not say a password would be asked for")
+        failures.append(
+            "turning on contact details did not say a password would be asked for"
+        )
 
     # And it does ask. Nextcloud's own dialog, not one of ours — so this looks
     # for a password field rather than for anything this app renders.
@@ -2358,7 +2682,9 @@ def exports_ask_for_a_password_only_when_earned(page, failures):
     page.wait_for_timeout(2500)
     password = page.locator('input[type="password"]')
     if password.count() == 0:
-        failures.append("a contact-bearing export did not ask for the password (ADR-0006)")
+        failures.append(
+            "a contact-bearing export did not ask for the password (ADR-0006)"
+        )
         page.reload(wait_until="domcontentloaded")
         page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
     else:
@@ -2420,7 +2746,9 @@ def a_kmz_is_that_kml_in_an_archive(page, kml_bytes, failures):
     weaker thing. This is also the one criterion no PHP test can reach — the
     file has to come down the wire, through the route the dialog chose.
     """
-    page.locator(".territorio-docked-panel").get_by_role("button", name="Exportar", exact=True).click()
+    page.locator(".territorio-docked-panel").get_by_role(
+        "button", name="Exportar", exact=True
+    ).click()
     page.wait_for_timeout(600)
     page.get_by_text("KMZ —").click()
     page.wait_for_timeout(300)
@@ -2480,22 +2808,28 @@ def an_export_of_osm_data_names_the_licence(page, failures):
     that stamp is the whole signal.
     """
     name = f"Calle del Navegador {RUN}"
-    geojson = json.dumps({
-        "type": "FeatureCollection",
-        "features": [{
-            "type": "Feature",
-            "properties": {
-                "id": f"osm-{RUN}",
-                "name": name,
-                "source_es": "OpenStreetMap",
-                "source_url": "https://www.openstreetmap.org/way/101",
-            },
-            "geometry": {"type": "Point", "coordinates": [-70.585, -33.525]},
-        }],
-    })
+    geojson = json.dumps(
+        {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "id": f"osm-{RUN}",
+                        "name": name,
+                        "source_es": "OpenStreetMap",
+                        "source_url": "https://www.openstreetmap.org/way/101",
+                    },
+                    "geometry": {"type": "Point", "coordinates": [-70.585, -33.525]},
+                }
+            ],
+        }
+    )
 
     if not import_dataset(geojson, f"osm-{RUN}", boundary=False):
-        skip("could not import an OSM-derived Dataset through occ; the ODbL notice is unchecked")
+        skip(
+            "could not import an OSM-derived Dataset through occ; the ODbL notice is unchecked"
+        )
         return
 
     page.reload(wait_until="domcontentloaded")
@@ -2506,12 +2840,16 @@ def an_export_of_osm_data_names_the_licence(page, failures):
     # says: a notice missing from a file that holds nothing would look identical
     # to a notice the writer failed to emit.
     if registry_feature(page, name) is None:
-        failures.append(f"{name!r} did not reach the Registry, so the ODbL notice was not checked")
+        failures.append(
+            f"{name!r} did not reach the Registry, so the ODbL notice was not checked"
+        )
         return
 
     page.locator(SEARCH).fill(name)
     page.wait_for_timeout(800)
-    page.locator(".territorio-docked-panel").get_by_role("button", name="Exportar", exact=True).click()
+    page.locator(".territorio-docked-panel").get_by_role(
+        "button", name="Exportar", exact=True
+    ).click()
     page.wait_for_timeout(600)
 
     with page.expect_download(timeout=20_000) as download:
@@ -2524,7 +2862,9 @@ def an_export_of_osm_data_names_the_licence(page, failures):
         )
     licence = written.get("license", "")
     if "ODbL" not in licence or "OpenStreetMap" not in licence:
-        failures.append(f"an export of OSM-derived records did not name the licence: {licence!r}")
+        failures.append(
+            f"an export of OSM-derived records did not name the licence: {licence!r}"
+        )
 
     dismiss(page)
     page.locator(SEARCH).fill("")
@@ -2560,8 +2900,13 @@ def the_export_offers_the_live_set_with_retirados_on(page, failures):
     retire_the_runs_record(page, gone)
 
     page.get_by_role("button", name="Ver retirados", exact=True).click()
-    if not settles(page, lambda: page.get_by_role("button", name="Ver activos", exact=True).count() > 0):
-        failures.append("«Ver retirados» did not switch the list, so the export check did not run")
+    if not settles(
+        page,
+        lambda: page.get_by_role("button", name="Ver activos", exact=True).count() > 0,
+    ):
+        failures.append(
+            "«Ver retirados» did not switch the list, so the export check did not run"
+        )
         page.locator(SEARCH).fill("")
         return
 
@@ -2578,16 +2923,22 @@ def the_export_offers_the_live_set_with_retirados_on(page, failures):
         page.wait_for_timeout(600)
         return
 
-    page.locator(".territorio-docked-panel").get_by_role("button", name="Exportar", exact=True).click()
+    page.locator(".territorio-docked-panel").get_by_role(
+        "button", name="Exportar", exact=True
+    ).click()
     page.wait_for_timeout(600)
 
     said = page.locator(".territorio-export__count").inner_text()
     if "1 registro" not in said:
-        failures.append(f"with «Ver retirados» on, the export did not offer the live set: {said!r} (#130)")
+        failures.append(
+            f"with «Ver retirados» on, the export did not offer the live set: {said!r} (#130)"
+        )
     if "2 registro" in said:
         failures.append(f"the export offered the retired record too: {said!r} (#130)")
     if not page.get_by_role("button", name="Exportar", exact=True).last.is_enabled():
-        failures.append("with «Ver retirados» on, the dialog's Exportar button was disabled (#130)")
+        failures.append(
+            "with «Ver retirados» on, the dialog's Exportar button was disabled (#130)"
+        )
 
     # The export dialog is an NcDialog: Escape does not dismiss it and its
     # modal mask keeps intercepting clicks, so close through Cancelar (r18).
@@ -2607,7 +2958,9 @@ def the_administrator_can_read_the_export_log(page, failures):
     also why that one is carried through the password prompt rather than
     cancelled at it.
     """
-    page.goto("http://localhost:8083/settings/admin/territorio", wait_until="domcontentloaded")
+    page.goto(
+        "http://localhost:8083/settings/admin/territorio", wait_until="domcontentloaded"
+    )
     page.wait_for_timeout(2500)
 
     table = page.locator(".territorio-admin__exports")
@@ -2618,7 +2971,9 @@ def the_administrator_can_read_the_export_log(page, failures):
     if table.get_by_text("admin").count() == 0:
         failures.append("the export log does not name who exported")
     if table.get_by_text("búsqueda", exact=False).count() == 0:
-        failures.append("the export log does not say what the export was of (ADR-0006 asks for scope)")
+        failures.append(
+            "the export log does not say what the export was of (ADR-0006 asks for scope)"
+        )
 
     # Back to the app. This is the only check that leaves it, and everything
     # after it assumes the Registry is on screen.
@@ -2640,9 +2995,13 @@ def the_server_refuses_an_unconfirmed_export(page, failures):
     confirmation at all, the way anything but this app's dialog would, and asks
     the server what it does about it (ADR-0006).
     """
-    token = page.evaluate("() => document.head.querySelector('meta[name=csp-nonce]') && window.OC?.requestToken")
+    token = page.evaluate(
+        "() => document.head.querySelector('meta[name=csp-nonce]') && window.OC?.requestToken"
+    )
     if not token:
-        failures.append("could not read the request token; the unconfirmed-export check did not run")
+        failures.append(
+            "could not read the request token; the unconfirmed-export check did not run"
+        )
         return
 
     for path, expected in (
@@ -2744,7 +3103,9 @@ def a_sector_can_be_built_from_picked_lines(page, failures):
         sector = f"Sector Navegador {RUN}"
         titles, problem = _omnibox_pick(page, sector, sector)
         if problem:
-            failures.append(f"{sector!r} could not be opened: {problem} (offered {titles})")
+            failures.append(
+                f"{sector!r} could not be opened: {problem} (offered {titles})"
+            )
             return
         edit(page)
         page.wait_for_timeout(1500)
@@ -2800,7 +3161,9 @@ def a_sector_can_be_built_from_picked_lines(page, failures):
         if picker.get_by_text("Haga clic dentro del sector").count() == 0:
             failures.append("pressing Generar did not ask where the sector is")
 
-        if not _click_a_pin(page, page.locator(PIN), f"{seed!r}'s pin as the seed", failures):
+        if not _click_a_pin(
+            page, page.locator(PIN), f"{seed!r}'s pin as the seed", failures
+        ):
             return
         page.wait_for_timeout(600)
         # The seed, not «open this record»: the Sector's form stays, and no read-only card opens.
@@ -2813,7 +3176,9 @@ def a_sector_can_be_built_from_picked_lines(page, failures):
             return
 
         if page.get_by_text("no cierran", exact=False).count() != 0:
-            failures.append("generating over a closed square said the lines do not close")
+            failures.append(
+                "generating over a closed square said the lines do not close"
+            )
 
         # Saved and read back, because the Sector this opens ALREADY had a shape —
         # it was drawn by hand earlier in this run. "The draft now has a geometry"
@@ -2834,13 +3199,17 @@ def a_sector_can_be_built_from_picked_lines(page, failures):
         if kept.count() == 0:
             failures.append("saving a Sector closed the Limit picker (#49)")
         elif kept.is_disabled():
-            failures.append("saving a Sector lost the shapes of the lines just picked (#49)")
+            failures.append(
+                "saving a Sector lost the shapes of the lines just picked (#49)"
+            )
 
         # #50's middle case, and the only place anything generates one: this save
         # wrote the geometry and the Limit in the same revision. Read here, with the
         # draft still open, because the editable-polygon check below drags a vertex
         # and saves again — which makes it the third case instead.
-        a_sector_says_how_its_boundary_came_to_be(page, "together", failures, open_it=False)
+        a_sector_says_how_its_boundary_came_to_be(
+            page, "together", failures, open_it=False
+        )
     finally:
         dismiss(page)
         page.wait_for_timeout(600)
@@ -2851,8 +3220,14 @@ def a_sector_can_be_built_from_picked_lines(page, failures):
     if corners is None:
         return
 
-    wanted = sorted({(round(west, 2), round(south, 2)), (round(east, 2), round(south, 2)),
-                     (round(east, 2), round(north, 2)), (round(west, 2), round(north, 2))})
+    wanted = sorted(
+        {
+            (round(west, 2), round(south, 2)),
+            (round(east, 2), round(south, 2)),
+            (round(east, 2), round(north, 2)),
+            (round(west, 2), round(north, 2)),
+        }
+    )
     if corners != wanted:
         failures.append(
             f"the generated sector is not the square that was picked: {corners} against {wanted}",
@@ -2913,7 +3288,9 @@ def a_reopened_limit_can_generate_again(page, failures):
     # The whole point of the ticket: no message may blame the streets when the
     # cache was what was empty.
     if page.get_by_text("no cierran", exact=False).count() != 0:
-        failures.append("generating from a reopened Limit still says the lines do not close (#49)")
+        failures.append(
+            "generating from a reopened Limit still says the lines do not close (#49)"
+        )
 
     # Discarded, not saved: the shape it just made is the same square the
     # polygonize check already asserted, and this run has written enough.
@@ -2942,7 +3319,9 @@ def a_generated_polygon_is_editable(page, square, failures):
         return
 
     handle = handles.first.bounding_box()
-    page.mouse.move(handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2)
+    page.mouse.move(
+        handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
+    )
     page.mouse.down()
     # Far enough to change a corner at the zoom the square was fitted to, once rounded.
     page.mouse.move(handle["x"] + 150, handle["y"] + 150, steps=12)
@@ -2979,9 +3358,15 @@ def a_gone_line_says_so_and_keeps_its_name(page, failures):
     design, and every later save of this run's Sector walks through that refusal.
     """
     sector = registry_feature(page, f"Sector Navegador {RUN}")
-    cited = [part["featureId"] for part in (sector or {}).get("limit") or [] if "featureId" in part]
+    cited = [
+        part["featureId"]
+        for part in (sector or {}).get("limit") or []
+        if "featureId" in part
+    ]
     if not cited:
-        skip("this run's Sector cites no boundary feature; the gone-from-cadastre label is unchecked")
+        skip(
+            "this run's Sector cites no boundary feature; the gone-from-cadastre label is unchecked"
+        )
         return
 
     retired = page.evaluate(
@@ -3008,9 +3393,15 @@ def a_gone_line_says_so_and_keeps_its_name(page, failures):
     # the sentence a team says out loud does not change because a cadastre
     # release did. Nothing swept the Sector when the line was retired.
     after = registry_feature(page, f"Sector Navegador {RUN}")
-    still = [part for part in (after or {}).get("limit") or [] if part.get("featureId") == cited[0]]
+    still = [
+        part
+        for part in (after or {}).get("limit") or []
+        if part.get("featureId") == cited[0]
+    ]
     if len(still) != 1 or not still[0].get("name"):
-        failures.append(f"retiring a cited line changed the Sector's Limit: {(after or {}).get('limit')}")
+        failures.append(
+            f"retiring a cited line changed the Sector's Limit: {(after or {}).get('limit')}"
+        )
 
     name = still[0]["name"] if still else None
     rows = page.locator('[data-testid="boundary-picker"] .territorio-picker__parts li')
@@ -3027,12 +3418,20 @@ def a_gone_line_says_so_and_keeps_its_name(page, failures):
     if len(gone) != 1:
         failures.append(f"a Limit part whose line is gone did not say so: {said}")
     elif name is not None and name not in gone[0]:
-        failures.append(f"the gone part lost its name on screen: {gone[0]!r}, expected {name!r}")
+        failures.append(
+            f"the gone part lost its name on screen: {gone[0]!r}, expected {name!r}"
+        )
 
     # And the two answers stay different things. A typed tramo cites nothing, so
     # nothing can make it gone; a picked line that went away is not «a mano».
-    if [text for text in said if "a mano" in text and "ya no está en el catastro" in text]:
-        failures.append(f"one row reads as both typed by hand and gone from the cadastre: {said}")
+    if [
+        text
+        for text in said
+        if "a mano" in text and "ya no está en el catastro" in text
+    ]:
+        failures.append(
+            f"one row reads as both typed by hand and gone from the cadastre: {said}"
+        )
     if not [text for text in said if "a mano" in text]:
         failures.append(f"the hand-typed tramo stopped saying «a mano»: {said}")
 
@@ -3054,7 +3453,9 @@ def a_gone_line_says_so_and_keeps_its_name(page, failures):
         cited[0],
     )
     if restored != 200:
-        failures.append(f"could not restore the line this check retired: HTTP {restored}")
+        failures.append(
+            f"could not restore the line this check retired: HTTP {restored}"
+        )
 
     dismiss(page)
     page.locator(SEARCH).fill("")
@@ -3125,8 +3526,16 @@ def reclaim_the_runs_category(page, category, *names):
             back = page.get_by_role("button", name="Ver activos", exact=True)
             if back.count() > 0:
                 back.first.click()
-                settles(page, lambda: page.get_by_role(
-                    "button", name="Ver retirados", exact=True).count() > 0, timeout=6_000)
+                settles(
+                    page,
+                    lambda: (
+                        page.get_by_role(
+                            "button", name="Ver retirados", exact=True
+                        ).count()
+                        > 0
+                    ),
+                    timeout=6_000,
+                )
 
         page.locator(SEARCH).fill(name)
         page.wait_for_timeout(700)
@@ -3136,8 +3545,14 @@ def reclaim_the_runs_category(page, category, *names):
             # the record is retired, and restoring closes the draft, so the
             # sequence is forced: restore, back to «Ver activos», reopen below.
             page.get_by_role("button", name="Ver retirados", exact=True).first.click()
-            settled = settles(page, lambda: page.get_by_role(
-                "button", name="Ver activos", exact=True).count() > 0, timeout=6_000)
+            settled = settles(
+                page,
+                lambda: (
+                    page.get_by_role("button", name="Ver activos", exact=True).count()
+                    > 0
+                ),
+                timeout=6_000,
+            )
             page.locator(SEARCH).fill(name)
             page.wait_for_timeout(700)
             if not settled or page.locator(ROWS).count() == 0:
@@ -3153,8 +3568,14 @@ def reclaim_the_runs_category(page, category, *names):
             dismiss(page)
             page.wait_for_timeout(300)
             page.get_by_role("button", name="Ver activos", exact=True).first.click()
-            settles(page, lambda: page.get_by_role(
-                "button", name="Ver retirados", exact=True).count() > 0, timeout=6_000)
+            settles(
+                page,
+                lambda: (
+                    page.get_by_role("button", name="Ver retirados", exact=True).count()
+                    > 0
+                ),
+                timeout=6_000,
+            )
             page.wait_for_timeout(400)
 
             page.locator(SEARCH).fill(name)
@@ -3204,7 +3625,9 @@ def exported_corners(page, name, failures):
     """
     page.locator(SEARCH).fill(name)
     page.wait_for_timeout(800)
-    page.locator(".territorio-docked-panel").get_by_role("button", name="Exportar", exact=True).click()
+    page.locator(".territorio-docked-panel").get_by_role(
+        "button", name="Exportar", exact=True
+    ).click()
     page.wait_for_timeout(600)
 
     with page.expect_download(timeout=20_000) as download:
@@ -3219,7 +3642,9 @@ def exported_corners(page, name, failures):
         failures.append(f"expected one polygon named {name!r}, exported {len(shapes)}")
         return None
 
-    return sorted({(round(x, 2), round(y, 2)) for x, y in shapes[0]["geometry"]["coordinates"][0]})
+    return sorted(
+        {(round(x, 2), round(y, 2)) for x, y in shapes[0]["geometry"]["coordinates"][0]}
+    )
 
 
 def the_editor_says_so_when_the_lines_do_not_close(page, failures):
@@ -3301,19 +3726,40 @@ def import_dataset(geojson, dataset, boundary):
     ordinary read — including an export — so a check about what an export
     carries has to ask for an ordinary one.
     """
-    container = ["docker", "compose", "-f", "compose.dev.yaml", "exec", "-T",
-                 "-u", "www-data", "nextcloud"]
+    container = [
+        "docker",
+        "compose",
+        "-f",
+        "compose.dev.yaml",
+        "exec",
+        "-T",
+        "-u",
+        "www-data",
+        "nextcloud",
+    ]
     written = subprocess.run(
         [*container, "sh", "-c", f"cat > /tmp/{dataset}.geojson"],
-        input=geojson.encode(), capture_output=True, timeout=120, check=False,
+        input=geojson.encode(),
+        capture_output=True,
+        timeout=120,
+        check=False,
     )
     if written.returncode != 0:
         return False
 
     done = subprocess.run(
-        [*container, "php", "occ", "territorio:import", f"/tmp/{dataset}.geojson",
-         f"--dataset={dataset}", *(["--boundary"] if boundary else [])],
-        capture_output=True, timeout=300, check=False,
+        [
+            *container,
+            "php",
+            "occ",
+            "territorio:import",
+            f"/tmp/{dataset}.geojson",
+            f"--dataset={dataset}",
+            *(["--boundary"] if boundary else []),
+        ],
+        capture_output=True,
+        timeout=300,
+        check=False,
     )
 
     return done.returncode == 0
@@ -3365,7 +3811,9 @@ def the_limit_is_kept_and_survives_adjustment(page, failures):
     handles = page.locator(".leaflet-marker-pane .marker-icon")
     if handles.count() > 0:
         handle = handles.first.bounding_box()
-        page.mouse.move(handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2)
+        page.mouse.move(
+            handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
+        )
         page.mouse.down()
         page.mouse.move(handle["x"] + 40, handle["y"] + 40, steps=6)
         page.mouse.up()
@@ -3387,7 +3835,12 @@ def the_limit_is_kept_and_survives_adjustment(page, failures):
     if not open_the_runs_sector(page, failures):
         return
 
-    if page.locator('[data-testid="boundary-picker"]').get_by_text(stretch, exact=False).count() == 0:
+    if (
+        page.locator('[data-testid="boundary-picker"]')
+        .get_by_text(stretch, exact=False)
+        .count()
+        == 0
+    ):
         failures.append("adjusting the geometry by hand lost the Limit")
 
     dismiss(page)
@@ -3444,11 +3897,15 @@ def a_sector_says_how_its_boundary_came_to_be(page, state, failures, open_it=Tru
     said = page.locator('[data-testid="boundary-provenance"]')
     # The sentence needs the history, which is fetched after the sidebar opens.
     if not settles(page, lambda: said.count() > 0, timeout=10_000):
-        failures.append(f"the Sector says nothing about how its boundary came to be (#50, {state})")
+        failures.append(
+            f"the Sector says nothing about how its boundary came to be (#50, {state})"
+        )
     else:
         text = said.inner_text().strip()
         if wording not in text:
-            failures.append(f"the Sector says {text!r}, which does not read as {state!r} (#50)")
+            failures.append(
+                f"the Sector says {text!r}, which does not read as {state!r} (#50)"
+            )
         # The keys stopped being mutually exclusive when the adjusted sentence
         # gained its origin clause: «Línea fijada junto con el límite … y guardada
         # de nuevo …» CONTAINS "together"'s whole key, so the key alone lets an
@@ -3465,12 +3922,16 @@ def a_sector_says_how_its_boundary_came_to_be(page, state, failures, open_it=Tru
         # to differ is a defect however accurate its dates are.
         for wrong in ("desfase", "no coinciden", "desajust", "corregir"):
             if wrong in text.lower():
-                failures.append(f"the provenance sentence reads as a defect to fix: {text!r} (#50)")
+                failures.append(
+                    f"the provenance sentence reads as a defect to fix: {text!r} (#50)"
+                )
 
     name = f"Sector Navegador {RUN}"
     feature = registry_feature(page, name)
     if feature is None:
-        failures.append(f"{name!r} is not in the Registry, so its provenance rests on nothing")
+        failures.append(
+            f"{name!r} is not in the Registry, so its provenance rests on nothing"
+        )
     else:
         history = page.evaluate(
             """async (id) => {
@@ -3486,26 +3947,43 @@ def a_sector_says_how_its_boundary_came_to_be(page, state, failures, open_it=Tru
         limit = _last_wrote(history, "limit")
 
         if line is None:
-            failures.append("the stored history records no geometry, so the sentence is derived from nothing (#50)")
+            failures.append(
+                "the stored history records no geometry, so the sentence is derived from nothing (#50)"
+            )
         elif state == "drawn" and any(
-            _wrote(entry, "limit") and entry["revision"] <= line["revision"] for entry in history
+            _wrote(entry, "limit") and entry["revision"] <= line["revision"]
+            for entry in history
         ):
             # A Limit written down AFTER the line still reads «dibujada a mano»,
             # and rightly: generating needs picked lines and saves the two
             # together, so a line written while no Limit stood was drawn. What
             # would make the sentence false is a Limit that already stood.
-            failures.append("the sidebar said hand-drawn while a Limit already stood (#50)")
-        elif state == "together" and (limit is None or limit["revision"] != line["revision"]):
-            failures.append("the sidebar said generated while no stored revision wrote both (#50)")
-        elif state == "adjusted" and (limit is None or line["revision"] <= limit["revision"]):
-            failures.append("the sidebar dated an adjustment the stored history does not show (#50)")
+            failures.append(
+                "the sidebar said hand-drawn while a Limit already stood (#50)"
+            )
+        elif state == "together" and (
+            limit is None or limit["revision"] != line["revision"]
+        ):
+            failures.append(
+                "the sidebar said generated while no stored revision wrote both (#50)"
+            )
+        elif state == "adjusted" and (
+            limit is None or line["revision"] <= limit["revision"]
+        ):
+            failures.append(
+                "the sidebar dated an adjustment the stored history does not show (#50)"
+            )
         elif state == "adjusted" and not any(
-            _wrote(entry, "geometry") and _wrote(entry, "limit") and entry["revision"] <= line["revision"]
+            _wrote(entry, "geometry")
+            and _wrote(entry, "limit")
+            and entry["revision"] <= line["revision"]
             for entry in history
         ):
             # The origin half of the same sentence: it credits the Limit for this
             # boundary, so some revision must have written the two together.
-            failures.append("the sidebar credited the Limit for a line no revision wrote with one (#50)")
+            failures.append(
+                "the sidebar credited the Limit for a line no revision wrote with one (#50)"
+            )
 
     if open_it:
         dismiss(page)
@@ -3521,21 +3999,28 @@ def stored_times_are_shown_in_local_time(page, failures):
     instant, not the string as sent. Read off the API rather than typed in here,
     so the check stands whatever zone the instance and the browser are in.
     """
+
     def local(moment):
         return page.evaluate("(moment) => new Date(moment).toLocaleString()", moment)
 
     def says(where, shown, sent):
         if local(sent) not in shown or sent in shown:
-            failures.append(f"{where} shows {shown!r} for {sent!r}, not the local {local(sent)!r} (#211)")
+            failures.append(
+                f"{where} shows {shown!r} for {sent!r}, not the local {local(sent)!r} (#211)"
+            )
 
     name = f"Sector Navegador {RUN}"
     feature = registry_feature(page, name)
     if feature is None:
-        failures.append(f"{name!r} is not in the Registry, so there is no history to read (#211)")
+        failures.append(
+            f"{name!r} is not in the Registry, so there is no history to read (#211)"
+        )
     elif open_the_runs_sector(page, failures):
         entries = page.locator(".territorio-history__entry")
         if not settles(page, lambda: entries.count() > 0, timeout=10_000):
-            failures.append("the Sector's history shows no entry to read a time off (#211)")
+            failures.append(
+                "the Sector's history shows no entry to read a time off (#211)"
+            )
         else:
             history = page.evaluate(
                 """async (id) => {
@@ -3566,7 +4051,9 @@ def stored_times_are_shown_in_local_time(page, failures):
                 return await response.json()
             }""",
         )
-        says("the newest Import batch", rows.first.inner_text(), batches[0]["startedAt"])
+        says(
+            "the newest Import batch", rows.first.inner_text(), batches[0]["startedAt"]
+        )
     dismiss(page)
     page.wait_for_timeout(400)
 
@@ -3590,28 +4077,41 @@ def an_imported_sector_says_it_came_from_the_catastro(page, failures):
     """
     name = f"Sector Catastro {RUN}"
     south, west, north, east = -33.71, -70.41, -33.70, -70.40
-    geojson = json.dumps({
-        "type": "FeatureCollection",
-        "features": [{
-            "type": "Feature",
-            "properties": {
-                "id": f"catastro-{RUN}",
-                "name": name,
-                # The taxonomy an import files a Sector under — the same pair an
-                # export writes for one, so this is a round trip of real data.
-                "category": "division_territorial",
-                "subcategory": "sector",
-            },
-            "geometry": {
-                "type": "Polygon",
-                "coordinates": [[[west, south], [east, south], [east, north],
-                                 [west, north], [west, south]]],
-            },
-        }],
-    })
+    geojson = json.dumps(
+        {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "id": f"catastro-{RUN}",
+                        "name": name,
+                        # The taxonomy an import files a Sector under — the same pair an
+                        # export writes for one, so this is a round trip of real data.
+                        "category": "division_territorial",
+                        "subcategory": "sector",
+                    },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [
+                            [
+                                [west, south],
+                                [east, south],
+                                [east, north],
+                                [west, north],
+                                [west, south],
+                            ]
+                        ],
+                    },
+                }
+            ],
+        }
+    )
 
     if not import_dataset(geojson, f"catastro-{RUN}", boundary=False):
-        skip("could not import a Sector through occ; the imported-boundary wording is unchecked")
+        skip(
+            "could not import a Sector through occ; the imported-boundary wording is unchecked"
+        )
         return
 
     page.reload(wait_until="domcontentloaded")
@@ -3622,7 +4122,9 @@ def an_imported_sector_says_it_came_from_the_catastro(page, failures):
     # thing about a record which never came from a Dataset proves nothing at all.
     stored = registry_feature(page, name)
     if stored is None:
-        failures.append(f"{name!r} is not in the Registry, so nothing was imported to read (#50)")
+        failures.append(
+            f"{name!r} is not in the Registry, so nothing was imported to read (#50)"
+        )
         return
     if stored.get("datasetId") is None:
         failures.append(
@@ -3634,7 +4136,9 @@ def an_imported_sector_says_it_came_from_the_catastro(page, failures):
     page.locator(SEARCH).fill(name)
     page.wait_for_timeout(800)
     if page.locator(ROWS).count() == 0:
-        failures.append(f"{name!r} is in the Registry but not in the list to open (#50)")
+        failures.append(
+            f"{name!r} is in the Registry but not in the list to open (#50)"
+        )
         page.locator(SEARCH).fill("")
         return
 
@@ -3643,13 +4147,19 @@ def an_imported_sector_says_it_came_from_the_catastro(page, failures):
 
     said = page.locator('[data-testid="boundary-provenance"]')
     if not settles(page, lambda: said.count() > 0, timeout=10_000):
-        failures.append("the imported Sector says nothing about how its boundary came to be (#50)")
+        failures.append(
+            "the imported Sector says nothing about how its boundary came to be (#50)"
+        )
     else:
         text = said.inner_text().strip()
         if "a mano" in text:
-            failures.append(f"an imported boundary is told as hand-drawn: {text!r} (#50)")
+            failures.append(
+                f"an imported boundary is told as hand-drawn: {text!r} (#50)"
+            )
         elif "importada" not in text:
-            failures.append(f"the imported Sector says {text!r}, which does not name the import (#50)")
+            failures.append(
+                f"the imported Sector says {text!r}, which does not name the import (#50)"
+            )
 
     dismiss(page)
     page.locator(SEARCH).fill("")
@@ -3695,11 +4205,16 @@ def the_map_survives_churn(page, errors, failures):
     page.wait_for_timeout(600)
 
     if len(errors) > before:
-        failures.append(f"the map threw while being zoomed and panned: {errors[before:][:2]}")
+        failures.append(
+            f"the map threw while being zoomed and panned: {errors[before:][:2]}"
+        )
 
     # And it is still a map: a handler that threw mid-view-change leaves the
     # layers where they were, so this asks whether anything is drawn at all.
-    if page.locator(MARKERS).count() == 0 and page.locator(".leaflet-tile").count() == 0:
+    if (
+        page.locator(MARKERS).count() == 0
+        and page.locator(".leaflet-tile").count() == 0
+    ):
         failures.append("nothing is drawn on the map after zooming and panning")
 
     dismiss(page)
@@ -3719,7 +4234,9 @@ def search_narrows_everything(page, failures):
 
     def analysis_total():
         _pane(page, "Análisis")
-        total = int(page.locator(".territorio-analisis__result-count strong").inner_text())
+        total = int(
+            page.locator(".territorio-analisis__result-count strong").inner_text()
+        )
         _pane(page, "Mapa")
         return total
 
@@ -3735,11 +4252,15 @@ def search_narrows_everything(page, failures):
             f"{[row.inner_text().splitlines()[0] for row in rows.all()]}",
         )
     if markers.count() != 1:
-        failures.append(f"the map shows {markers.count()} markers, expected the one Place")
+        failures.append(
+            f"the map shows {markers.count()} markers, expected the one Place"
+        )
     counted = analysis_total()
     expected_assets = len(registered_assets(page))
     if counted != expected_assets:
-        failures.append(f"Análisis counted {counted}, expected the complete asset inventory {expected_assets}")
+        failures.append(
+            f"Análisis counted {counted}, expected the complete asset inventory {expected_assets}"
+        )
 
     # Case, in the running app rather than only in the predicate's unit test.
     box.fill(f"sECTOR nAVEGADOR {RUN}")
@@ -3775,7 +4296,9 @@ def search_narrows_everything(page, failures):
     box.fill("")
     page.wait_for_timeout(400)
     if rows.count() != before_rows:
-        failures.append(f"clearing did not restore the list ({rows.count()} vs {before_rows})")
+        failures.append(
+            f"clearing did not restore the list ({rows.count()} vs {before_rows})"
+        )
 
 
 def _folded(value):
@@ -3787,7 +4310,8 @@ def _folded(value):
     being ordered and this says in four lines what is being claimed about them.
     """
     return "".join(
-        character for character in unicodedata.normalize("NFD", value)
+        character
+        for character in unicodedata.normalize("NFD", value)
         if not unicodedata.combining(character)
     ).lower()
 
@@ -3831,7 +4355,11 @@ def _pane(page, name):
 # What `locationQuality` is called on screen, kept in step with QUALITY_LABELS in
 # src/indice.js — the criterion is that the Exactitud column says a word, and a
 # check that read the stored value back off the screen would pass on either.
-QUALITIES = {"exacta": "Exacta", "aproximada": "Aproximada", "sin_coordenada": "Sin coordenada"}
+QUALITIES = {
+    "exacta": "Exacta",
+    "aproximada": "Aproximada",
+    "sin_coordenada": "Sin coordenada",
+}
 
 
 def the_indice_reads_the_registry(page, failures):
@@ -3894,9 +4422,13 @@ def the_indice_reads_the_registry(page, failures):
     registry = {feature["name"]: feature for feature in registry_features(page)}
     for name in names:
         if name not in registry:
-            failures.append(f"the Índice drew a row for {name!r}, which the Registry does not hold")
+            failures.append(
+                f"the Índice drew a row for {name!r}, which the Registry does not hold"
+            )
         elif registry[name]["retired"]:
-            failures.append(f"the Índice drew {name!r}, which is retired — the map would not")
+            failures.append(
+                f"the Índice drew {name!r}, which is retired — the map would not"
+            )
 
     # The criterion: the rendered order IS the order those names sort into.
     if names != sorted(names, key=_folded):
@@ -3910,7 +4442,9 @@ def the_indice_reads_the_registry(page, failures):
 
     page.locator(f'{INDICE} th[data-key="name"] button').click()
     page.wait_for_timeout(200)
-    if [row["name"] for row in _indice_table(page)["rows"]] != sorted(names, key=_folded):
+    if [row["name"] for row in _indice_table(page)["rows"]] != sorted(
+        names, key=_folded
+    ):
         failures.append("a third click on Nombre did not come back to ascending")
 
     # Never an id (the criterion). Checked against what the Registry stored: the
@@ -3925,7 +4459,8 @@ def the_indice_reads_the_registry(page, failures):
         expected = "sin asignar"
         if stored["sectorId"] is not None:
             boundary = next(
-                (f for f in registry.values() if f["id"] == stored["sectorId"]), None,
+                (f for f in registry.values() if f["id"] == stored["sectorId"]),
+                None,
             )
             expected = boundary["name"] if boundary is not None else "sin asignar"
         if row["sector"] != expected:
@@ -3968,8 +4503,9 @@ def the_indice_reads_the_registry(page, failures):
     # A clipped cell still says everything it holds: the native `title` carries
     # the full text, and an empty cell carries no attribute at all — a tooltip
     # on nothing is noise on a table where most cells ARE nothing.
-    cells = page.evaluate(
-        """() => {
+    cells = (
+        page.evaluate(
+            """() => {
             const table = document.querySelector('[data-testid="indice-table"]')
             if (table === null) {
                 return []
@@ -3981,7 +4517,9 @@ def the_indice_reads_the_registry(page, failures):
                 ]),
             ))
         }"""
-    ) or []
+        )
+        or []
+    )
     for row in cells:
         name = row["name"]["text"] if "name" in row else "?"
         for key, cell in row.items():
@@ -4028,10 +4566,14 @@ def the_indice_reads_the_registry(page, failures):
             failures.append("the pinned header scrolled off the pane's left edge")
         loose = [left for left in pinned["firsts"] if abs(left - pinned["corner"]) > 1]
         if loose:
-            failures.append(f"{len(loose)} rows let their first cell off the pinned column")
+            failures.append(
+                f"{len(loose)} rows let their first cell off the pinned column"
+            )
         if pinned["second"] is not None and pinned["second"] >= pinned["corner"] - 1:
             failures.append("scrolling sideways moved nothing under the pinned column")
-    page.evaluate("() => { document.querySelector('.territorio-indice').scrollLeft = 0 }")
+    page.evaluate(
+        "() => { document.querySelector('.territorio-indice').scrollLeft = 0 }"
+    )
     page.set_viewport_size({"width": 1400, "height": 900})
     page.wait_for_timeout(400)
 
@@ -4041,7 +4583,9 @@ def the_indice_reads_the_registry(page, failures):
     indice_columns(page).get_by_text("Nombre", exact=True).click()
     page.wait_for_timeout(200)
     if _indice_table(page)["columns"][0] != "category":
-        failures.append("hiding «Nombre» did not make «Categoría» the first shown column")
+        failures.append(
+            "hiding «Nombre» did not make «Categoría» the first shown column"
+        )
     moved = page.evaluate(
         """() => {
             const table = document.querySelector('[data-testid="indice-table"]')
@@ -4083,11 +4627,15 @@ def the_indice_reads_the_registry(page, failures):
         )
 
     _pane(page, "Análisis")
-    counted = int(page.locator(".territorio-analisis__result-count strong").inner_text())
+    counted = int(
+        page.locator(".territorio-analisis__result-count strong").inner_text()
+    )
     expected_assets = len(registered_assets(page))
     _pane(page, "Índice")
     if counted != expected_assets:
-        failures.append(f"Análisis inherited the map filter: counted {counted}, expected {expected_assets}")
+        failures.append(
+            f"Análisis inherited the map filter: counted {counted}, expected {expected_assets}"
+        )
 
     toggle_division(page, "Sector")
 
@@ -4096,18 +4644,27 @@ def the_indice_reads_the_registry(page, failures):
     # label lookup would find three things.
     remaining = _indice_table(page)["rows"]
     if not remaining:
-        failures.append("the Índice had no row left to open, so opening a record was not checked")
+        failures.append(
+            "the Índice had no row left to open, so opening a record was not checked"
+        )
         box.fill("")
         _pane(page, "Mapa")
         return
 
     opening = remaining[0]["name"]
     page.locator(f"{INDICE} tbody tr").first.click()
-    if not settles(page, lambda: page.locator(".territorio-detail").count() > 0, timeout=6_000):
+    if not settles(
+        page, lambda: page.locator(".territorio-detail").count() > 0, timeout=6_000
+    ):
         failures.append(f"clicking the row for {opening!r} opened nothing")
     else:
         edit(page)
-        opened = page.locator(".territorio-detail").get_by_label("Nombre").input_value().strip()
+        opened = (
+            page.locator(".territorio-detail")
+            .get_by_label("Nombre")
+            .input_value()
+            .strip()
+        )
         if opened != opening:
             failures.append(f"clicking the row for {opening!r} opened {opened!r}")
         page.screenshot(path=str(SHOTS / "indice.png"), full_page=False)
@@ -4174,25 +4731,31 @@ def a_csv_imports_and_says_what_does_not_come_back_in(page, failures):
     if notice.count() != 0:
         failures.append("the CSV notice is shown before a file is even chosen")
 
-    page.locator('input[type="file"]').set_input_files({
-        "name": "algo.geojson",
-        "mimeType": "application/geo+json",
-        "buffer": b'{"type":"FeatureCollection","features":[]}',
-    })
+    page.locator('input[type="file"]').set_input_files(
+        {
+            "name": "algo.geojson",
+            "mimeType": "application/geo+json",
+            "buffer": b'{"type":"FeatureCollection","features":[]}',
+        }
+    )
     page.wait_for_timeout(400)
     if notice.count() != 0:
         failures.append("the CSV notice is shown for a GeoJSON file")
 
     page.get_by_label("Conjunto de datos").fill(f"planilla-{RUN}")
-    page.locator('input[type="file"]').set_input_files({
-        "name": f"planilla-{RUN}.csv",
-        "mimeType": "text/csv",
-        # UTF-8, as a spreadsheet saving for a Spanish locale writes it.
-        "buffer": csv.encode("utf-8"),
-    })
+    page.locator('input[type="file"]').set_input_files(
+        {
+            "name": f"planilla-{RUN}.csv",
+            "mimeType": "text/csv",
+            # UTF-8, as a spreadsheet saving for a Spanish locale writes it.
+            "buffer": csv.encode("utf-8"),
+        }
+    )
     page.wait_for_timeout(500)
     if notice.count() == 0:
-        failures.append("choosing a CSV said nothing about the export not coming back in")
+        failures.append(
+            "choosing a CSV said nothing about the export not coming back in"
+        )
 
     page.get_by_role("button", name="Importar", exact=True).click()
     page.wait_for_timeout(2500)
@@ -4202,11 +4765,15 @@ def a_csv_imports_and_says_what_does_not_come_back_in(page, failures):
 
     stored = registry_feature(page, name)
     if stored is None:
-        failures.append(f"{name!r} is not in the Registry, so the CSV imported nothing (#101)")
+        failures.append(
+            f"{name!r} is not in the Registry, so the CSV imported nothing (#101)"
+        )
         return
 
     if stored.get("datasetId") is None:
-        failures.append(f"{name!r} carries no datasetId, so it is not an imported record (#101)")
+        failures.append(
+            f"{name!r} carries no datasetId, so it is not an imported record (#101)"
+        )
 
     # The decimal comma survived as a coordinate rather than as a shifted column:
     # geometry here is what the Registry stores, not what the file said.
@@ -4220,18 +4787,30 @@ def a_csv_imports_and_says_what_does_not_come_back_in(page, failures):
     # Filed where the typed cells say, not in Sin clasificar. Read off the
     # taxonomy the app serves rather than off a number written here, because the
     # seeded ids are the instance's and not this file's.
-    salud = next((entry for entry in served_taxonomy(page) or [] if entry["slug"] == "salud"), None)
+    salud = next(
+        (entry for entry in served_taxonomy(page) or [] if entry["slug"] == "salud"),
+        None,
+    )
     cesfam = next(
-        (sub for sub in (salud or {}).get("subcategories", []) if sub["slug"] == "cesfam"), None,
+        (
+            sub
+            for sub in (salud or {}).get("subcategories", [])
+            if sub["slug"] == "cesfam"
+        ),
+        None,
     )
     if cesfam is None:
-        failures.append("the app served no «Salud · CESFAM», so nothing could check where the CSV filed")
+        failures.append(
+            "the app served no «Salud · CESFAM», so nothing could check where the CSV filed"
+        )
     elif stored.get("subcategoryId") != cesfam["id"]:
         failures.append(
             f"{name!r} was filed under Subcategory {stored.get('subcategoryId')!r} and not under "
             f"the {cesfam['id']!r} «Salud · CESFAM» the «Salud»/«CESFAM» cells named — a person "
             "typing what the app shows them lands in Sin clasificar (#101)",
         )
+
+
 def a_kmz_imports_like_the_kml_inside_it(page, errors, failures):
     """#103: the dialog takes a KMZ, warns as it does for a KML, and imports it.
 
@@ -4287,13 +4866,17 @@ def a_kmz_imports_like_the_kml_inside_it(page, errors, failures):
     # no longer listed the format — a person choosing the file by hand would not.
     accept = page.locator('input[type="file"]').get_attribute("accept") or ""
     if ".kmz" not in accept:
-        failures.append(f"the import dialog does not offer .kmz in the file picker: {accept!r}")
+        failures.append(
+            f"the import dialog does not offer .kmz in the file picker: {accept!r}"
+        )
 
-    page.locator('input[type="file"]').set_input_files({
-        "name": f"catastro-{RUN}.KMZ",
-        "mimeType": "application/vnd.google-earth.kmz",
-        "buffer": kmz,
-    })
+    page.locator('input[type="file"]').set_input_files(
+        {
+            "name": f"catastro-{RUN}.KMZ",
+            "mimeType": "application/vnd.google-earth.kmz",
+            "buffer": kmz,
+        }
+    )
     page.wait_for_timeout(400)
     if page.get_by_text("No trae teléfono").count() == 0:
         failures.append("choosing a KMZ said nothing about what it cannot carry")
@@ -4312,16 +4895,20 @@ def a_kmz_imports_like_the_kml_inside_it(page, errors, failures):
     if imported is None:
         failures.append(f"the KMZ import left no {name!r} in the Registry")
     elif (imported.get("geometry") or {}).get("type") != "Point":
-        failures.append(f"the record from the KMZ arrived as {imported.get('geometry')!r}")
+        failures.append(
+            f"the record from the KMZ arrived as {imported.get('geometry')!r}"
+        )
 
     # And a `.kmz` that is not an archive is answered with the sentence, not with
     # a stack trace or a silent nothing. Same dialog, still open.
     before = len(errors)
-    page.locator('input[type="file"]').set_input_files({
-        "name": f"roto-{RUN}.kmz",
-        "mimeType": "application/vnd.google-earth.kmz",
-        "buffer": b"no soy un zip",
-    })
+    page.locator('input[type="file"]').set_input_files(
+        {
+            "name": f"roto-{RUN}.kmz",
+            "mimeType": "application/vnd.google-earth.kmz",
+            "buffer": b"no soy un zip",
+        }
+    )
     page.wait_for_timeout(400)
     page.get_by_role("button", name="Importar", exact=True).click()
     page.wait_for_timeout(2000)
@@ -4369,15 +4956,24 @@ def a_file_already_in_files_imports_without_being_uploaded(page, errors, failure
     name = f"Plaza de Archivos {RUN}"
     lat, lon = round(-33.47 - NUDGE / 200, 4), round(-70.47 - NUDGE / 200, 4)
     filename = f"catastro-{RUN}.geojson"
-    geojson = json.dumps({
-        "type": "FeatureCollection",
-        "features": [{
-            "type": "Feature",
-            "geometry": {"type": "Point", "coordinates": [lon, lat]},
-            "properties": {"uid": f"files:{RUN}", "name": name, "category": "salud",
-                           "subcategory": "cesfam", "source": "prueba"},
-        }],
-    })
+    geojson = json.dumps(
+        {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                    "properties": {
+                        "uid": f"files:{RUN}",
+                        "name": name,
+                        "category": "salud",
+                        "subcategory": "cesfam",
+                        "source": "prueba",
+                    },
+                }
+            ],
+        }
+    )
 
     # Into the user's own Files tree, over WebDAV, with the session this browser
     # already has. Not through the app: the criterion is that a file somebody
@@ -4400,7 +4996,9 @@ def a_file_already_in_files_imports_without_being_uploaded(page, errors, failure
     for path, body in ((filename, geojson), (kml_name, '<?xml version="1.0"?><kml/>')):
         written = into_files(path, body)
         if written not in (201, 204):
-            failures.append(f"could not put {path!r} into Files over WebDAV: HTTP {written}")
+            failures.append(
+                f"could not put {path!r} into Files over WebDAV: HTTP {written}"
+            )
             return
 
     closer = page.get_by_role("dialog").get_by_role("button", name="Close")
@@ -4414,14 +5012,18 @@ def a_file_already_in_files_imports_without_being_uploaded(page, errors, failure
 
     # An upload chosen first, so that picking from Files has something stale to
     # clear. Without it the next assertion would pass on an input nobody filled.
-    page.locator('input[type="file"]').set_input_files({
-        "name": f"subido-{RUN}.geojson",
-        "mimeType": "application/geo+json",
-        "buffer": b'{"type":"FeatureCollection","features":[]}',
-    })
+    page.locator('input[type="file"]').set_input_files(
+        {
+            "name": f"subido-{RUN}.geojson",
+            "mimeType": "application/geo+json",
+            "buffer": b'{"type":"FeatureCollection","features":[]}',
+        }
+    )
     page.wait_for_timeout(400)
     if page.locator('input[type="file"]').evaluate("input => input.files.length") != 1:
-        failures.append("the upload control did not take the file this check gave it (#104)")
+        failures.append(
+            "the upload control did not take the file this check gave it (#104)"
+        )
 
     def choose_from_files(wanted):
         """Open core's picker and choose `wanted`; False if the picker is what moved."""
@@ -4441,9 +5043,14 @@ def a_file_already_in_files_imports_without_being_uploaded(page, errors, failure
 
         picker.get_by_text(wanted, exact=False).first.click()
         page.screenshot(path=str(SHOTS / "files-picker.png"), full_page=False)
-        choose = picker.get_by_role("button", name=re.compile(r"^(choose|elegir|select|seleccionar)", re.I))
+        choose = picker.get_by_role(
+            "button",
+            name=re.compile(r"^(choose|elegir|select|seleccionar)", re.IGNORECASE),
+        )
         if choose.count() == 0:
-            failures.append("core's file picker offered no Choose button — see files-picker.png")
+            failures.append(
+                "core's file picker offered no Choose button — see files-picker.png"
+            )
             return False
         choose.first.click()
         page.wait_for_timeout(600)
@@ -4454,7 +5061,9 @@ def a_file_already_in_files_imports_without_being_uploaded(page, errors, failure
     if not choose_from_files(kml_name):
         return
     if page.get_by_text("No trae teléfono").count() == 0:
-        failures.append("a KML chosen from Files said nothing about what it cannot carry (#104)")
+        failures.append(
+            "a KML chosen from Files said nothing about what it cannot carry (#104)"
+        )
     if page.locator('input[type="file"]').evaluate("input => input.files.length") != 0:
         failures.append(
             "choosing from Files left the upload control naming another file, so the "
@@ -4466,12 +5075,18 @@ def a_file_already_in_files_imports_without_being_uploaded(page, errors, failure
     if not choose_from_files(filename):
         return
     if page.get_by_text("No trae teléfono").count() != 0:
-        failures.append("a GeoJSON chosen from Files still raised the KML warning (#104)")
+        failures.append(
+            "a GeoJSON chosen from Files still raised the KML warning (#104)"
+        )
 
     # The dialog says which file it is about to import, and says it as a PATH:
     # that sentence is the difference between a second upload and this slice.
-    if not settles(page, lambda: page.get_by_text("ya está en sus archivos").count() != 0):
-        failures.append("the import dialog never said the chosen file is already in Files")
+    if not settles(
+        page, lambda: page.get_by_text("ya está en sus archivos").count() != 0
+    ):
+        failures.append(
+            "the import dialog never said the chosen file is already in Files"
+        )
 
     page.get_by_role("button", name="Importar", exact=True).click()
     page.wait_for_timeout(2500)
@@ -4479,9 +5094,13 @@ def a_file_already_in_files_imports_without_being_uploaded(page, errors, failure
 
     stored = registry_feature(page, name)
     if stored is None:
-        failures.append(f"{name!r} is not in the Registry: importing from Files wrote nothing (#104)")
+        failures.append(
+            f"{name!r} is not in the Registry: importing from Files wrote nothing (#104)"
+        )
     elif stored.get("datasetId") is None:
-        failures.append(f"{name!r} carries no datasetId, so it is not an imported record (#104)")
+        failures.append(
+            f"{name!r} carries no datasetId, so it is not an imported record (#104)"
+        )
 
     # And a path nobody can reach is the Spanish 422 the dialog shows, never a
     # 500. Posted directly because no picker will offer another user's file.
@@ -4500,9 +5119,13 @@ def a_file_already_in_files_imports_without_being_uploaded(page, errors, failure
         }""",
     )
     if refusal["status"] != 422:
-        failures.append(f"an unreachable path answered HTTP {refusal['status']}, not 422 (#104)")
+        failures.append(
+            f"an unreachable path answered HTTP {refusal['status']}, not 422 (#104)"
+        )
     elif "Nextcloud" not in (refusal["body"].get("message") or ""):
-        failures.append(f"the refusal for an unreachable path reads {refusal['body']!r} (#104)")
+        failures.append(
+            f"the refusal for an unreachable path reads {refusal['body']!r} (#104)"
+        )
 
     # The refusal IS an HTTP 422 and the browser logs every failed response as a
     # console error, which main()'s run-wide gate would then report. Exactly the
@@ -4536,18 +5159,35 @@ def occ_import_names_the_formats_it_takes(failures):
     is told, and only the command can say what it prints.
     """
     printed = subprocess.run(
-        ["docker", "compose", "-f", "compose.dev.yaml", "exec", "-T", "-u", "www-data",
-         "nextcloud", "php", "occ", "territorio:import", "--help"],
-        capture_output=True, timeout=120, check=False,
+        [
+            "docker",
+            "compose",
+            "-f",
+            "compose.dev.yaml",
+            "exec",
+            "-T",
+            "-u",
+            "www-data",
+            "nextcloud",
+            "php",
+            "occ",
+            "territorio:import",
+            "--help",
+        ],
+        capture_output=True,
+        timeout=120,
+        check=False,
     )
     if printed.returncode != 0:
-        skip("occ territorio:import --help did not run, so the formats it names are unchecked")
+        skip(
+            "occ territorio:import --help did not run, so the formats it names are unchecked"
+        )
         return
 
     if "KMZ" not in printed.stdout.decode(errors="replace"):
-        failures.append("occ territorio:import does not name KMZ among the formats it takes")
-
-
+        failures.append(
+            "occ territorio:import does not name KMZ among the formats it takes"
+        )
 
 
 def kml_says_what_it_cannot_carry(page, failures):
@@ -4564,20 +5204,24 @@ def kml_says_what_it_cannot_carry(page, failures):
         failures.append("the KML warning is shown before a file is even chosen")
 
     # A GeoJSON must not raise it either, or the warning means nothing.
-    page.locator('input[type="file"]').set_input_files({
-        "name": "algo.geojson",
-        "mimeType": "application/geo+json",
-        "buffer": b'{"type":"FeatureCollection","features":[]}',
-    })
+    page.locator('input[type="file"]').set_input_files(
+        {
+            "name": "algo.geojson",
+            "mimeType": "application/geo+json",
+            "buffer": b'{"type":"FeatureCollection","features":[]}',
+        }
+    )
     page.wait_for_timeout(400)
     if warning.count() != 0:
         failures.append("the KML warning is shown for a GeoJSON file")
 
-    page.locator('input[type="file"]').set_input_files({
-        "name": "mymaps.kml",
-        "mimeType": "application/vnd.google-earth.kml+xml",
-        "buffer": b'<?xml version="1.0"?><kml/>',
-    })
+    page.locator('input[type="file"]').set_input_files(
+        {
+            "name": "mymaps.kml",
+            "mimeType": "application/vnd.google-earth.kml+xml",
+            "buffer": b'<?xml version="1.0"?><kml/>',
+        }
+    )
     page.wait_for_timeout(400)
     if warning.count() == 0:
         failures.append("choosing a KML said nothing about what it cannot carry")
@@ -4617,7 +5261,9 @@ def a_pin_says_what_kind_of_place_it_is(page, failures):
     """
     salud = _served_categories(page).get("salud")
     if salud is None:
-        failures.append("the app serves no 'salud' Category, so the glyph check could not run")
+        failures.append(
+            "the app serves no 'salud' Category, so the glyph check could not run"
+        )
         return
 
     name = f"CESFAM del Navegador {RUN}"
@@ -4642,7 +5288,9 @@ def a_pin_says_what_kind_of_place_it_is(page, failures):
 
     stored = registry_feature(page, name)
     if stored is None:
-        failures.append(f"{name!r} did not reach the Registry, so its pin was not checked")
+        failures.append(
+            f"{name!r} did not reach the Registry, so its pin was not checked"
+        )
         return
 
     # Narrow the map to this one record: a pin inside a cluster is not rendered.
@@ -4717,7 +5365,9 @@ def a_pin_says_what_kind_of_place_it_is(page, failures):
     # and no assertion settles it. Saved over live OSM tiles, with the map
     # narrowed to this one record, so whoever lands it can look and say what they
     # saw — per the slice contract, and per #37's own "confirmed by a person".
-    page.locator('[data-testid="map-canvas"]').screenshot(path=str(SHOTS / "pin-legibility.png"))
+    page.locator('[data-testid="map-canvas"]').screenshot(
+        path=str(SHOTS / "pin-legibility.png")
+    )
 
     # Retired again, so this run still leaves behind exactly the Place and the
     # Sector that the later count assertions are written against. Retiring rather
@@ -4821,7 +5471,10 @@ def _pick(page, label, option, failures, what):
         if settles(page, offered, timeout=5_000):
             field.press("Enter")
             page.wait_for_timeout(300)
-            if any(option in said for said in page.locator(".vs__selected").all_text_contents()):
+            if any(
+                option in said
+                for said in page.locator(".vs__selected").all_text_contents()
+            ):
                 return True
         # The dropdown's state is unknown here (a failed Enter may have closed
         # it), and an Escape pressed on a closed select bubbles into the
@@ -4847,11 +5500,15 @@ def _ring_segments(gradient):
     loudly instead of measuring as zero.
     """
     text = gradient or ""
-    colours = [(m.start(), _as_hex(m.group(0))) for m in re.finditer(r"rgba?\([^)]*\)", text)]
+    colours = [
+        (m.start(), _as_hex(m.group(0))) for m in re.finditer(r"rgba?\([^)]*\)", text)
+    ]
     positions = []
     for match in re.finditer(r"(-?[\d.]+)(deg|%|turn)", text):
         value, unit = float(match.group(1)), match.group(2)
-        positions.append((match.start(), {"%": value, "deg": value / 3.6, "turn": value * 100}[unit]))
+        positions.append(
+            (match.start(), {"%": value, "deg": value / 3.6, "turn": value * 100}[unit])
+        )
 
     if not colours or re.search(r"[\d.]+(grad|rad)\b", text):
         return None
@@ -4907,7 +5564,9 @@ def the_exactitud_is_drawn_on_the_pin(page, failures):
     for name, quality in expected.items():
         stored = registry_feature(page, name)
         if stored is None:
-            failures.append(f"{name!r} did not reach the Registry, so its ring was not checked")
+            failures.append(
+                f"{name!r} did not reach the Registry, so its ring was not checked"
+            )
             return
         if stored.get("locationQuality") != quality:
             failures.append(
@@ -4921,9 +5580,11 @@ def the_exactitud_is_drawn_on_the_pin(page, failures):
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
         page.wait_for_timeout(300)
-        backgrounds[scheme] = _as_hex(page.evaluate(
-            "() => getComputedStyle(document.body).getPropertyValue('--color-main-background')",
-        ))
+        backgrounds[scheme] = _as_hex(
+            page.evaluate(
+                "() => getComputedStyle(document.body).getPropertyValue('--color-main-background')",
+            )
+        )
 
         for name, quality in expected.items():
             _only_on_the_map(page, name)
@@ -4955,7 +5616,8 @@ def the_exactitud_is_drawn_on_the_pin(page, failures):
 
             if quality == "aproximada":
                 page.locator('[data-testid="map-canvas"]').screenshot(
-                    path=str(SHOTS / f"approximate-pin-{scheme}.png"))
+                    path=str(SHOTS / f"approximate-pin-{scheme}.png")
+                )
 
     page.emulate_media(color_scheme="no-override")
     page.locator(SEARCH).fill("")
@@ -4965,8 +5627,10 @@ def the_exactitud_is_drawn_on_the_pin(page, failures):
     # on the instance, `prefers-color-scheme` switches nothing and the loop above
     # checked one theme twice.
     if backgrounds["light"] == backgrounds["dark"]:
-        skip("the dashed ring was only checked in one theme: this instance pins a theme, so "
-             "prefers-color-scheme does not switch it")
+        skip(
+            "the dashed ring was only checked in one theme: this instance pins a theme, so "
+            "prefers-color-scheme does not switch it"
+        )
 
 
 def a_cluster_says_what_is_under_it(page, failures):
@@ -4992,8 +5656,10 @@ def a_cluster_says_what_is_under_it(page, failures):
     served = _served_categories(page)
     salud, educacion = served.get("salud"), served.get("educacion")
     if salud is None or educacion is None:
-        failures.append("the app serves no 'salud'/'educacion' Category, so the cluster check "
-                        "could not run")
+        failures.append(
+            "the app serves no 'salud'/'educacion' Category, so the cluster check "
+            "could not run"
+        )
         return
 
     _only_on_the_map(page, f"Cúmulo {RUN}")
@@ -5083,9 +5749,11 @@ def a_cluster_says_what_is_under_it(page, failures):
             f"the cluster's ring is {painted['gradient']!r}, which holds no readable colour "
             f"stops — the bubble is not segmented by Category at all (#22)",
         )
-    elif ([band[0] for band in bands] != [colour for colour, _, _ in expected]
-            or any(abs(band[index] - want[index]) > 0.6
-                   for band, want in zip(bands, expected) for index in (1, 2))):
+    elif [band[0] for band in bands] != [colour for colour, _, _ in expected] or any(
+        abs(band[index] - want[index]) > 0.6
+        for band, want in zip(bands, expected)
+        for index in (1, 2)
+    ):
         failures.append(
             f"a cluster of two Salud and one Educación draws {bands}, expected {expected} — "
             f"the bands are what say which Categories are under it, in what proportion",
@@ -5103,9 +5771,15 @@ def a_cluster_says_what_is_under_it(page, failures):
                 f"the cluster's ring paints {reused}, which markercluster uses for its own "
                 f"count buckets — a hue that means a number is back on the map (#22)",
             )
-    for bucket in ("marker-cluster-small", "marker-cluster-medium", "marker-cluster-large"):
+    for bucket in (
+        "marker-cluster-small",
+        "marker-cluster-medium",
+        "marker-cluster-large",
+    ):
         if page.locator(f".{bucket}").count() > 0:
-            failures.append(f"the map still draws a {bucket} bubble: hue is carrying the count again")
+            failures.append(
+                f"the map still draws a {bucket} bubble: hue is carrying the count again"
+            )
 
     if painted["border"] != "dashed":
         failures.append(
@@ -5116,9 +5790,13 @@ def a_cluster_says_what_is_under_it(page, failures):
     # The count in ink on the theme's own paper: the pair that is legible in both
     # themes by construction, and that no Category colour can be mistaken for.
     if painted["ink"] == painted["paper"]:
-        failures.append(f"the cluster's count is {painted['ink']} on {painted['paper']} — invisible")
+        failures.append(
+            f"the cluster's count is {painted['ink']} on {painted['paper']} — invisible"
+        )
 
-    page.locator('[data-testid="map-canvas"]').screenshot(path=str(SHOTS / "cluster-ring.png"))
+    page.locator('[data-testid="map-canvas"]').screenshot(
+        path=str(SHOTS / "cluster-ring.png")
+    )
 
     # Now open it: what falls out is `getAllChildMarkers()`, drawn.
     pins = page.locator(".territorio-pin__dot")
@@ -5137,7 +5815,9 @@ def a_cluster_says_what_is_under_it(page, failures):
         )
     else:
         children = sorted(
-            _as_hex(pins.nth(index).evaluate("dot => getComputedStyle(dot).backgroundColor"))
+            _as_hex(
+                pins.nth(index).evaluate("dot => getComputedStyle(dot).backgroundColor")
+            )
             for index in range(3)
         )
         wanted = sorted([salud.lower(), salud.lower(), educacion.lower()])
@@ -5154,7 +5834,11 @@ def a_cluster_says_what_is_under_it(page, failures):
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
     page.wait_for_timeout(1000)
 
-    for name in (f"Cúmulo {RUN} aproximado", f"Cúmulo {RUN} exacto", f"Cúmulo {RUN} colegio"):
+    for name in (
+        f"Cúmulo {RUN} aproximado",
+        f"Cúmulo {RUN} exacto",
+        f"Cúmulo {RUN} colegio",
+    ):
         retire_the_runs_record(page, name)
 
 
@@ -5240,7 +5924,9 @@ def a_sector_can_be_reached_and_opened_with_the_keyboard(page, failures):
     # else entirely.
     stored = registry_feature(page, name)
     if stored is None:
-        failures.append(f"{name!r} did not reach the Registry, so the keyboard check could not run")
+        failures.append(
+            f"{name!r} did not reach the Registry, so the keyboard check could not run"
+        )
         retire_the_runs_record(page, name)
         return
 
@@ -5252,7 +5938,9 @@ def a_sector_can_be_reached_and_opened_with_the_keyboard(page, failures):
 
     shape = page.locator(f'.leaflet-overlay-pane path[stroke="{colour}"]')
     if not settles(page, lambda: shape.count() > 0, timeout=6_000):
-        failures.append(f"{name!r} is in the Registry but drew no shape, so it could not be tabbed to")
+        failures.append(
+            f"{name!r} is in the Registry but drew no shape, so it could not be tabbed to"
+        )
         page.locator(SEARCH).fill("")
         retire_the_runs_record(page, name)
         return
@@ -5275,7 +5963,9 @@ def a_sector_can_be_reached_and_opened_with_the_keyboard(page, failures):
             f"{stored['name']!r} — a screen reader would name the wrong record",
         )
     if reached["role"] != "button":
-        failures.append(f"the focused Sector carries role={reached['role']!r}, not 'button'")
+        failures.append(
+            f"the focused Sector carries role={reached['role']!r}, not 'button'"
+        )
 
     # Reaching it is not the same as having a tab stop, measured here: Chromium
     # gives sequential focus to a bare SVG `<path>` in a Leaflet pane with no
@@ -5305,27 +5995,43 @@ def a_sector_can_be_reached_and_opened_with_the_keyboard(page, failures):
                 f"the focused Sector has no visible focus ring in the {scheme} theme "
                 f"(outline: {outline!r})",
             )
-        page.screenshot(path=str(SHOTS / f"keyboard-focus-{scheme}.png"), full_page=False)
+        page.screenshot(
+            path=str(SHOTS / f"keyboard-focus-{scheme}.png"), full_page=False
+        )
 
     page.emulate_media(color_scheme="no-override")
     page.wait_for_timeout(300)
     if backgrounds["light"] == backgrounds["dark"]:
-        skip("the focus ring was only seen in one theme: this instance pins a theme, so "
-             "prefers-color-scheme does not switch it")
+        skip(
+            "the focus ring was only seen in one theme: this instance pins a theme, so "
+            "prefers-color-scheme does not switch it"
+        )
 
     # Tab has to keep going. A shape that swallowed the key would strand a
     # keyboard user on the map with the rest of the app behind it.
     page.keyboard.press("Tab")
     after = _focused(page)
-    if after is not None and after["stroke"] == colour and after["label"] == stored["name"]:
-        failures.append("Tab does not move on from a focused Sector — the map traps the keyboard")
+    if (
+        after is not None
+        and after["stroke"] == colour
+        and after["label"] == stored["name"]
+    ):
+        failures.append(
+            "Tab does not move on from a focused Sector — the map traps the keyboard"
+        )
     page.keyboard.press("Shift+Tab")
     if (_focused(page) or {}).get("label") != stored["name"]:
-        failures.append("Shift+Tab does not come back to the Sector: the shapes are one-way")
+        failures.append(
+            "Shift+Tab does not come back to the Sector: the shapes are one-way"
+        )
 
     page.keyboard.press("Enter")
-    if not settles(page, lambda: page.locator(".territorio-detail").count() > 0, timeout=6_000):
-        failures.append(f"Enter on {stored['name']!r} opened nothing — the shape is focusable and inert (#25)")
+    if not settles(
+        page, lambda: page.locator(".territorio-detail").count() > 0, timeout=6_000
+    ):
+        failures.append(
+            f"Enter on {stored['name']!r} opened nothing — the shape is focusable and inert (#25)"
+        )
         page.screenshot(path=str(SHOTS / "keyboard-enter-dead.png"), full_page=False)
         page.locator(SEARCH).fill("")
         retire_the_runs_record(page, name)
@@ -5354,8 +6060,12 @@ def a_sector_can_be_reached_and_opened_with_the_keyboard(page, failures):
     # the same way, and an attribute set once at start-up would be lost on the
     # first merge that arrived.
     dismiss(page)
-    if not settles(page, lambda: page.locator(".territorio-detail").count() == 0, timeout=6_000):
-        failures.append("the sidebar did not close, so the redraw after closing was not checked")
+    if not settles(
+        page, lambda: page.locator(".territorio-detail").count() == 0, timeout=6_000
+    ):
+        failures.append(
+            "the sidebar did not close, so the redraw after closing was not checked"
+        )
     else:
         redrawn = shape.first.evaluate(
             "(path) => ({ tabindex: path.getAttribute('tabindex'), label: path.getAttribute('aria-label') })",
@@ -5379,16 +6089,22 @@ def the_zoom_controls_are_in_spanish(page, failures):
     rather than out of a record, in an app whose every other word is Spanish.
     `L.control.zoom` takes `zoomInTitle` / `zoomOutTitle`; nothing else does.
     """
-    for selector, expected in ((".leaflet-control-zoom-in", "Acercar"),
-                               (".leaflet-control-zoom-out", "Alejar")):
+    for selector, expected in (
+        (".leaflet-control-zoom-in", "Acercar"),
+        (".leaflet-control-zoom-out", "Alejar"),
+    ):
         button = page.locator(selector)
         if button.count() == 0:
-            failures.append(f"there is no {selector} on the map, so its title was not checked")
+            failures.append(
+                f"there is no {selector} on the map, so its title was not checked"
+            )
             continue
 
         title = button.first.get_attribute("title")
         if title != expected:
-            failures.append(f"the zoom control {selector} is titled {title!r}, expected {expected!r}")
+            failures.append(
+                f"the zoom control {selector} is titled {title!r}, expected {expected!r}"
+            )
 
 
 def registry_features(page):
@@ -5440,13 +6156,17 @@ def a_dragged_vertex_stays_with_its_own_record(page, failures):
 
     before = registry_feature(page, place)
     if before is None or (before.get("geometry") or {}).get("type") != "Point":
-        skip(f"{place!r} is not a Point in the Registry, so the vertex-drag check did not run")
+        skip(
+            f"{place!r} is not a Point in the Registry, so the vertex-drag check did not run"
+        )
         return
 
     page.locator(SEARCH).fill(sector)
     page.wait_for_timeout(600)
     if page.locator(ROWS).count() == 0:
-        skip("this run's Sector was not in the list, so the vertex-drag check did not run")
+        skip(
+            "this run's Sector was not in the list, so the vertex-drag check did not run"
+        )
         page.locator(SEARCH).fill("")
         return
 
@@ -5455,13 +6175,17 @@ def a_dragged_vertex_stays_with_its_own_record(page, failures):
 
     handles = page.locator(".leaflet-marker-pane .marker-icon")
     if handles.count() == 0:
-        failures.append("the open Sector had no draggable vertex, so nothing was dragged")
+        failures.append(
+            "the open Sector had no draggable vertex, so nothing was dragged"
+        )
         dismiss(page)
         page.locator(SEARCH).fill("")
         return
 
     handle = handles.first.bounding_box()
-    page.mouse.move(handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2)
+    page.mouse.move(
+        handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
+    )
     page.mouse.down()
     page.mouse.move(handle["x"] + 40, handle["y"] + 40, steps=6)
     page.mouse.up()
@@ -5473,7 +6197,9 @@ def a_dragged_vertex_stays_with_its_own_record(page, failures):
     # box, which is also how a person would leave this Sector half-edited.
     titles, problem = _omnibox_pick(page, place, place)
     if problem:
-        failures.append(f"{place!r} could not be reached while switching records: {problem} (offered {titles})")
+        failures.append(
+            f"{place!r} could not be reached while switching records: {problem} (offered {titles})"
+        )
         return
 
     edit(page)
@@ -5518,12 +6244,16 @@ def cancelling_an_edit_restores_the_stored_place(page, failures):
 
     open_first_row(page)
     page.get_by_label("Nombre").fill(f"Nombre cancelado {RUN}")
-    page.locator(".territorio-detail__actions").get_by_role("button", name="Cancelar", exact=True).click()
+    page.locator(".territorio-detail__actions").get_by_role(
+        "button", name="Cancelar", exact=True
+    ).click()
     page.wait_for_timeout(400)
 
     shown = page.locator(".territorio-detail__place-title").inner_text().strip()
     if shown != name:
-        failures.append(f"«Cancelar» kept the edit: the card says {shown!r}, the Registry {name!r} (#195)")
+        failures.append(
+            f"«Cancelar» kept the edit: the card says {shown!r}, the Registry {name!r} (#195)"
+        )
         dismiss(page)
         page.locator(SEARCH).fill("")
         return
@@ -5531,7 +6261,9 @@ def cancelling_an_edit_restores_the_stored_place(page, failures):
     edit(page)
     notes = f"Notas tras cancelar {RUN}"
     # Notas sits in «Más información», which opens closed.
-    page.locator("details.territorio-detail__section", has_text="Más información").evaluate(
+    page.locator(
+        "details.territorio-detail__section", has_text="Más información"
+    ).evaluate(
         "node => { node.open = true }",
     )
     page.get_by_label("Notas").fill(notes)
@@ -5539,9 +6271,13 @@ def cancelling_an_edit_restores_the_stored_place(page, failures):
 
     stored = registry_feature(page, name)
     if stored is None:
-        failures.append(f"{name!r} is not in the Registry after «Guardar»: the cancelled name was saved (#195)")
+        failures.append(
+            f"{name!r} is not in the Registry after «Guardar»: the cancelled name was saved (#195)"
+        )
     elif stored.get("notes") != notes:
-        failures.append(f"{name!r} was saved with Notas {stored.get('notes')!r}, not {notes!r} (#195)")
+        failures.append(
+            f"{name!r} was saved with Notas {stored.get('notes')!r}, not {notes!r} (#195)"
+        )
 
     dismiss(page)
     page.locator(SEARCH).fill("")
@@ -5570,7 +6306,9 @@ def cancelling_a_dragged_sector_restores_its_shape(page, failures):
         }) ?? null""",
     ).as_element()
     if before is None or vertex is None:
-        failures.append(f"{name!r} has no stored geometry or no reachable vertex, so nothing was dragged (#195)")
+        failures.append(
+            f"{name!r} has no stored geometry or no reachable vertex, so nothing was dragged (#195)"
+        )
         dismiss(page)
         page.locator(SEARCH).fill("")
         return
@@ -5583,16 +6321,22 @@ def cancelling_a_dragged_sector_restores_its_shape(page, failures):
     page.wait_for_timeout(500)
     end = vertex.bounding_box()
     if end is None or abs(end["x"] - start["x"]) + abs(end["y"] - start["y"]) < 10:
-        failures.append("the drag moved no vertex, so «Cancelar» had nothing to discard (#195)")
+        failures.append(
+            "the drag moved no vertex, so «Cancelar» had nothing to discard (#195)"
+        )
         dismiss(page)
         page.locator(SEARCH).fill("")
         return
 
     handles = page.locator(".leaflet-marker-pane .marker-icon")
-    page.locator(".territorio-detail__actions").get_by_role("button", name="Cancelar", exact=True).click()
+    page.locator(".territorio-detail__actions").get_by_role(
+        "button", name="Cancelar", exact=True
+    ).click()
     page.wait_for_timeout(600)
     if handles.count() > 0:
-        failures.append("the Sector still has draggable vertices after «Cancelar» (#195)")
+        failures.append(
+            "the Sector still has draggable vertices after «Cancelar» (#195)"
+        )
         dismiss(page)
         page.locator(SEARCH).fill("")
         return
@@ -5601,7 +6345,9 @@ def cancelling_a_dragged_sector_restores_its_shape(page, failures):
     save(page, failures, "the Sector after a cancelled drag")
     after = (registry_feature(page, name) or {}).get("geometry")
     if after != before:
-        failures.append("«Guardar» after «Cancelar» saved the cancelled vertex drag (#195)")
+        failures.append(
+            "«Guardar» after «Cancelar» saved the cancelled vertex drag (#195)"
+        )
 
     dismiss(page)
     page.locator(SEARCH).fill("")
@@ -5627,7 +6373,9 @@ def a_read_only_sector_has_no_vertex_handles(page, failures):
     page.wait_for_timeout(1200)
     handles = page.locator(".leaflet-marker-pane .marker-icon")
     if handles.count() > 0:
-        failures.append("a Sector shown in the read-only card has draggable vertices (#195)")
+        failures.append(
+            "a Sector shown in the read-only card has draggable vertices (#195)"
+        )
         dismiss(page)
         page.locator(SEARCH).fill("")
         return
@@ -5646,7 +6394,9 @@ def a_read_only_sector_has_no_vertex_handles(page, failures):
 # the reason the Category colours are read from the taxonomy the app serves
 # (#42): a copy here would agree with itself while the app disagreed with both.
 def _frontend_colour(name):
-    source = (Path(__file__).resolve().parent.parent / "src" / "taxonomy.js").read_text("utf-8")
+    source = (Path(__file__).resolve().parent.parent / "src" / "taxonomy.js").read_text(
+        "utf-8"
+    )
     match = re.search(name + r"\s*=\s*'(#[0-9a-fA-F]{6})'", source)
 
     return match.group(1).lower() if match else None
@@ -5692,26 +6442,39 @@ def a_division_renders_as_a_division(page, failures):
     sector = f"Sector Catastro {RUN}"
     neutral = _frontend_colour("DEFAULT_SECTOR_COLOUR")
     south, west, north, east = -33.73, -70.44, -33.72, -70.43
-    geojson = json.dumps({
-        "type": "FeatureCollection",
-        "features": [{
-            "type": "Feature",
-            "properties": {
-                "id": f"uv-{RUN}",
-                "name": uv,
-                "category": "division_territorial",
-                "subcategory": "unidad_vecinal",
-            },
-            "geometry": {
-                "type": "Polygon",
-                "coordinates": [[[west, south], [east, south], [east, north],
-                                 [west, north], [west, south]]],
-            },
-        }],
-    })
+    geojson = json.dumps(
+        {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "id": f"uv-{RUN}",
+                        "name": uv,
+                        "category": "division_territorial",
+                        "subcategory": "unidad_vecinal",
+                    },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [
+                            [
+                                [west, south],
+                                [east, south],
+                                [east, north],
+                                [west, north],
+                                [west, south],
+                            ]
+                        ],
+                    },
+                }
+            ],
+        }
+    )
 
     if not import_dataset(geojson, f"uv-{RUN}", boundary=False):
-        skip("could not import a Unidad Vecinal through occ; figure and ground is unchecked (#21)")
+        skip(
+            "could not import a Unidad Vecinal through occ; figure and ground is unchecked (#21)"
+        )
         return
 
     page.reload(wait_until="domcontentloaded")
@@ -5721,7 +6484,9 @@ def a_division_renders_as_a_division(page, failures):
     # The Registry first: a shape drawn correctly for a record that is not there
     # proves nothing, which is the whole reason this file reads the change feed.
     if registry_feature(page, uv) is None:
-        failures.append(f"{uv!r} did not reach the Registry, so nothing was drawn to check (#21)")
+        failures.append(
+            f"{uv!r} did not reach the Registry, so nothing was drawn to check (#21)"
+        )
         return
 
     # Not an assertion — the computed-style checks below are. «A Unidad Vecinal
@@ -5736,7 +6501,9 @@ def a_division_renders_as_a_division(page, failures):
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
         page.wait_for_timeout(1200)
-        page.screenshot(path=str(SHOTS / f"figure-and-ground-{scheme}.png"), full_page=False)
+        page.screenshot(
+            path=str(SHOTS / f"figure-and-ground-{scheme}.png"), full_page=False
+        )
     page.emulate_media(color_scheme="no-override")
     page.wait_for_timeout(400)
 
@@ -5791,7 +6558,9 @@ def _ground_is_drawn_as_ground(page, uv, failures):
             f"hairline map-legibility § 2 specifies (#21)",
         )
     if float(re.findall(r"[\d.]+", drawn["weight"])[0]) > 1:
-        failures.append(f"a Unidad Vecinal's outline is {drawn['weight']} wide, not a hairline (#21)")
+        failures.append(
+            f"a Unidad Vecinal's outline is {drawn['weight']} wide, not a hairline (#21)"
+        )
 
 
 def _the_ground_label_waits_for_its_zoom(page, uv, failures):
@@ -5801,7 +6570,10 @@ def _the_ground_label_waits_for_its_zoom(page, uv, failures):
         failures.append(f"{uv!r} carries no permanent label at all, at any zoom (#21)")
         return
 
-    out, into = page.locator(".leaflet-control-zoom-out"), page.locator(".leaflet-control-zoom-in")
+    out, into = (
+        page.locator(".leaflet-control-zoom-out"),
+        page.locator(".leaflet-control-zoom-in"),
+    )
     for _ in range(4):
         out.click()
         page.wait_for_timeout(250)
@@ -5834,7 +6606,9 @@ def _the_ground_label_waits_for_its_zoom(page, uv, failures):
         # Here and not beside the Sector's: this is the only moment in the run
         # when a ground label is on screen, the zoom loop above having just put
         # it there.
-        _label_colour_follows_the_tile(page, label.first, "a Unidad Vecinal's label", failures)
+        _label_colour_follows_the_tile(
+            page, label.first, "a Unidad Vecinal's label", failures
+        )
 
 
 def _label_colour_follows_the_tile(page, label, what, failures):
@@ -5902,7 +6676,9 @@ def _figure_is_drawn_as_figure(page, sector, neutral, failures):
         return
 
     if label.inner_text().strip() != sector:
-        failures.append(f"the Sector label reads {label.inner_text().strip()!r}, not {sector!r}")
+        failures.append(
+            f"the Sector label reads {label.inner_text().strip()!r}, not {sector!r}"
+        )
 
     # `direction: center` is what makes Leaflet 1.9 fall through to
     # PolyUtil.polygonCenter, a true area-weighted centroid — no plugin.
@@ -5919,11 +6695,16 @@ def _the_list_draws_a_ring_and_the_form_offers_a_colour(page, uv, sector, failur
     """#29 in the Datos list, and #24 in the sidebar, for both divisions."""
     contrast = _ramp_check().contrast
 
-    for name, expected, wants_colour in ((uv, "dashed", False), (sector, "solid", True)):
+    for name, expected, wants_colour in (
+        (uv, "dashed", False),
+        (sector, "solid", True),
+    ):
         page.locator(SEARCH).fill(name)
         page.wait_for_timeout(900)
         if page.locator(ROWS).count() == 0:
-            failures.append(f"{name!r} is not in the list, so its swatch was not checked (#29)")
+            failures.append(
+                f"{name!r} is not in the list, so its swatch was not checked (#29)"
+            )
             continue
 
         swatch = page.locator(".territorio-list__swatch").first
@@ -5954,7 +6735,10 @@ def _the_list_draws_a_ring_and_the_form_offers_a_colour(page, uv, sector, failur
                     f"ring, not a dot, and its `#334155` renders nowhere (#29)",
                 )
 
-            ring, behind = _hex_of(mark["border"]), _hex_of(mark["page"]) or mark["page"]
+            ring, behind = (
+                _hex_of(mark["border"]),
+                _hex_of(mark["page"]) or mark["page"],
+            )
             if ring is None or not re.fullmatch(r"#[0-9a-fA-F]{6}", behind or ""):
                 skip(f"could not measure {name!r}'s ring against the {scheme} page")
             elif contrast(ring, behind) < 3.0:
@@ -5975,12 +6759,15 @@ def _the_list_draws_a_ring_and_the_form_offers_a_colour(page, uv, sector, failur
                 f"the figure — `colourOf` honours a Feature's own colour (#24)",
             )
         if wants_colour and not offered:
-            failures.append(f"{name!r} is offered no colour, and a Sector still carries one (#24)")
+            failures.append(
+                f"{name!r} is offered no colour, and a Sector still carries one (#24)"
+            )
         dismiss(page)
         page.wait_for_timeout(400)
 
     page.locator(SEARCH).fill("")
     page.wait_for_timeout(400)
+
 
 def _ground_stays_ground_while_it_is_open(page, uv, failures):
     """The same Unidad Vecinal, measured AFTER its row is opened.
@@ -6046,11 +6833,13 @@ def _ground_stays_ground_while_it_is_open(page, uv, failures):
                 f"an OPEN Unidad Vecinal is labelled {labels.first.inner_text().strip()!r} "
                 f"rather than {uv!r} (#21)",
             )
-        elif "territorio-label--ground" not in (labels.first.get_attribute("class") or ""):
+        elif "territorio-label--ground" not in (
+            labels.first.get_attribute("class") or ""
+        ):
             failures.append(
-                f"an OPEN Unidad Vecinal's label is drawn as a Sector's — being looked at "
-                f"does not turn ground into figure, for the label any more than for the "
-                f"fill (#21)",
+                "an OPEN Unidad Vecinal's label is drawn as a Sector's — being looked at "
+                "does not turn ground into figure, for the label any more than for the "
+                "fill (#21)",
             )
 
     dismiss(page)
@@ -6328,10 +7117,20 @@ def the_glyphs_beside_a_label_are_white_too(page, failures):
     checked" rather than passing quietly.
     """
     _swatch_glyphs(
-        page, ".territorio-list__swatch--dot", LIST_SWATCH, LIST_GLYPH, "the Datos list", failures,
+        page,
+        ".territorio-list__swatch--dot",
+        LIST_SWATCH,
+        LIST_GLYPH,
+        "the Datos list",
+        failures,
     )
     _swatch_glyphs(
-        page, ".territorio-capas__swatch", CAPAS_SWATCH, CAPAS_GLYPH, "the Capas legend", failures,
+        page,
+        ".territorio-capas__swatch",
+        CAPAS_SWATCH,
+        CAPAS_GLYPH,
+        "the Capas legend",
+        failures,
     )
 
 
@@ -6388,7 +7187,9 @@ def _the_icon_paints_the_right_colour(page, selector, contrast_var, where, failu
     )
 
     if expected not in ("#ffffff", "#000000"):
-        failures.append(f"{where}: {contrast_var} is {expected!r}, which is neither black nor white")
+        failures.append(
+            f"{where}: {contrast_var} is {expected!r}, which is neither black nor white"
+        )
     elif painted != expected:
         failures.append(
             f"{where}: the glyph paints {painted} while the theme puts {expected} text on that "
@@ -6421,16 +7222,21 @@ def the_app_icon_is_legible_in_both_themes(page, failures):
         )
 
         _the_icon_paints_the_right_colour(
-            page, ".app-menu__current-app-icon", "--color-background-plain-text",
-            f"the header's current-app button ({scheme} theme)", failures,
+            page,
+            ".app-menu__current-app-icon",
+            "--color-background-plain-text",
+            f"the header's current-app button ({scheme} theme)",
+            failures,
         )
 
         page.locator(".app-menu__waffle").click()
         page.wait_for_selector(".app-menu__popover", timeout=10_000)
         _the_icon_paints_the_right_colour(
-            page, '.app-item[href*="/apps/territorio"] .app-item__icon',
+            page,
+            '.app-item[href*="/apps/territorio"] .app-item__icon',
             "--color-primary-element-text",
-            f"the app menu's Territorio tile ({scheme} theme)", failures,
+            f"the app menu's Territorio tile ({scheme} theme)",
+            failures,
         )
         page.screenshot(path=str(SHOTS / f"app-icon-{scheme}.png"), full_page=False)
         dismiss(page)
@@ -6442,8 +7248,10 @@ def the_app_icon_is_legible_in_both_themes(page, failures):
     # has pinned a theme, the dark CSS is served unconditionally and emulating
     # the media query changes nothing, so the loop above checked one theme twice.
     if backgrounds["light"] == backgrounds["dark"]:
-        skip("the app icon was only checked in one theme: this instance pins a theme, so "
-             "prefers-color-scheme does not switch it")
+        skip(
+            "the app icon was only checked in one theme: this instance pins a theme, so "
+            "prefers-color-scheme does not switch it"
+        )
 
 
 def _a_boundary_box(south, west):
@@ -6455,8 +7263,9 @@ def _a_boundary_box(south, west):
     north, east = south + 0.01, west + 0.01
     return {
         "type": "Polygon",
-        "coordinates": [[[west, south], [east, south], [east, north],
-                         [west, north], [west, south]]],
+        "coordinates": [
+            [[west, south], [east, south], [east, north], [west, north], [west, south]]
+        ],
     }
 
 
@@ -6469,33 +7278,58 @@ def _imported(name, category, subcategory, geometry):
     Vecinal are two of the four shapes the sidebar has to handle and neither
     exists on this instance for a check to open.
     """
-    return import_dataset(json.dumps({
-        "type": "FeatureCollection",
-        "features": [{
-            "type": "Feature",
-            "properties": {"id": f"{subcategory}-{RUN}", "name": name,
-                           "category": category, "subcategory": subcategory},
-            "geometry": geometry,
-        }],
-    }), f"{subcategory}-{RUN}", boundary=False)
+    return import_dataset(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "id": f"{subcategory}-{RUN}",
+                            "name": name,
+                            "category": category,
+                            "subcategory": subcategory,
+                        },
+                        "geometry": geometry,
+                    }
+                ],
+            }
+        ),
+        f"{subcategory}-{RUN}",
+        boundary=False,
+    )
 
 
 def _extent(polygon):
     """A Polygon's bounding box, keyed the way VIEW_RECORDER keys a view."""
     lons, lats = zip(*polygon["coordinates"][0])
-    return {"south": min(lats), "west": min(lons), "north": max(lats), "east": max(lons)}
+    return {
+        "south": min(lats),
+        "west": min(lons),
+        "north": max(lats),
+        "east": max(lons),
+    }
 
 
 def _overlaps(view, box):
     """Whether any of a box (a point is a box with no area) is inside a view."""
-    return (view["south"] <= box["north"] and box["south"] <= view["north"]
-            and view["west"] <= box["east"] and box["west"] <= view["east"])
+    return (
+        view["south"] <= box["north"]
+        and box["south"] <= view["north"]
+        and view["west"] <= box["east"]
+        and box["west"] <= view["east"]
+    )
 
 
 def _contains(view, box):
     """Whether the whole of a box is inside a view."""
-    return (view["south"] <= box["south"] and box["north"] <= view["north"]
-            and view["west"] <= box["west"] and box["east"] <= view["east"])
+    return (
+        view["south"] <= box["south"]
+        and box["north"] <= view["north"]
+        and view["west"] <= box["west"]
+        and box["east"] <= view["east"]
+    )
 
 
 def the_centre_button_brings_the_record_into_view(page, failures):
@@ -6513,21 +7347,51 @@ def the_centre_button_brings_the_record_into_view(page, failures):
     extent the map opens on (ADR-0021), and a division claims every Place it
     covers (ADR-0008).
     """
-    sector, unidad, place = f"Sector Centrar {RUN}", f"UV Centrar {RUN}", f"Cesfam Centrar {RUN}"
-    sector_box, unidad_box = _a_boundary_box(-33.84, -70.92), _a_boundary_box(-33.86, -70.92)
+    sector, unidad, place = (
+        f"Sector Centrar {RUN}",
+        f"UV Centrar {RUN}",
+        f"Cesfam Centrar {RUN}",
+    )
+    sector_box, unidad_box = (
+        _a_boundary_box(-33.84, -70.92),
+        _a_boundary_box(-33.86, -70.92),
+    )
     point = (-33.875, -70.915)  # latitude, longitude: outside both boxes
-    seeded = import_dataset(json.dumps({"type": "FeatureCollection", "features": [{
-        "type": "Feature",
-        "properties": {"id": f"centrar-{subcategory}-{RUN}", "name": name,
-                       "category": category, "subcategory": subcategory},
-        "geometry": geometry,
-    } for name, category, subcategory, geometry in (
-        (sector, "division_territorial", "sector", sector_box),
-        (unidad, "division_territorial", "unidad_vecinal", unidad_box),
-        (place, "salud", "cesfam", {"type": "Point", "coordinates": [point[1], point[0]]}),
-    )]}), f"centrar-{RUN}", boundary=False)
+    seeded = import_dataset(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "id": f"centrar-{subcategory}-{RUN}",
+                            "name": name,
+                            "category": category,
+                            "subcategory": subcategory,
+                        },
+                        "geometry": geometry,
+                    }
+                    for name, category, subcategory, geometry in (
+                        (sector, "division_territorial", "sector", sector_box),
+                        (unidad, "division_territorial", "unidad_vecinal", unidad_box),
+                        (
+                            place,
+                            "salud",
+                            "cesfam",
+                            {"type": "Point", "coordinates": [point[1], point[0]]},
+                        ),
+                    )
+                ],
+            }
+        ),
+        f"centrar-{RUN}",
+        boundary=False,
+    )
     if not seeded:
-        failures.append("could not import the Sector, Unidad Vecinal and Place «Centrar» is checked on (#199)")
+        failures.append(
+            "could not import the Sector, Unidad Vecinal and Place «Centrar» is checked on (#199)"
+        )
         return
 
     def views():
@@ -6537,21 +7401,34 @@ def the_centre_button_brings_the_record_into_view(page, failures):
         return (views() or [None])[-1]
 
     def on_the_point(view):
-        lat, lon = (view["south"] + view["north"]) / 2, (view["west"] + view["east"]) / 2
-        return abs(lat - point[0]) <= 1e-4 and abs(lon - point[1]) <= 1e-4 and view["zoom"] >= 17
+        lat, lon = (
+            (view["south"] + view["north"]) / 2,
+            (view["west"] + view["east"]) / 2,
+        )
+        return (
+            abs(lat - point[0]) <= 1e-4
+            and abs(lon - point[1]) <= 1e-4
+            and view["zoom"] >= 17
+        )
 
     sector_extent, unidad_extent = _extent(sector_box), _extent(unidad_box)
     records = (
         (sector, sector_extent, lambda view: _contains(view, sector_extent)),
         (unidad, unidad_extent, lambda view: _contains(view, unidad_extent)),
-        (place, {"south": point[0], "west": point[1], "north": point[0], "east": point[1]}, on_the_point),
+        (
+            place,
+            {"south": point[0], "west": point[1], "north": point[0], "east": point[1]},
+            on_the_point,
+        ),
     )
 
     try:
         page.reload(wait_until="domcontentloaded")
         page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
         if not page.evaluate(VIEW_RECORDER):
-            failures.append("the page has no window.L, so nothing could read where «Centrar» took the map")
+            failures.append(
+                "the page has no window.L, so nothing could read where «Centrar» took the map"
+            )
             return
         show_divisions(page, ["Sector", "Unidad Vecinal"])
 
@@ -6559,8 +7436,15 @@ def the_centre_button_brings_the_record_into_view(page, failures):
             to_list(page)
             page.locator(SEARCH).fill(name)
             rows = page.locator(ROWS)
-            if not settles(page, lambda rows=rows, name=name: rows.count() > 0 and name in rows.first.inner_text()):
-                failures.append(f"{name}: not in the list, so «Centrar» was not checked on it")
+            if not settles(
+                page,
+                lambda rows=rows, name=name: (
+                    rows.count() > 0 and name in rows.first.inner_text()
+                ),
+            ):
+                failures.append(
+                    f"{name}: not in the list, so «Centrar» was not checked on it"
+                )
                 continue
 
             # The row is FeatureList's `@select="selectAndPan"`; not open_first_row,
@@ -6568,7 +7452,11 @@ def the_centre_button_brings_the_record_into_view(page, failures):
             before = len(views())
             rows.first.click()
             centre = page.get_by_role("button", name="Centrar", exact=True)
-            if not settles(page, lambda centre=centre: centre.count() > 0 and centre.first.is_visible(), timeout=5_000):
+            if not settles(
+                page,
+                lambda centre=centre: centre.count() > 0 and centre.first.is_visible(),
+                timeout=5_000,
+            ):
                 failures.append(f"{name}: the record card shows no «Centrar»")
                 continue
             # Opening the record moves the map too. Let it land: a drag cuts the
@@ -6578,7 +7466,10 @@ def the_centre_button_brings_the_record_into_view(page, failures):
             # Pressed right of the record, which opens centred, and of the docked
             # panel, which is on the left; dragged left, so the record leaves west.
             canvas = page.locator('[data-testid="map-canvas"]').bounding_box()
-            x, y = canvas["x"] + canvas["width"] - 150, canvas["y"] + canvas["height"] / 2
+            x, y = (
+                canvas["x"] + canvas["width"] - 150,
+                canvas["y"] + canvas["height"] / 2,
+            )
             for _ in range(6):
                 count = len(views())
                 page.mouse.move(x, y)
@@ -6598,8 +7489,12 @@ def the_centre_button_brings_the_record_into_view(page, failures):
 
             # Only a move made after this click can bring the record back.
             centre.first.click()
-            if not settles(page, lambda landed=landed: landed(last_view()), timeout=5_000):
-                failures.append(f"{name}: «Centrar» left the map on {last_view()}, the record is at {box} (#199)")
+            if not settles(
+                page, lambda landed=landed: landed(last_view()), timeout=5_000
+            ):
+                failures.append(
+                    f"{name}: «Centrar» left the map on {last_view()}, the record is at {box} (#199)"
+                )
     finally:
         retire_the_runs_record(page, sector)
         retire_the_runs_record(page, unidad)
@@ -6619,15 +7514,20 @@ def _contrast(front, back):
     near-white on white — a ratio of 1.06 — and every assertion in this file
     passed, because they all ask where the button is and none what it looks like.
     """
+
     def channels(value):
         numbers = [float(n) for n in re.findall(r"[\d.]+", value)[:3]]
         return [n / 255 for n in numbers]
 
     def luminance(rgb):
-        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+        linear = [
+            c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb
+        ]
         return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
 
-    light, dark = sorted((luminance(channels(front)), luminance(channels(back))), reverse=True)
+    light, dark = sorted(
+        (luminance(channels(front)), luminance(channels(back))), reverse=True
+    )
     return (light + 0.05) / (dark + 0.05)
 
 
@@ -6661,7 +7561,10 @@ def _the_destructive_action_is_legible(page, failures):
         failures.append("no action group to judge the destructive styling of (#35)")
         return
 
-    for what, colour in (("text", painted["retireText"]), ("outline", painted["retireBorder"])):
+    for what, colour in (
+        ("text", painted["retireText"]),
+        ("outline", painted["retireBorder"]),
+    ):
         ratio = _contrast(colour, painted["bar"])
         if ratio < 4.5:
             failures.append(
@@ -6710,7 +7613,9 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
     """
     sector = registry_feature(page, f"Sector Navegador {RUN}")
     if sector is None:
-        skip("this run has no Sector to lengthen; the above-the-fold measurement is unchecked")
+        skip(
+            "this run has no Sector to lengthen; the above-the-fold measurement is unchecked"
+        )
         return
 
     lengthened = page.evaluate(
@@ -6735,27 +7640,42 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
                 "subcategoryId": sector["subcategoryId"],
                 # Added to what is already recorded, never instead of it: the
                 # picked parts are what the Limit checks above left behind.
-                "limit": [*(sector.get("limit") or []),
-                          *({"name": f"tramo {n} del cerro"} for n in range(30))],
+                "limit": [
+                    *(sector.get("limit") or []),
+                    *({"name": f"tramo {n} del cerro"} for n in range(30)),
+                ],
             },
         },
     )
     if lengthened != 200:
-        failures.append(f"could not give the Sector 30 tramos to grow the sidebar: HTTP {lengthened}")
+        failures.append(
+            f"could not give the Sector 30 tramos to grow the sidebar: HTTP {lengthened}"
+        )
         return
 
     route, unidad = f"Ciclovía Navegador {RUN}", f"UV Navegador {RUN}"
     made = {
-        route: _imported(route, "movilidad_transporte", "ciclovia", {
-            "type": "LineString",
-            "coordinates": [[-70.43, -33.73], [-70.42, -33.73], [-70.42, -33.72]],
-        }),
-        unidad: _imported(unidad, "division_territorial", "unidad_vecinal",
-                          _a_boundary_box(-33.73, -70.43)),
+        route: _imported(
+            route,
+            "movilidad_transporte",
+            "ciclovia",
+            {
+                "type": "LineString",
+                "coordinates": [[-70.43, -33.73], [-70.42, -33.73], [-70.42, -33.72]],
+            },
+        ),
+        unidad: _imported(
+            unidad,
+            "division_territorial",
+            "unidad_vecinal",
+            _a_boundary_box(-33.73, -70.43),
+        ),
     }
     for name, ok in made.items():
         if not ok:
-            skip(f"could not import {name!r}; that shape's above-the-fold measurement is unchecked")
+            skip(
+                f"could not import {name!r}; that shape's above-the-fold measurement is unchecked"
+            )
 
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
@@ -6764,8 +7684,11 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
     # main() turns that toggle off before anything draws.
     show_divisions(page, ["Sector", "Unidad Vecinal"])
 
-    opened = [f"Sector Navegador {RUN}", f"Plaza del Navegador {RUN}",
-              *(name for name, ok in made.items() if ok)]
+    opened = [
+        f"Sector Navegador {RUN}",
+        f"Plaza del Navegador {RUN}",
+        *(name for name, ok in made.items() if ok),
+    ]
 
     # 1366x768 is the smallest desktop this app is used on; 1362x620 is the
     # viewport the issue was measured in.
@@ -6777,21 +7700,29 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
             page.locator(SEARCH).fill(name)
             page.wait_for_timeout(800)
             if page.locator(ROWS).count() == 0:
-                failures.append(f"{name!r} is not in the list to open at {width}x{height} (#35)")
+                failures.append(
+                    f"{name!r} is not in the list to open at {width}x{height} (#35)"
+                )
                 continue
 
             open_first_row(page)
             page.wait_for_timeout(1200)
 
             control = page.get_by_role("button", name="Retirar del mapa")
-            if not settles(page, lambda control=control: control.count() > 0, timeout=5_000):
-                failures.append(f"{name!r} offers no way to retire it at {width}x{height} (#35)")
+            if not settles(
+                page, lambda control=control: control.count() > 0, timeout=5_000
+            ):
+                failures.append(
+                    f"{name!r} offers no way to retire it at {width}x{height} (#35)"
+                )
                 dismiss(page)
                 continue
 
             box = control.first.bounding_box()
             if box is None:
-                failures.append(f"«Retirar del mapa» is not rendered for {name!r} (#35)")
+                failures.append(
+                    f"«Retirar del mapa» is not rendered for {name!r} (#35)"
+                )
             elif box["y"] + box["height"] > height:
                 failures.append(
                     f"«Retirar del mapa» ends {round(box['y'] + box['height'])}px down a "
@@ -6802,7 +7733,9 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
             # the tall sidebar, on the smallest screen, with the control in it.
             # Saved for whoever lands this to look at, per SKILL.md § 5.
             if (width, height) == (1362, 620) and name.startswith("Sector "):
-                page.screenshot(path=str(SHOTS / "retire-above-the-fold.png"), full_page=False)
+                page.screenshot(
+                    path=str(SHOTS / "retire-above-the-fold.png"), full_page=False
+                )
                 _the_destructive_action_is_legible(page, failures)
 
             # Everything above was measured at scroll 0, where the action group
@@ -6848,9 +7781,16 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
                     if stuck is None:
                         where = "not rendered any more"
                     else:
-                        top, bottom = round(stuck["y"]), round(stuck["y"] + stuck["height"])
-                        where = "y={}..{}px on a {}px screen".format(top, bottom, height)
-                    if stuck is None or stuck["y"] < 0 or stuck["y"] + stuck["height"] > height:
+                        top, bottom = (
+                            round(stuck["y"]),
+                            round(stuck["y"] + stuck["height"]),
+                        )
+                        where = f"y={top}..{bottom}px on a {height}px screen"
+                    if (
+                        stuck is None
+                        or stuck["y"] < 0
+                        or stuck["y"] + stuck["height"] > height
+                    ):
                         failures.append(
                             f"«Retirar del mapa» scrolled away with the form for {name!r} at "
                             f"{width}x{height} ({where}) — the action group is not stuck (#35)",
@@ -6858,8 +7798,9 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
                     elif (width, height) == (1362, 620):
                         # The picture for criterion 3: the bar still under the
                         # sidebar header with the form scrolled to its end.
-                        page.screenshot(path=str(SHOTS / "retire-still-stuck.png"),
-                                        full_page=False)
+                        page.screenshot(
+                            path=str(SHOTS / "retire-still-stuck.png"), full_page=False
+                        )
 
             dismiss(page)
             page.wait_for_timeout(300)
@@ -7171,7 +8112,9 @@ def _add_in_capas(page, category_label, label, failures):
     reads, which is a better thing to pin than a class nobody sees.
     """
     add = page.get_by_role(
-        "button", name=f"Agregar subcategoría en «{category_label}»", exact=True,
+        "button",
+        name=f"Agregar subcategoría en «{category_label}»",
+        exact=True,
     )
     if add.count() == 0:
         failures.append(
@@ -7270,8 +8213,13 @@ def a_subcategory_can_be_added_without_a_reload(page, errors, failures):
         capas_shot(page, str(SHOTS / "44-capas-panel.png"))
 
         served = served_taxonomy(page)
-        stored = None if served is None else next(
-            (entry for entry in served if entry["slug"] == "salud"), None,
+        stored = (
+            None
+            if served is None
+            else next(
+                (entry for entry in served if entry["slug"] == "salud"),
+                None,
+            )
         )
         if stored is None:
             failures.append(
@@ -7281,7 +8229,8 @@ def a_subcategory_can_be_added_without_a_reload(page, errors, failures):
             return
 
         written = next(
-            (entry for entry in stored["subcategories"] if entry["label"] == added), None,
+            (entry for entry in stored["subcategories"] if entry["label"] == added),
+            None,
         )
         if written is None:
             failures.append(
@@ -7308,8 +8257,9 @@ def a_subcategory_can_be_added_without_a_reload(page, errors, failures):
                 f"under the {written['id']!r} that was just added",
             )
 
-        _analisis_reads_the_new_name(page, SEEDED_CATEGORY, added, failures,
-                                     shot="44-analisis.png")
+        _analisis_reads_the_new_name(
+            page, SEEDED_CATEGORY, added, failures, shot="44-analisis.png"
+        )
         _the_same_name_twice_is_refused(page, added, errors, failures)
     finally:
         # The record, not the Subcategory: removing it would be refused while
@@ -7361,9 +8311,7 @@ def _colour_owed_to_a_new_category(page):
     this file would be the drift the whole arrangement exists to prevent.
     """
     ramp = _ramp_check()
-    taken = {
-        category["color"].lower() for category in served_taxonomy(page) or []
-    }
+    taken = {category["color"].lower() for category in served_taxonomy(page) or []}
 
     return next(
         (spare for spare in ramp.seeded_spares() if spare.lower() not in taken),
@@ -7447,7 +8395,8 @@ def a_category_can_be_added_without_a_reload(page, errors, failures):
         capas_shot(page, str(SHOTS / "45-capas-panel.png"))
 
         written = next(
-            (entry for entry in served_taxonomy(page) or [] if entry["slug"] == slug), None,
+            (entry for entry in served_taxonomy(page) or [] if entry["slug"] == slug),
+            None,
         )
         if written is None:
             failures.append(
@@ -7457,7 +8406,9 @@ def a_category_can_be_added_without_a_reload(page, errors, failures):
             )
             return
         if written["label"] != added:
-            failures.append(f"the Registry filed the new Category as {written['label']!r}")
+            failures.append(
+                f"the Registry filed the new Category as {written['label']!r}"
+            )
         if written["color"].lower() != owed.lower():
             failures.append(
                 f"«{added}» took {written['color']!r} where the next unused spare was "
@@ -7481,7 +8432,9 @@ def a_category_can_be_added_without_a_reload(page, errors, failures):
             )
         said = page.locator(".territorio-capas .notecard")
         if written["color"].lower() == neutral.lower():
-            if said.count() == 0 or "pictograma" not in (said.first.text_content() or ""):
+            if said.count() == 0 or "pictograma" not in (
+                said.first.text_content() or ""
+            ):
                 failures.append(
                     f"«{added}» took the neutral because no spare was left and the panel said "
                     f"nothing about it — a person is left assuming the grey means something "
@@ -7508,7 +8461,9 @@ def a_category_can_be_added_without_a_reload(page, errors, failures):
                 f"under the {written['subcategories'][0]['id']!r} the new Category arrived with",
             )
 
-        _analisis_reads_the_new_name(page, added, "Otro", failures, shot="45-analisis.png")
+        _analisis_reads_the_new_name(
+            page, added, "Otro", failures, shot="45-analisis.png"
+        )
         _the_same_category_name_twice_is_refused(page, added, slug, errors, failures)
     finally:
         # The record, not the Category: removing that would be refused while this
@@ -7714,14 +8669,18 @@ def a_category_can_be_given_a_pictogram(page, failures):
 
     mark = page.locator(f'.territorio-capas__glyph[title="{PICKED_MARK}"]')
     if mark.count() == 0:
-        failures.append(f"the picker does not offer {PICKED_MARK!r}, so #46 could not pick one")
+        failures.append(
+            f"the picker does not offer {PICKED_MARK!r}, so #46 could not pick one"
+        )
         return
 
     # «A Category with no chosen mark still draws the neutral fallback rather than
     # a blank». The grid's own «Sin pictograma» cell IS that fallback — it draws
     # what choosing it produces — so the two are compared rather than a third copy
     # of `circle-stroked` being named here.
-    neutral = _mark_shape(page.locator('.territorio-capas__glyph[title="Sin pictograma"]').first)
+    neutral = _mark_shape(
+        page.locator('.territorio-capas__glyph[title="Sin pictograma"]').first
+    )
     if neutral is None:
         failures.append("the picker offers no way back to no pictogram at all")
     elif before != neutral:
@@ -7767,10 +8726,13 @@ def a_category_can_be_given_a_pictogram(page, failures):
 
     try:
         written = next(
-            (entry for entry in served_taxonomy(page) or [] if entry["slug"] == slug), None,
+            (entry for entry in served_taxonomy(page) or [] if entry["slug"] == slug),
+            None,
         )
         if written is None:
-            failures.append(f"the Registry serves no Category under {slug!r} after a pick")
+            failures.append(
+                f"the Registry serves no Category under {slug!r} after a pick"
+            )
             return
         if written.get("glyph") != PICKED_MARK:
             failures.append(
@@ -7782,7 +8744,9 @@ def a_category_can_be_given_a_pictogram(page, failures):
 
         # The Capas legend, without a reload: the served tree is swapped in, and
         # every surface reads the mark out of it.
-        legend = _mark_shape(_capas_category(page, added).locator(".territorio-capas__swatch").first)
+        legend = _mark_shape(
+            _capas_category(page, added).locator(".territorio-capas__swatch").first
+        )
         if legend != chosen_shape:
             failures.append(
                 f"the Capas legend does not draw {PICKED_MARK!r} for «{added}» after it was "
@@ -7792,7 +8756,9 @@ def a_category_can_be_given_a_pictogram(page, failures):
 
         _a_clustered_place(page, filed, f"{added} · Otro", 9, failures)
         if registry_feature(page, filed) is None:
-            failures.append(f"{filed!r} is not in the Registry, so no pin was drawn to check")
+            failures.append(
+                f"{filed!r} is not in the Registry, so no pin was drawn to check"
+            )
             return
 
         # The map. A pin inside a cluster is not rendered, so the Registry is
@@ -7801,7 +8767,9 @@ def a_category_can_be_given_a_pictogram(page, failures):
         pin = page.locator(".territorio-pin__dot").first
         on_pin = None
         if pin.count() == 0:
-            failures.append(f"{filed!r} drew no pin, so the chosen mark did not reach the map")
+            failures.append(
+                f"{filed!r} drew no pin, so the chosen mark did not reach the map"
+            )
         else:
             # The pin is the one place the Maki name survives: this app builds
             # that markup itself, so nothing has stripped the svg's id.
@@ -7914,7 +8882,9 @@ def _the_same_name_twice_is_refused(page, label, errors, failures):
     # Leave the panel as it was found: the note card names no row, so one left
     # behind reads as a refusal of whatever the next check does.
     page.get_by_role(
-        "button", name=f"Agregar subcategoría en «{SEEDED_CATEGORY}»", exact=True,
+        "button",
+        name=f"Agregar subcategoría en «{SEEDED_CATEGORY}»",
+        exact=True,
     ).first.click()
     page.wait_for_timeout(300)
     page.locator(CAPAS_INPUT).press("Escape")
@@ -8120,7 +9090,9 @@ def _remove_in_capas(page, row, what, failures, confirm=True):
         return False
 
     question.get_by_role(
-        "button", name="Quitar" if confirm else "Cancelar", exact=True,
+        "button",
+        name="Quitar" if confirm else "Cancelar",
+        exact=True,
     ).click()
     page.wait_for_timeout(900)
 
@@ -8130,7 +9102,8 @@ def _remove_in_capas(page, row, what, failures, confirm=True):
 def _served_category(page, slug):
     """One Category as a browser opening the app fresh would receive it, or None."""
     return next(
-        (entry for entry in served_taxonomy(page) or [] if entry["slug"] == slug), None,
+        (entry for entry in served_taxonomy(page) or [] if entry["slug"] == slug),
+        None,
     )
 
 
@@ -8263,14 +9236,19 @@ def a_category_can_be_removed_without_a_reload(page, errors, failures):
 
     row = _capas_category(page, added)
     if not settles(page, lambda: row.count() > 0, timeout=6_000):
-        failures.append(f"«{added}» was added but is not in the Capas panel, so nothing can "
-                        f"be removed from it")
+        failures.append(
+            f"«{added}» was added but is not in the Capas panel, so nothing can "
+            f"be removed from it"
+        )
         return
 
     # Asking and then doing it anyway is not asking.
     if not _remove_in_capas(page, row, f"«{added}»", failures, confirm=False):
         return
-    if _capas_category(page, added).count() == 0 or _served_category(page, slug) is None:
+    if (
+        _capas_category(page, added).count() == 0
+        or _served_category(page, slug) is None
+    ):
         failures.append(
             f"«{added}» was removed after «Cancelar»: the question the panel asks is decoration, "
             f"and a click meant as tidying takes a Category away",
@@ -8280,7 +9258,9 @@ def a_category_can_be_removed_without_a_reload(page, errors, failures):
     if not _remove_in_capas(page, _capas_category(page, added), f"«{added}»", failures):
         return
 
-    if not settles(page, lambda: _capas_category(page, added).count() == 0, timeout=6_000):
+    if not settles(
+        page, lambda: _capas_category(page, added).count() == 0, timeout=6_000
+    ):
         failures.append(
             f"«{added}» is still in the Capas panel after being removed — it did not leave "
             f"without a reload",
@@ -8341,7 +9321,9 @@ def a_category_in_use_is_refused_and_says_where_to_look(page, errors, failures):
 
     if not _add_a_category_in_capas(page, added, failures):
         return
-    if not settles(page, lambda: _capas_category(page, added).count() > 0, timeout=6_000):
+    if not settles(
+        page, lambda: _capas_category(page, added).count() > 0, timeout=6_000
+    ):
         failures.append(f"«{added}» was added but is not in the Capas panel")
         return
 
@@ -8358,7 +9340,9 @@ def a_category_in_use_is_refused_and_says_where_to_look(page, errors, failures):
             if state == "retired":
                 retire_the_runs_record(page, filed)
 
-            if not _remove_in_capas(page, _capas_category(page, added), f"«{added}»", failures):
+            if not _remove_in_capas(
+                page, _capas_category(page, added), f"«{added}»", failures
+            ):
                 return
 
             said = page.locator(".territorio-capas .notecard--error")
@@ -8381,9 +9365,14 @@ def a_category_in_use_is_refused_and_says_where_to_look(page, errors, failures):
                     f"the refusal for «{added}» ({state} record) says a number and not where to go "
                     f"and see them, so it is a dead end (ADR-0016): {text!r}",
                 )
-            if _capas_category(page, added).count() == 0 or _served_category(
-                page, f"en_uso_{RUN}",
-            ) is None:
+            if (
+                _capas_category(page, added).count() == 0
+                or _served_category(
+                    page,
+                    f"en_uso_{RUN}",
+                )
+                is None
+            ):
                 failures.append(
                     f"«{added}» was removed anyway with a {state} record filed under it — the "
                     f"record now points at a Subcategory nothing answers to, and no foreign key "
@@ -8438,7 +9427,9 @@ def a_category_in_use_is_refused_and_says_where_to_look(page, errors, failures):
     # does. Without this the check is only safe because of where it sits in
     # main()'s call order, which is a fact about the caller.
     page.get_by_role(
-        "button", name=f"Agregar subcategoría en «{SEEDED_CATEGORY}»", exact=True,
+        "button",
+        name=f"Agregar subcategoría en «{SEEDED_CATEGORY}»",
+        exact=True,
     ).first.click()
     page.wait_for_timeout(300)
     page.locator(CAPAS_INPUT).press("Escape")
@@ -8463,11 +9454,15 @@ def _omnibox_pick(page, typed, title, nth=0):
     shown = box.input_value()
     page.wait_for_timeout(400)
     rows = page.locator(OMNIBOX_ITEM)
-    titles = [row.locator(".territorio-omnibox__item-title").inner_text().strip()
-              for row in rows.all()]
+    titles = [
+        row.locator(".territorio-omnibox__item-title").inner_text().strip()
+        for row in rows.all()
+    ]
     if shown != typed:
         return titles, f"typed {typed!r} but the box shows {shown!r}"
-    row = rows.filter(has=page.locator(".territorio-omnibox__item-title", has_text=title))
+    row = rows.filter(
+        has=page.locator(".territorio-omnibox__item-title", has_text=title)
+    )
     if row.count() == 0:
         return titles, f"no row titled {title!r}"
     try:
@@ -8493,30 +9488,61 @@ def the_redesigned_controls_work(page, errors, failures):
     anything else: a Place, a Polygon, and a street. Where the map went is read
     off Leaflet (VIEW_RECORDER), not off the control.
     """
-    place, polygon, street = (f"Cesfam Rediseño {REDESIGN}", f"Colegio Rediseño {REDESIGN}",
-                              f"Calle Rediseño {REDESIGN}")
+    place, polygon, street = (
+        f"Cesfam Rediseño {REDESIGN}",
+        f"Colegio Rediseño {REDESIGN}",
+        f"Calle Rediseño {REDESIGN}",
+    )
     point = (-33.70, -70.70)  # latitude, longitude
     # One name, two kilometres apart, so the box must offer two rows and the map
     # must land on the one chosen: La Florida's sixteen «Pasaje Dos», in miniature.
     lines = [(-33.90, -70.60, -70.59), (-33.92, -70.60, -70.59)]
     square = _a_boundary_box(-33.80, -70.80)
     seeded = (
-        _imported(place, "salud", "cesfam", {"type": "Point", "coordinates": [point[1], point[0]]}),
+        _imported(
+            place,
+            "salud",
+            "cesfam",
+            {"type": "Point", "coordinates": [point[1], point[0]]},
+        ),
         _imported(polygon, "educacion", "colegio", square),
-        import_dataset(json.dumps({"type": "FeatureCollection", "features": [{
-            "type": "Feature", "properties": {"id": f"rediseno-{REDESIGN}-{line[0]}", "name": street},
-            "geometry": {"type": "LineString", "coordinates": [[-70.60, line[0]], [-70.59, line[0]]]},
-        } for line in lines]}), f"rediseno-{REDESIGN}", boundary=True),
+        import_dataset(
+            json.dumps(
+                {
+                    "type": "FeatureCollection",
+                    "features": [
+                        {
+                            "type": "Feature",
+                            "properties": {
+                                "id": f"rediseno-{REDESIGN}-{line[0]}",
+                                "name": street,
+                            },
+                            "geometry": {
+                                "type": "LineString",
+                                "coordinates": [[-70.60, line[0]], [-70.59, line[0]]],
+                            },
+                        }
+                        for line in lines
+                    ],
+                }
+            ),
+            f"rediseno-{REDESIGN}",
+            boundary=True,
+        ),
     )
     if not all(seeded):
-        failures.append("the redesign check could not import its Place, Polygon and street through occ")
+        failures.append(
+            "the redesign check could not import its Place, Polygon and street through occ"
+        )
         return
 
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
     page.wait_for_selector(OMNIBOX_INPUT, timeout=10_000)
     if not page.evaluate(VIEW_RECORDER):
-        failures.append("the page has no window.L, so nothing could read where the search took the map")
+        failures.append(
+            "the page has no window.L, so nothing could read where the search took the map"
+        )
         return
 
     # A taxonomy drawer that is "closed" but mounted covers the whole screen.
@@ -8535,7 +9561,9 @@ def the_redesigned_controls_work(page, errors, failures):
     page.wait_for_timeout(400)
     named = box.get_attribute("aria-activedescendant")
     if named is not None:
-        failures.append(f"before any arrow, aria-activedescendant already names {named!r}")
+        failures.append(
+            f"before any arrow, aria-activedescendant already names {named!r}"
+        )
     box.press("ArrowDown")
     box.press("ArrowDown")
     named = box.get_attribute("aria-activedescendant")
@@ -8543,14 +9571,19 @@ def the_redesigned_controls_work(page, errors, failures):
     if box.get_attribute("aria-controls") != list_id:
         failures.append(
             f"the input's aria-controls is {box.get_attribute('aria-controls')!r}, "
-            f"not the list's id {list_id!r}")
+            f"not the list's id {list_id!r}"
+        )
     highlighted = page.locator(".territorio-omnibox__item--highlighted")
     if named is None:
-        failures.append("ArrowDown highlighted a row a screen reader is never told about")
+        failures.append(
+            "ArrowDown highlighted a row a screen reader is never told about"
+        )
     elif highlighted.count() != 1:
         failures.append(f"{highlighted.count()} rows are highlighted, not one")
     elif highlighted.first.get_attribute("id") != named:
-        failures.append(f"aria-activedescendant names {named!r}, not the highlighted row")
+        failures.append(
+            f"aria-activedescendant names {named!r}, not the highlighted row"
+        )
     box.press("ArrowUp")
     up = box.get_attribute("aria-activedescendant")
     if named is not None and up == named:
@@ -8561,14 +9594,22 @@ def the_redesigned_controls_work(page, errors, failures):
     if problem:
         failures.append(f"Omnibox, picking the Place: {problem} (rows: {titles})")
     elif not {place, polygon, street} <= set(titles):
-        failures.append(f"Omnibox offered {titles}, which lacks one of the Place, Polygon or street")
+        failures.append(
+            f"Omnibox offered {titles}, which lacks one of the Place, Polygon or street"
+        )
     else:
         view = _last_view(page)
         lat, lon = _centre(view) if view else (None, None)
         if view is None or abs(lat - point[0]) > 0.005 or abs(lon - point[1]) > 0.005:
             failures.append(f"picking the Place left the map on {view}, not on {point}")
-        if not page.locator(".territorio-docked-panel__sheet").get_by_text(place).first.is_visible():
-            failures.append("picking the Place did not open its record in the side panel")
+        if (
+            not page.locator(".territorio-docked-panel__sheet")
+            .get_by_text(place)
+            .first.is_visible()
+        ):
+            failures.append(
+                "picking the Place did not open its record in the side panel"
+            )
 
     # An opened record has a way back to the list.
     back = page.locator(".territorio-detail__back")
@@ -8576,28 +9617,44 @@ def the_redesigned_controls_work(page, errors, failures):
         failures.append("an opened record has no «Volver a la lista»")
     else:
         back.click()
-        if not settles(page, lambda: page.locator(".territorio-list__sort-bar").count() > 0, timeout=5_000):
+        if not settles(
+            page,
+            lambda: page.locator(".territorio-list__sort-bar").count() > 0,
+            timeout=5_000,
+        ):
             failures.append("«Volver a la lista» did not bring the list back")
 
     _, problem = _omnibox_pick(page, f"Colegio Rediseño {REDESIGN}", polygon)
     view = _last_view(page)
     if problem:
         failures.append(f"Omnibox, picking the Polygon: {problem}")
-    elif view is None or not (view["south"] <= -33.80 and view["north"] >= -33.79
-                              and view["west"] <= -70.80 and view["east"] >= -70.79):
-        failures.append(f"picking the Polygon left the map on {view}, which does not hold {square['coordinates'][0]}")
+    elif view is None or not (
+        view["south"] <= -33.80
+        and view["north"] >= -33.79
+        and view["west"] <= -70.80
+        and view["east"] >= -70.79
+    ):
+        failures.append(
+            f"picking the Polygon left the map on {view}, which does not hold {square['coordinates'][0]}"
+        )
 
     # Two rows of one name, told apart by how much of it there is, and the pick lands on
     # the second one and not the first.
     for index, line in enumerate(lines):
-        titles, problem = _omnibox_pick(page, f"Calle Rediseño {REDESIGN}", street, nth=index)
+        titles, problem = _omnibox_pick(
+            page, f"Calle Rediseño {REDESIGN}", street, nth=index
+        )
         view = _last_view(page)
         if problem:
             failures.append(f"Omnibox, picking street row {index + 1}: {problem}")
         elif titles.count(street) != 2:
-            failures.append(f"Omnibox offered {titles.count(street)} rows for the street, not 2")
+            failures.append(
+                f"Omnibox offered {titles.count(street)} rows for the street, not 2"
+            )
         elif view is None or not _holds(view, line) or _holds(view, lines[1 - index]):
-            failures.append(f"picking street row {index + 1} left the map on {view}, not on {line}")
+            failures.append(
+                f"picking street row {index + 1} left the map on {view}, not on {line}"
+            )
 
     # Focus stays in the box while the arrows move the highlight, so a screen reader hears
     # the highlighted row only through the box's aria-activedescendant (#213). Down, Up,
@@ -8606,13 +9663,16 @@ def the_redesigned_controls_work(page, errors, failures):
     box.fill("")
     box.press_sequentially(street, delay=40)
     if not settles(page, lambda: page.locator(OMNIBOX_ITEM).count() >= 2):
-        failures.append(f"typing {street!r} offered {page.locator(OMNIBOX_ITEM).count()} rows, "
-                        "so what a screen reader is told went unchecked")
+        failures.append(
+            f"typing {street!r} offered {page.locator(OMNIBOX_ITEM).count()} rows, "
+            "so what a screen reader is told went unchecked"
+        )
     else:
         total = page.locator(OMNIBOX_ITEM).count()
 
         def announced():
-            return page.evaluate("""([input, item]) => {
+            return page.evaluate(
+                """([input, item]) => {
                 const box = document.querySelector(input)
                 const rows = [...document.querySelectorAll(item)]
                 const id = box.getAttribute('aria-activedescendant')
@@ -8627,40 +9687,75 @@ def the_redesigned_controls_work(page, errors, failures):
                     highlighted: rows.findIndex((row) => row.matches('.territorio-omnibox__item--highlighted')),
                     list: list ? {role: list.getAttribute('role'), name: list.getAttribute('aria-label')} : null,
                 }
-            }""", [OMNIBOX_INPUT, OMNIBOX_ITEM])
+            }""",
+                [OMNIBOX_INPUT, OMNIBOX_ITEM],
+            )
 
         if announced()["id"] is not None:
-            failures.append(f"with no row highlighted the search box names {announced()['id']!r} as active")
+            failures.append(
+                f"with no row highlighted the search box names {announced()['id']!r} as active"
+            )
 
         heard, row = [], -1
-        for key, delta in (("ArrowDown", 1), ("ArrowUp", -1), ("ArrowDown", 1), ("ArrowDown", 1)):
+        for key, delta in (
+            ("ArrowDown", 1),
+            ("ArrowUp", -1),
+            ("ArrowDown", 1),
+            ("ArrowDown", 1),
+        ):
             box.press(key)
             row = (row + delta + total) % total
-            settles(page, lambda expected=row: announced()["highlighted"] == expected, timeout=2_000)
+            settles(
+                page,
+                lambda expected=row: announced()["highlighted"] == expected,
+                timeout=2_000,
+            )
             state = announced()
-            if state["highlighted"] != row or state["option"] != {"role": "option", "selected": "true", "row": row}:
-                heard.append(f"{key} to row {row + 1} of {total}: row {state['highlighted'] + 1} is highlighted "
-                             f"and aria-activedescendant {state['id']!r} names {state['option']}")
+            if state["highlighted"] != row or state["option"] != {
+                "role": "option",
+                "selected": "true",
+                "row": row,
+            }:
+                heard.append(
+                    f"{key} to row {row + 1} of {total}: row {state['highlighted'] + 1} is highlighted "
+                    f"and aria-activedescendant {state['id']!r} names {state['option']}"
+                )
         if heard:
-            failures.append(f"the search box does not announce the highlighted row: {'; '.join(heard)}")
+            failures.append(
+                f"the search box does not announce the highlighted row: {'; '.join(heard)}"
+            )
 
         listbox = announced()["list"]
-        if not listbox or listbox["role"] != "listbox" or not (listbox["name"] or "").strip():
-            failures.append(f"the search box's aria-controls names no named listbox: {listbox}")
+        if (
+            not listbox
+            or listbox["role"] != "listbox"
+            or not (listbox["name"] or "").strip()
+        ):
+            failures.append(
+                f"the search box's aria-controls names no named listbox: {listbox}"
+            )
 
         box.press("Enter")
-        if not settles(page, lambda: page.locator(OMNIBOX_ITEM).count() == 0, timeout=5_000):
+        if not settles(
+            page, lambda: page.locator(OMNIBOX_ITEM).count() == 0, timeout=5_000
+        ):
             failures.append("Enter on a highlighted row did not close the list")
         elif announced()["id"] is not None:
-            failures.append(f"with the list closed the search box still names {announced()['id']!r} as active")
+            failures.append(
+                f"with the list closed the search box still names {announced()['id']!r} as active"
+            )
 
     # --- the view tabs ---
     # With a query typed the Índice lists only what matches it, and what was typed
     # last names a street, which is not a record.
     page.locator(OMNIBOX_INPUT).fill("")
     page.wait_for_timeout(500)
-    tabs = {"Índice": INDICE, "Análisis": ".territorio-fullscreen-view",
-            "Posibles duplicados": ".territorio-fullscreen-view", "Mapa": '[data-testid="map-canvas"]'}
+    tabs = {
+        "Índice": INDICE,
+        "Análisis": ".territorio-fullscreen-view",
+        "Posibles duplicados": ".territorio-fullscreen-view",
+        "Mapa": '[data-testid="map-canvas"]',
+    }
     for tab, shown in tabs.items():
         try:
             page.locator(".territorio-omnibox__tab", has_text=tab).click(timeout=5_000)
@@ -8672,15 +9767,23 @@ def the_redesigned_controls_work(page, errors, failures):
             failures.append(f"the «{tab}» tab did not bring up {shown}")
         selected = page.locator(".territorio-omnibox__tab--active").inner_text().strip()
         if selected != tab:
-            failures.append(f"after clicking «{tab}» the highlighted tab is «{selected}»")
+            failures.append(
+                f"after clicking «{tab}» the highlighted tab is «{selected}»"
+            )
 
     # Picking a record while the Índice is up takes the person to the map and the
     # record: the panel and the map are hidden behind the table until it does.
     page.locator(".territorio-omnibox__tab", has_text="Índice").click()
     page.wait_for_timeout(400)
     page.locator(f"{INDICE} tbody tr").first.click()
-    if not settles(page, lambda: page.locator(".territorio-docked-panel__sheet").is_visible(), timeout=5_000):
-        failures.append("picking a row in the Índice did not open the record on the map")
+    if not settles(
+        page,
+        lambda: page.locator(".territorio-docked-panel__sheet").is_visible(),
+        timeout=5_000,
+    ):
+        failures.append(
+            "picking a row in the Índice did not open the record on the map"
+        )
 
     # --- the layers menu ---
     # On a fresh page: the street pick above left the map two kilometres from every
@@ -8697,7 +9800,9 @@ def the_redesigned_controls_work(page, errors, failures):
     else:
         text = panel.inner_text()
         if "CESFAM" in text.split("División Territorial")[-1]:
-            failures.append("the division toggles still say «CESFAM»: they should use the taxonomy's own labels")
+            failures.append(
+                "the division toggles still say «CESFAM»: they should use the taxonomy's own labels"
+            )
         if "Sector" not in text.split("División Territorial")[-1]:
             failures.append("the layers menu has no toggle for the Sector division")
         # `.marker-icon` is Geoman's vertex handle on the record still open from
@@ -8750,8 +9855,13 @@ STAND_IN_THEME = {
 
 def wear_the_stand_in_theme(page):
     """Lay STAND_IN_THEME over the app until the next reload."""
-    rules = "; ".join(f"{name}: {value} !important" for name, value in STAND_IN_THEME.items())
-    page.add_style_tag(content=f".territorio-light-theme[data-theme-light] {{ {rules} }}")
+    rules = "; ".join(
+        f"{name}: {value} !important" for name, value in STAND_IN_THEME.items()
+    )
+    page.add_style_tag(
+        content=f".territorio-light-theme[data-theme-light] {{ {rules} }}"
+    )
+
 
 # What the stand-in theme is read through: per selector, whether the element is an
 # NcButton, the colour painted behind it (its own or the nearest ancestor's), its
@@ -8778,6 +9888,7 @@ def _wears(page, wanted, failures):
 
     Read until it settles: NcButton eases its colours in when its variant changes.
     """
+
     def differences():
         readings, found = page.evaluate(CONTROL_READING, list(wanted)), []
         for selector, expected in wanted.items():
@@ -8785,10 +9896,19 @@ def _wears(page, wanted, failures):
             if reading is None:
                 found.append(f"under the stand-in theme {selector} is not on the page")
                 continue
-            got = (reading["button"], reading["background"], reading["colour"], reading["font"])
-            for what, want, have in zip(("an NcButton", "painted on", "text", "font size"), expected, got):
+            got = (
+                reading["button"],
+                reading["background"],
+                reading["colour"],
+                reading["font"],
+            )
+            for what, want, have in zip(
+                ("an NcButton", "painted on", "text", "font size"), expected, got
+            ):
                 if want is not None and want != have:
-                    found.append(f"under the stand-in theme {selector}: {what} is {have}, not {want}")
+                    found.append(
+                        f"under the stand-in theme {selector}: {what} is {have}, not {want}"
+                    )
         return found
 
     settles(page, lambda: not differences(), timeout=2_000)
@@ -8809,7 +9929,10 @@ def the_map_controls_wear_the_theme(page, failures):
     wear_the_stand_in_theme(page)
     theme = STAND_IN_THEME
     surface, ink = theme["--color-main-background"], theme["--color-main-text"]
-    primary = (theme["--color-primary-element-light"], theme["--color-primary-element-light-text"])
+    primary = (
+        theme["--color-primary-element-light"],
+        theme["--color-primary-element-light-text"],
+    )
     font = theme["--default-font-size"]
 
     # Each stage opens one control, because opening the next one closes it.
@@ -8817,46 +9940,79 @@ def the_map_controls_wear_the_theme(page, failures):
     box.click()
     box.press_sequentially(f"Rediseño {REDESIGN}", delay=40)
     if not settles(page, lambda: page.locator(OMNIBOX_ITEM).count() > 0, timeout=5_000):
-        failures.append("the stand-in theme check typed into the search box and got no rows")
+        failures.append(
+            "the stand-in theme check typed into the search box and got no rows"
+        )
     # selector -> (an NcButton, painted behind it, text colour, font size); None is not checked.
-    _wears(page, {
-        ".territorio-omnibox__input": (None, surface, ink, font),
-        ".territorio-omnibox__clear": (True, surface, None, None),
-        ".territorio-omnibox__tab:not(.territorio-omnibox__tab--active)": (True, None, ink, None),
-        ".territorio-omnibox__tab--active": (True, *primary, None),
-        f"{OMNIBOX_ITEM} .territorio-omnibox__item-title": (None, surface, ink, None),
-        ".territorio-docked-panel__toggle": (True, surface, None, None),
-    }, failures)
+    _wears(
+        page,
+        {
+            ".territorio-omnibox__input": (None, surface, ink, font),
+            ".territorio-omnibox__clear": (True, surface, None, None),
+            ".territorio-omnibox__tab:not(.territorio-omnibox__tab--active)": (
+                True,
+                None,
+                ink,
+                None,
+            ),
+            ".territorio-omnibox__tab--active": (True, *primary, None),
+            f"{OMNIBOX_ITEM} .territorio-omnibox__item-title": (
+                None,
+                surface,
+                ink,
+                None,
+            ),
+            ".territorio-docked-panel__toggle": (True, surface, None, None),
+        },
+        failures,
+    )
     page.screenshot(path=str(SHOTS / "map-controls-search.png"), full_page=False)
     box.press("Escape")
 
     # Read off the hover, which NcButton paints in its own hover colours.
     page.locator(".territorio-layers-button").click()
     page.mouse.move(MAP_CLEAR["x"], MAP_CLEAR["y"])
-    _wears(page, {
-        ".territorio-layers-button": (True, *primary, font),
-        ".territorio-layers-panel__action": (True, surface, None, None),
-        ".territorio-layers-item__label": (None, surface, ink, None),
-        ".territorio-layers-panel__settings": (True, surface, ink, None),
-    }, failures)
+    _wears(
+        page,
+        {
+            ".territorio-layers-button": (True, *primary, font),
+            ".territorio-layers-panel__action": (True, surface, None, None),
+            ".territorio-layers-item__label": (None, surface, ink, None),
+            ".territorio-layers-panel__settings": (True, surface, ink, None),
+        },
+        failures,
+    )
 
     # Data and the tile, not the theme: the dots are the Categories' own colours, the ring its ink.
     served = sorted(_served_categories(page).values())
-    dots = sorted(_as_hex(colour) for colour in page.locator(".territorio-layers-item__dot").evaluate_all(
-        "(dots) => dots.map((dot) => getComputedStyle(dot).backgroundColor)"))
+    dots = sorted(
+        _as_hex(colour)
+        for colour in page.locator(".territorio-layers-item__dot").evaluate_all(
+            "(dots) => dots.map((dot) => getComputedStyle(dot).backgroundColor)"
+        )
+    )
     if dots != served:
-        failures.append(f"under the stand-in theme the layers menu's dots are {dots}, not the Categories' {served}")
+        failures.append(
+            f"under the stand-in theme the layers menu's dots are {dots}, not the Categories' {served}"
+        )
     ring = page.locator(f"{PIN}, .territorio-cluster__ring").first.evaluate(
-        "(mark) => getComputedStyle(mark).borderTopColor")
+        "(mark) => getComputedStyle(mark).borderTopColor"
+    )
     if _as_hex(ring) != PIN_RING_INK:
-        failures.append(f"under the stand-in theme the pin ring is {ring}, not the tile's {PIN_RING_INK}")
+        failures.append(
+            f"under the stand-in theme the pin ring is {ring}, not the tile's {PIN_RING_INK}"
+        )
     page.screenshot(path=str(SHOTS / "map-controls-layers.png"), full_page=False)
 
     page.get_by_label("Más opciones de dibujo", exact=True).click()
-    _wears(page, {
-        ".territorio-draw-sector__button": (True, surface, None, font),
-        ".territorio-draw-area__button": (True, surface, ink, None),
-    }, failures)
+    _wears(
+        page,
+        {
+            ".territorio-draw-sector__button": (True, surface, None, font),
+            ".territorio-draw-area__button": (True, surface, ink, None),
+        },
+        failures,
+    )
     page.screenshot(path=str(SHOTS / "map-controls-draw.png"), full_page=False)
 
     # Drawing, «Cancelar Dibujo» is the theme's error colour.
@@ -8864,36 +10020,72 @@ def the_map_controls_wear_the_theme(page, failures):
     draw.click()
     page.mouse.move(MAP_CLEAR["x"], MAP_CLEAR["y"])
     if not settles(page, lambda: "Cancelar Dibujo" in draw.inner_text(), timeout=5_000):
-        failures.append("under the stand-in theme «Dibujar Sector» did not go into drawing mode")
+        failures.append(
+            "under the stand-in theme «Dibujar Sector» did not go into drawing mode"
+        )
     else:
-        _wears(page, {".territorio-draw-sector__button": (True, theme["--color-error"], None, None)}, failures)
+        _wears(
+            page,
+            {
+                ".territorio-draw-sector__button": (
+                    True,
+                    theme["--color-error"],
+                    None,
+                    None,
+                )
+            },
+            failures,
+        )
         draw.click()
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
 
 
 # The live sheet of the ODS template, by its header cells (OdsAssets::COLUMNS).
-ODS_COLUMNS = ["ID (no modificar)", "Revisión (no modificar)", "Nombre", "Categoría", "Subcategoría",
-               "Latitud", "Longitud", "Dirección", "Teléfono", "Correo", "Persona de contacto",
-               "Cargo", "Horario", "Notas", "Fuente", "Ubicación"]
+ODS_COLUMNS = [
+    "ID (no modificar)",
+    "Revisión (no modificar)",
+    "Nombre",
+    "Categoría",
+    "Subcategoría",
+    "Latitud",
+    "Longitud",
+    "Dirección",
+    "Teléfono",
+    "Correo",
+    "Persona de contacto",
+    "Cargo",
+    "Horario",
+    "Notas",
+    "Fuente",
+    "Ubicación",
+]
 
 
 def ods_workbook(rows):
     """An .ods holding one «Activos» sheet: ODS_COLUMNS, then `rows`, every cell a string."""
+
     def cell(value):
         return f'<table:table-cell office:value-type="string"><text:p>{html.escape(value)}</text:p></table:table-cell>'
 
-    table = "".join(f"<table:table-row>{''.join(cell(value) for value in row)}</table:table-row>"
-                    for row in [ODS_COLUMNS, *rows])
-    content = ('<?xml version="1.0" encoding="UTF-8"?>'
-               '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
-               ' xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"'
-               ' xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">'
-               f'<office:body><office:spreadsheet><table:table table:name="Activos">{table}'
-               '</table:table></office:spreadsheet></office:body></office:document-content>')
+    table = "".join(
+        f"<table:table-row>{''.join(cell(value) for value in row)}</table:table-row>"
+        for row in [ODS_COLUMNS, *rows]
+    )
+    content = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
+        ' xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"'
+        ' xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">'
+        f'<office:body><office:spreadsheet><table:table table:name="Activos">{table}'
+        "</table:table></office:spreadsheet></office:body></office:document-content>"
+    )
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr(zipfile.ZipInfo("mimetype"), "application/vnd.oasis.opendocument.spreadsheet")
+        archive.writestr(
+            zipfile.ZipInfo("mimetype"),
+            "application/vnd.oasis.opendocument.spreadsheet",
+        )
         archive.writestr("content.xml", content, compress_type=zipfile.ZIP_DEFLATED)
     return buffer.getvalue()
 
@@ -8907,20 +10099,44 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
     Each stage also drives the flow its buttons serve.
     """
     name = f"Junta Vecinal Tema {REDESIGN}"
-    seeded = import_dataset(json.dumps({"type": "FeatureCollection", "features": [{
-        "type": "Feature", "geometry": {"type": "Point", "coordinates": [-70.71, -33.71]},
-        "properties": {"id": f"tema-{REDESIGN}", "name": name, "category": "salud", "subcategory": "cesfam",
-                       "phone": "+56 2 2345 6789", "email": "junta@example.org", "address": "Pasaje Tema 12"},
-    }]}), f"tema-{REDESIGN}", boundary=False)
+    seeded = import_dataset(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "geometry": {"type": "Point", "coordinates": [-70.71, -33.71]},
+                        "properties": {
+                            "id": f"tema-{REDESIGN}",
+                            "name": name,
+                            "category": "salud",
+                            "subcategory": "cesfam",
+                            "phone": "+56 2 2345 6789",
+                            "email": "junta@example.org",
+                            "address": "Pasaje Tema 12",
+                        },
+                    }
+                ],
+            }
+        ),
+        f"tema-{REDESIGN}",
+        boundary=False,
+    )
     if not seeded:
-        failures.append("the panels' theme check could not import its record through occ")
+        failures.append(
+            "the panels' theme check could not import its record through occ"
+        )
         return
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
     wear_the_stand_in_theme(page)
     theme = STAND_IN_THEME
     surface, ink = theme["--color-main-background"], theme["--color-main-text"]
-    primary = (theme["--color-primary-element-light"], theme["--color-primary-element-light-text"])
+    primary = (
+        theme["--color-primary-element-light"],
+        theme["--color-primary-element-light-text"],
+    )
     font, small = theme["--default-font-size"], theme["--font-size-small"]
     glyph = "rgb(255, 255, 255)"
 
@@ -8930,75 +10146,132 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
         page.route(history, lambda route: route.fulfill(status=500, body="{}"))
         page.locator(SEARCH).fill(name)
         settles(page, lambda: page.locator(ROWS).count() == 1, timeout=5_000)
-        _wears(page, {
-            ".territorio-list__sort-bar": (None, None, None, small),
-            ".territorio-list__swatch--dot": (None, None, glyph, None),
-        }, failures)
+        _wears(
+            page,
+            {
+                ".territorio-list__sort-bar": (None, None, None, small),
+                ".territorio-list__swatch--dot": (None, None, glyph, None),
+            },
+            failures,
+        )
         page.locator(ROWS).first.click()
-        retry = page.locator(".territorio-history").get_by_role("button", name="Reintentar")
+        retry = page.locator(".territorio-history").get_by_role(
+            "button", name="Reintentar"
+        )
         settles(page, lambda: retry.count() > 0, timeout=5_000)
         page.unroute(history)
-    _wears(page, {
-        ".territorio-detail__place-badge": (None, *primary, small),
-        ".territorio-detail__place-title": (None, None, ink, None),
-        ".territorio-detail__link-btn": (True, None, None, font),
-        ".territorio-detail__place-fields": (None, None, ink, font),
-        ".territorio-history__retry": (True, None, None, font),
-    }, failures)
-    links = page.locator(".territorio-detail__link-btn").evaluate_all("(links) => links.map((link) => link.href)")
+    _wears(
+        page,
+        {
+            ".territorio-detail__place-badge": (None, *primary, small),
+            ".territorio-detail__place-title": (None, None, ink, None),
+            ".territorio-detail__link-btn": (True, None, None, font),
+            ".territorio-detail__place-fields": (None, None, ink, font),
+            ".territorio-history__retry": (True, None, None, font),
+        },
+        failures,
+    )
+    links = page.locator(".territorio-detail__link-btn").evaluate_all(
+        "(links) => links.map((link) => link.href)"
+    )
     if links != ["tel:+56 2 2345 6789", "mailto:junta@example.org"]:
-        failures.append(f"under the stand-in theme the record's contact buttons link to {links}")
+        failures.append(
+            f"under the stand-in theme the record's contact buttons link to {links}"
+        )
     page.screenshot(path=str(SHOTS / "panels-record.png"), full_page=False)
     if retry.count() == 0:
         failures.append("a history that failed to load offered no «Reintentar»")
     else:
         retry.click()
-        if not settles(page, lambda: page.locator(".territorio-history__entry").count() > 0, timeout=5_000):
+        if not settles(
+            page,
+            lambda: page.locator(".territorio-history__entry").count() > 0,
+            timeout=5_000,
+        ):
             failures.append("«Reintentar» did not load the record's history")
     dismiss(page)
 
     # The Índice: a column sorts, a row opens its record, «Volver al mapa» leaves.
     _pane(page, "Índice")
     page.wait_for_selector(INDICE, timeout=5_000)
-    _wears(page, {
-        ".territorio-indice": (None, surface, None, None),
-        ".territorio-indice__back-btn": (True, None, None, font),
-        ".territorio-indice__head h2": (None, None, ink, None),
-        ".territorio-indice__sort": (True, surface, None, font),
-        f"{INDICE} td:not(.territorio-indice__cell--first)": (None, surface, ink, font),
-        ".territorio-indice__open": (True, None, None, font),
-    }, failures)
+    _wears(
+        page,
+        {
+            ".territorio-indice": (None, surface, None, None),
+            ".territorio-indice__back-btn": (True, None, None, font),
+            ".territorio-indice__head h2": (None, None, ink, None),
+            ".territorio-indice__sort": (True, surface, None, font),
+            f"{INDICE} td:not(.territorio-indice__cell--first)": (
+                None,
+                surface,
+                ink,
+                font,
+            ),
+            ".territorio-indice__open": (True, None, None, font),
+        },
+        failures,
+    )
     sort = page.locator(".territorio-indice__sort").first
     sort.click()
-    if not settles(page, lambda: page.locator(f"{INDICE} th").first.get_attribute("aria-sort") != "none",
-                   timeout=2_000):
-        failures.append("under the stand-in theme the Índice's first column did not sort")
+    if not settles(
+        page,
+        lambda: page.locator(f"{INDICE} th").first.get_attribute("aria-sort") != "none",
+        timeout=2_000,
+    ):
+        failures.append(
+            "under the stand-in theme the Índice's first column did not sort"
+        )
     page.locator(".territorio-indice__open", has_text=name).click()
-    if not settles(page, lambda: page.locator(".territorio-detail__place-title", has_text=name).count() == 1,
-                   timeout=5_000):
-        failures.append("under the stand-in theme the Índice's row did not open its record")
+    if not settles(
+        page,
+        lambda: (
+            page.locator(".territorio-detail__place-title", has_text=name).count() == 1
+        ),
+        timeout=5_000,
+    ):
+        failures.append(
+            "under the stand-in theme the Índice's row did not open its record"
+        )
     # Back in the Índice, the open record's row is the theme's selection.
     _pane(page, "Índice")
     page.wait_for_selector(INDICE, timeout=5_000)
     page.locator(".territorio-indice__head h2").hover()
-    _wears(page, {".territorio-indice__row--selected td:not(.territorio-indice__cell--first)":
-                  (None, primary[0], None, None)}, failures)
+    _wears(
+        page,
+        {
+            ".territorio-indice__row--selected td:not(.territorio-indice__cell--first)": (
+                None,
+                primary[0],
+                None,
+                None,
+            )
+        },
+        failures,
+    )
     page.screenshot(path=str(SHOTS / "panels-indice.png"), full_page=False)
     page.locator(".territorio-indice__back-btn").click()
-    if not settles(page, lambda: page.locator(".territorio-indice").count() == 0, timeout=5_000):
+    if not settles(
+        page, lambda: page.locator(".territorio-indice").count() == 0, timeout=5_000
+    ):
         failures.append("«Volver al mapa» did not leave the Índice")
     dismiss(page)
 
     # Posibles duplicados: «Volver al mapa» leaves.
     _pane(page, "Posibles duplicados")
     page.wait_for_selector(".territorio-duplicados", timeout=5_000)
-    _wears(page, {
-        ".territorio-duplicados": (None, surface, None, None),
-        ".territorio-duplicados__back-btn": (True, None, None, font),
-    }, failures)
+    _wears(
+        page,
+        {
+            ".territorio-duplicados": (None, surface, None, None),
+            ".territorio-duplicados__back-btn": (True, None, None, font),
+        },
+        failures,
+    )
     page.screenshot(path=str(SHOTS / "panels-duplicados.png"), full_page=False)
     page.locator(".territorio-duplicados__back-btn").click()
-    if not settles(page, lambda: page.locator(".territorio-duplicados").count() == 0, timeout=5_000):
+    if not settles(
+        page, lambda: page.locator(".territorio-duplicados").count() == 0, timeout=5_000
+    ):
         failures.append("«Volver al mapa» did not leave Posibles duplicados")
 
     # Análisis: a bar filters, a chip and «Limpiar filtros» clear it, «Volver al mapa» leaves.
@@ -9006,60 +10279,117 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
     analysis = page.locator(".territorio-analisis")
     analysis.wait_for(timeout=5_000)
     analysis.get_by_label("Buscar activos", exact=True).fill(name)
-    _wears(page, {
-        ".territorio-analisis__actions > :first-child": (True, None, None, font),
-        ".territorio-analisis__metric": (True, None, None, font),
-        ".territorio-analisis__bar": (True, None, None, font),
-        ".territorio-analisis__footnote": (None, None, None, small),
-        ".territorio-analisis h2": (None, surface, ink, None),
-    }, failures)
+    _wears(
+        page,
+        {
+            ".territorio-analisis__actions > :first-child": (True, None, None, font),
+            ".territorio-analisis__metric": (True, None, None, font),
+            ".territorio-analisis__bar": (True, None, None, font),
+            ".territorio-analisis__footnote": (None, None, None, small),
+            ".territorio-analisis h2": (None, surface, ink, None),
+        },
+        failures,
+    )
     page.screenshot(path=str(SHOTS / "panels-analisis.png"), full_page=False)
     bar = analysis.locator(".territorio-analisis__bar").first
     bar.click()
     chips = analysis.locator(".territorio-analisis__chip")
-    if not settles(page, lambda: chips.count() == 2 and bar.get_attribute("aria-pressed") == "true", timeout=2_000):
-        failures.append(f"under the stand-in theme a category bar left {chips.count()} chips, not the search's and its own")
+    if not settles(
+        page,
+        lambda: chips.count() == 2 and bar.get_attribute("aria-pressed") == "true",
+        timeout=2_000,
+    ):
+        failures.append(
+            f"under the stand-in theme a category bar left {chips.count()} chips, not the search's and its own"
+        )
     else:
         _wears(page, {".territorio-analisis__chip": (True, None, None, font)}, failures)
         chips.last.click()
         if not settles(page, lambda: chips.count() == 1, timeout=2_000):
-            failures.append("under the stand-in theme a chip's «Quitar» did not take its filter off")
+            failures.append(
+                "under the stand-in theme a chip's «Quitar» did not take its filter off"
+            )
     analysis.get_by_role("button", name="Limpiar filtros", exact=True).first.click()
     if not settles(page, lambda: chips.count() == 0, timeout=2_000):
         failures.append("under the stand-in theme «Limpiar filtros» left filters on")
     analysis.get_by_role("button", name="Volver al mapa", exact=True).click()
-    if not settles(page, lambda: page.locator(".territorio-analisis").count() == 0, timeout=5_000):
+    if not settles(
+        page, lambda: page.locator(".territorio-analisis").count() == 0, timeout=5_000
+    ):
         failures.append("«Volver al mapa» did not leave Análisis")
 
     # The taxonomy drawer and the Capas panel in it, editing: each Category's swatch is an
     # NcButton painted in its own colour, the glyphs it offers too, and «Cerrar» closes it.
     open_capas(page)
-    _wears(page, {
-        ".territorio-taxonomy-drawer__panel": (None, surface, None, None),
-        ".territorio-taxonomy-drawer__title h3": (None, None, ink, None),
-        ".territorio-taxonomy-drawer__close": (True, None, None, None),
-        ".territorio-capas__category .territorio-capas__swatch": (True, None, glyph, None),
-        CAPAS_RENAME: (True, None, None, None),
-        ".territorio-capas__add": (True, None, None, None),
-        CAPAS_REMOVE: (True, None, None, None),
-    }, failures)
+    _wears(
+        page,
+        {
+            ".territorio-taxonomy-drawer__panel": (None, surface, None, None),
+            ".territorio-taxonomy-drawer__title h3": (None, None, ink, None),
+            ".territorio-taxonomy-drawer__close": (True, None, None, None),
+            ".territorio-capas__category .territorio-capas__swatch": (
+                True,
+                None,
+                glyph,
+                None,
+            ),
+            CAPAS_RENAME: (True, None, None, None),
+            ".territorio-capas__add": (True, None, None, None),
+            CAPAS_REMOVE: (True, None, None, None),
+        },
+        failures,
+    )
     served = sorted(_served_categories(page).values())
     swatches = page.locator(".territorio-capas__category .territorio-capas__swatch")
-    painted = sorted({_as_hex(colour) for colour in swatches.evaluate_all(
-        "(swatches) => swatches.map((swatch) => getComputedStyle(swatch).backgroundColor)")})
+    painted = sorted(
+        {
+            _as_hex(colour)
+            for colour in swatches.evaluate_all(
+                "(swatches) => swatches.map((swatch) => getComputedStyle(swatch).backgroundColor)"
+            )
+        }
+    )
     if not set(painted) <= set(served):
-        failures.append(f"under the stand-in theme the Capas swatches are {painted}, not the Categories' {served}")
+        failures.append(
+            f"under the stand-in theme the Capas swatches are {painted}, not the Categories' {served}"
+        )
     swatches.first.click()
     cells = page.locator(".territorio-capas__glyph")
     if not settles(page, lambda: cells.count() > 1, timeout=10_000):
-        failures.append("under the stand-in theme a Category's swatch opened no pictograms")
+        failures.append(
+            "under the stand-in theme a Category's swatch opened no pictograms"
+        )
     else:
-        _wears(page, {".territorio-capas__glyph:not([title='Sin pictograma'])": (True, None, glyph, None)}, failures)
-        if _as_hex(cells.nth(1).evaluate("(cell) => getComputedStyle(cell).backgroundColor")) not in served:
-            failures.append("under the stand-in theme the pictograms are not drawn on their Category's colour")
+        _wears(
+            page,
+            {
+                ".territorio-capas__glyph:not([title='Sin pictograma'])": (
+                    True,
+                    None,
+                    glyph,
+                    None,
+                )
+            },
+            failures,
+        )
+        if (
+            _as_hex(
+                cells.nth(1).evaluate(
+                    "(cell) => getComputedStyle(cell).backgroundColor"
+                )
+            )
+            not in served
+        ):
+            failures.append(
+                "under the stand-in theme the pictograms are not drawn on their Category's colour"
+            )
     page.screenshot(path=str(SHOTS / "panels-taxonomy.png"), full_page=False)
     page.locator(".territorio-taxonomy-drawer__close").click()
-    if not settles(page, lambda: page.locator(".territorio-taxonomy-drawer").count() == 0, timeout=5_000):
+    if not settles(
+        page,
+        lambda: page.locator(".territorio-taxonomy-drawer").count() == 0,
+        timeout=5_000,
+    ):
         failures.append("«Cerrar» did not close the taxonomy drawer")
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
@@ -9077,18 +10407,32 @@ def an_ods_import_is_reviewed_before_it_writes(page, failures):
     # A latitude of this run's own (NUDGE), as the duplicate queue's twins have, so no earlier
     # run's rows stand within the review's duplicate distance of this run's.
     lat = f"{-33.72 - NUDGE / 200:.4f}"
-    workbook = ods_workbook([
-        ["", "", ready, "salud", "cesfam", lat, "-70.72", *[""] * 9],
-        ["", "", corrected, "salud", f"inexistente-{REDESIGN}", lat, "-70.74", *[""] * 9],
-    ])
+    workbook = ods_workbook(
+        [
+            ["", "", ready, "salud", "cesfam", lat, "-70.72", *[""] * 9],
+            [
+                "",
+                "",
+                corrected,
+                "salud",
+                f"inexistente-{REDESIGN}",
+                lat,
+                "-70.74",
+                *[""] * 9,
+            ],
+        ]
+    )
     wear_the_stand_in_theme(page)
     font = STAND_IN_THEME["--default-font-size"]
     page.get_by_role("button", name="Importar / deshacer").click()
     page.get_by_label("Conjunto de datos").fill(f"planilla-tema-{REDESIGN}")
-    page.locator('input[type="file"]').set_input_files({
-        "name": f"planilla-tema-{REDESIGN}.ods", "mimeType": "application/vnd.oasis.opendocument.spreadsheet",
-        "buffer": workbook,
-    })
+    page.locator('input[type="file"]').set_input_files(
+        {
+            "name": f"planilla-tema-{REDESIGN}.ods",
+            "mimeType": "application/vnd.oasis.opendocument.spreadsheet",
+            "buffer": workbook,
+        }
+    )
     page.get_by_role("button", name="Revisar planilla", exact=True).click()
     review = page.locator(".territorio-ods-review")
     if not settles(page, lambda: review.count() == 1, timeout=10_000):
@@ -9096,22 +10440,39 @@ def an_ods_import_is_reviewed_before_it_writes(page, failures):
         to_list(page)
         return
     tally = review.locator("p[aria-live] strong")
-    _wears(page, {
-        ".territorio-ods-review__actions > :first-child": (True, None, None, font),
-        ".territorio-ods-review__actions > :last-child": (True, None, None, font),
-        ".territorio-ods-review__classification button": (True, None, None, font),
-    }, failures)
+    _wears(
+        page,
+        {
+            ".territorio-ods-review__actions > :first-child": (True, None, None, font),
+            ".territorio-ods-review__actions > :last-child": (True, None, None, font),
+            ".territorio-ods-review__classification button": (True, None, None, font),
+        },
+        failures,
+    )
     review.get_by_role("button", name="Omitir todos", exact=True).click()
-    if not settles(page, lambda: tally.inner_text().startswith("0 por añadir"), timeout=2_000):
+    if not settles(
+        page, lambda: tally.inner_text().startswith("0 por añadir"), timeout=2_000
+    ):
         failures.append(f"«Omitir todos» left «{tally.inner_text()}»")
-    review.get_by_role("button", name="Seleccionar válidos sin posibles duplicados", exact=True).click()
-    if not settles(page, lambda: tally.inner_text().startswith("1 por añadir"), timeout=2_000):
-        failures.append(f"«Seleccionar válidos sin posibles duplicados» left «{tally.inner_text()}»")
+    review.get_by_role(
+        "button", name="Seleccionar válidos sin posibles duplicados", exact=True
+    ).click()
+    if not settles(
+        page, lambda: tally.inner_text().startswith("1 por añadir"), timeout=2_000
+    ):
+        failures.append(
+            f"«Seleccionar válidos sin posibles duplicados» left «{tally.inner_text()}»"
+        )
     review.get_by_label("Corregir clasificación de fila 3").select_option(index=1)
     review.get_by_role("button", name="Aplicar clasificación", exact=True).click()
-    if not settles(page, lambda: review.locator(".territorio-ods-review__classification").count() == 0,
-                   timeout=10_000):
-        failures.append("«Aplicar clasificación» did not correct the row's classification")
+    if not settles(
+        page,
+        lambda: review.locator(".territorio-ods-review__classification").count() == 0,
+        timeout=10_000,
+    ):
+        failures.append(
+            "«Aplicar clasificación» did not correct the row's classification"
+        )
     review.get_by_text(f"Fila 3 · {corrected}").click()
     page.screenshot(path=str(SHOTS / "panels-ods-review.png"), full_page=False)
     page.get_by_role("button", name="Confirmar importación", exact=True).click()
@@ -9132,15 +10493,29 @@ def registered_assets(page):
         return categories.filter(category => category.slug === 'division_territorial')
             .flatMap(category => category.subcategories.map(subcategory => subcategory.id))
     }""")
-    return [feature for feature in registry_features(page)
-            if not feature.get("retired") and feature.get("subcategoryId") not in division_ids]
+    return [
+        feature
+        for feature in registry_features(page)
+        if not feature.get("retired")
+        and feature.get("subcategoryId") not in division_ids
+    ]
 
 
 def analytics_has_its_own_filters(page, failures):
     """#250: exercise real Registry records, independent filters and explicit transfer."""
     token = f"Analitica-{uuid.uuid4().hex[:8]}"
-    square = {"type": "Polygon", "coordinates": [[[-70.8, -33.8], [-70.7, -33.8],
-               [-70.7, -33.7], [-70.8, -33.7], [-70.8, -33.8]]]}
+    square = {
+        "type": "Polygon",
+        "coordinates": [
+            [
+                [-70.8, -33.8],
+                [-70.7, -33.8],
+                [-70.7, -33.7],
+                [-70.8, -33.7],
+                [-70.8, -33.8],
+            ]
+        ],
+    }
     point = {"type": "Point", "coordinates": [-70.75, -33.75]}
     definitions = [
         ("Farmacia", "salud", "farmacia", point),
@@ -9150,11 +10525,30 @@ def analytics_has_its_own_filters(page, failures):
         ("Sector B", "division_territorial", "sector", square),
         ("Área", "division_territorial", "custom_area", square),
     ]
-    seeded = import_dataset(json.dumps({"type": "FeatureCollection", "features": [
-        {"type": "Feature", "properties": {"id": f"{token}-{index}", "name": f"{token} {name}",
-         "category": category, "subcategory": subcategory}, "geometry": geometry}
-        for index, (name, category, subcategory, geometry) in enumerate(definitions)
-    ]}), token, boundary=False)
+    seeded = import_dataset(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "id": f"{token}-{index}",
+                            "name": f"{token} {name}",
+                            "category": category,
+                            "subcategory": subcategory,
+                        },
+                        "geometry": geometry,
+                    }
+                    for index, (name, category, subcategory, geometry) in enumerate(
+                        definitions
+                    )
+                ],
+            }
+        ),
+        token,
+        boundary=False,
+    )
     if not seeded:
         failures.append("Analytics fixtures could not be saved to the Registry")
         return
@@ -9162,46 +10556,77 @@ def analytics_has_its_own_filters(page, failures):
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
     page.wait_for_timeout(500)
-    stored = [record for record in registry_features(page) if record.get("name", "").startswith(token)]
+    stored = [
+        record
+        for record in registry_features(page)
+        if record.get("name", "").startswith(token)
+    ]
     if len(stored) != 6:
-        failures.append(f"Analytics seeded {len(stored)} records, expected six persisted records")
+        failures.append(
+            f"Analytics seeded {len(stored)} records, expected six persisted records"
+        )
         return
 
     def total():
-        return int(page.locator(".territorio-analisis__result-count strong").inner_text())
+        return int(
+            page.locator(".territorio-analisis__result-count strong").inner_text()
+        )
 
     try:
         page.locator(SEARCH).fill("no-map-matches-this-query")
         page.wait_for_timeout(300)
         _pane(page, "Análisis")
         if total() != len(registered_assets(page)):
-            failures.append("Analytics inherited map search or counted geographic boundaries")
+            failures.append(
+                "Analytics inherited map search or counted geographic boundaries"
+            )
         analysis = page.locator(".territorio-analisis")
         analysis.get_by_label("Buscar activos", exact=True).fill(token)
         if total() != 3:
-            failures.append(f"Analytics query counted {total()}, expected three assets and no boundaries")
-        sector = next(record for record in stored if record["name"] == f"{token} Sector A")
+            failures.append(
+                f"Analytics query counted {total()}, expected three assets and no boundaries"
+            )
+        sector = next(
+            record for record in stored if record["name"] == f"{token} Sector A"
+        )
         analysis.get_by_label("Sector", exact=True).select_option(str(sector["id"]))
         if total() != 2:
-            failures.append("Sector filtering omitted the polygon asset or kept the location-less record")
-        analysis.get_by_role("button", name=f"Quitar Sector: {token} Sector A", exact=True).click()
-        analysis.get_by_role("button", name="Salud: 2 activos. Filtrar categoría", exact=True).click()
+            failures.append(
+                "Sector filtering omitted the polygon asset or kept the location-less record"
+            )
+        analysis.get_by_role(
+            "button", name=f"Quitar Sector: {token} Sector A", exact=True
+        ).click()
+        analysis.get_by_role(
+            "button", name="Salud: 2 activos. Filtrar categoría", exact=True
+        ).click()
         if total() != 2:
             failures.append("clicking a category bar did not filter Analytics")
-        analysis.get_by_role("button", name="Quitar Categoría: Salud", exact=True).click()
+        analysis.get_by_role(
+            "button", name="Quitar Categoría: Salud", exact=True
+        ).click()
         analysis.get_by_role("button", name="Sin ubicación", exact=False).click()
         if total() != 1:
-            failures.append("the missing-location action did not select the unlocated asset")
+            failures.append(
+                "the missing-location action did not select the unlocated asset"
+            )
         analysis.get_by_role("button", name="Ver en el mapa", exact=True).click()
         page.wait_for_timeout(500)
-        if page.locator(ROWS).count() != 1 or token not in page.locator(ROWS).first.inner_text():
-            failures.append("explicit Analytics transfer did not replace the map/list selection")
+        if (
+            page.locator(ROWS).count() != 1
+            or token not in page.locator(ROWS).first.inner_text()
+        ):
+            failures.append(
+                "explicit Analytics transfer did not replace the map/list selection"
+            )
         _pane(page, "Análisis")
         if total() != 1:
             failures.append("Analytics lost its filter when visiting the map")
         analysis.get_by_role("button", name="Exportar resultados", exact=True).click()
         with page.expect_download() as download:
-            page.get_by_role("dialog").get_by_role("button", name="Exportar", exact=True).click()
+            page.get_by_role("dialog").get_by_role(
+                "button", name="Exportar", exact=True
+            ).click()
         exported = json.loads(Path(download.value.path()).read_text())
         names = [feature["properties"]["name"] for feature in exported["features"]]
         if names != [f"{token} Sin ubicación"]:
@@ -9216,9 +10641,18 @@ def analytics_has_its_own_filters(page, failures):
         if analysis.evaluate("node => node.scrollWidth > node.clientWidth + 1"):
             failures.append("Analytics overflows horizontally on a 390px screen")
         analysis.get_by_label("Área personalizada", exact=True).select_option(
-            str(next(record["id"] for record in stored if record["name"] == f"{token} Área")))
+            str(
+                next(
+                    record["id"]
+                    for record in stored
+                    if record["name"] == f"{token} Área"
+                )
+            )
+        )
         if total() != 2:
-            failures.append("the mobile custom-area filter did not include both overlapping assets")
+            failures.append(
+                "the mobile custom-area filter did not include both overlapping assets"
+            )
         page.screenshot(path=str(SHOTS / "analytics-mobile.png"), full_page=False)
         page.set_viewport_size(original_size)
         analysis.get_by_role("button", name="Limpiar filtros", exact=True).click()
@@ -9227,14 +10661,19 @@ def analytics_has_its_own_filters(page, failures):
         page.locator(SEARCH).fill("")
     finally:
         for record in stored:
-            status = page.evaluate("""async id => {
+            status = page.evaluate(
+                """async id => {
                 const response = await fetch(`/index.php/apps/territorio/features/${id}`, {
                     method: 'DELETE', headers: { requesttoken: window.OC.requestToken },
                 })
                 return response.status
-            }""", record["id"])
+            }""",
+                record["id"],
+            )
             if status != 200:
-                failures.append(f"Analytics fixture retirement failed: {record['id']} HTTP {status}")
+                failures.append(
+                    f"Analytics fixture retirement failed: {record['id']} HTTP {status}"
+                )
         page.reload(wait_until="domcontentloaded")
         page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
 
@@ -9246,7 +10685,11 @@ def main():
     with sync_playwright() as p:
         # The resolver rule is the second layer behind the routes: if a request ever slipped
         # past them it would fail to resolve, not reach OpenStreetMap.
-        browser = p.chromium.launch(args=["--host-resolver-rules=MAP openstreetmap.org ~NOTFOUND, MAP *.openstreetmap.org ~NOTFOUND"])
+        browser = p.chromium.launch(
+            args=[
+                "--host-resolver-rules=MAP openstreetmap.org ~NOTFOUND, MAP *.openstreetmap.org ~NOTFOUND"
+            ]
+        )
         context = browser.new_context(viewport={"width": 1400, "height": 900})
         tiles = mock_osm(context)
         page = context.new_page()
@@ -9284,7 +10727,13 @@ def main():
         run(the_tiles_follow_the_policy, page, tiles, failures)
         run(the_attribution_is_visible, page, failures)
         run(the_search_flies_without_a_tile_storm, page, tiles, failures)
-        run(the_map_survives_its_tiles_failing_and_recovers, page, tiles, errors, failures)
+        run(
+            the_map_survives_its_tiles_failing_and_recovers,
+            page,
+            tiles,
+            errors,
+            failures,
+        )
         run(the_blocked_basemap_is_invisible_to_the_app, page, tiles, errors, failures)
         if ONLY == "tiles":
             browser.close()
@@ -9404,11 +10853,31 @@ def main():
         # Three records a few metres apart, made once and read by both checks
         # below: one bubble to measure the ring on, and two pins to measure the
         # dashed treatment on their own.
-        run(_a_clustered_place, page, f"Cúmulo {RUN} aproximado", "Salud · CESFAM", 1,
-                           failures, quality="Aproximada")
-        run(_a_clustered_place, page, f"Cúmulo {RUN} exacto", "Salud · CESFAM", 2, failures)
-        run(_a_clustered_place, page, f"Cúmulo {RUN} colegio", "Educación · Colegio", 3,
-                           failures)
+        run(
+            _a_clustered_place,
+            page,
+            f"Cúmulo {RUN} aproximado",
+            "Salud · CESFAM",
+            1,
+            failures,
+            quality="Aproximada",
+        )
+        run(
+            _a_clustered_place,
+            page,
+            f"Cúmulo {RUN} exacto",
+            "Salud · CESFAM",
+            2,
+            failures,
+        )
+        run(
+            _a_clustered_place,
+            page,
+            f"Cúmulo {RUN} colegio",
+            "Educación · Colegio",
+            3,
+            failures,
+        )
         # Reloaded first, which is what puts the view back on the comuna the
         # install serves: eleven metres is under a pixel there, so the three
         # records are one bubble. Left zoomed in by an earlier check they would
@@ -9425,7 +10894,9 @@ def main():
         run_in_capas(a_category_can_be_renamed_without_a_reload, page, errors, failures)
         # After it, and not before: that check renames «Salud» and puts it back,
         # and this one addresses the Category by that name throughout.
-        run_in_capas(a_subcategory_can_be_added_without_a_reload, page, errors, failures)
+        run_in_capas(
+            a_subcategory_can_be_added_without_a_reload, page, errors, failures
+        )
         # After both: this one adds a Category it cannot take away again, and
         # every check above that
         # addresses «Salud» by name would otherwise have one more branch in the
@@ -9440,7 +10911,9 @@ def main():
         # taxonomy exactly as «Agregar categoría» left it, which is what the #47
         # comment asks for.
         run_in_capas(a_category_can_be_given_a_pictogram, page, failures)
-        run_in_capas(a_pictogram_can_be_picked_while_a_category_is_named, page, failures)
+        run_in_capas(
+            a_pictogram_can_be_picked_while_a_category_is_named, page, failures
+        )
         # #47, after every check that ADDS to the taxonomy: this one reads the
         # panel with the divisions block on screen, and the two below add
         # Categories of their own — and take their own away again (the first
@@ -9449,7 +10922,9 @@ def main():
         # anything behind.
         run_in_capas(the_territorial_division_says_it_cannot_be_removed, page, failures)
         run_in_capas(a_category_can_be_removed_without_a_reload, page, errors, failures)
-        run_in_capas(a_category_in_use_is_refused_and_says_where_to_look, page, errors, failures)
+        run_in_capas(
+            a_category_in_use_is_refused_and_says_where_to_look, page, errors, failures
+        )
 
         # After every check that reads this run's Limit, because it adds 30
         # tramos to it, and before the retires below, because it needs the
@@ -9470,7 +10945,12 @@ def main():
         page.screenshot(path=str(SHOTS / "kml-notice.png"), full_page=False)
         run(a_csv_imports_and_says_what_does_not_come_back_in, page, failures)
         run(a_kmz_imports_like_the_kml_inside_it, page, errors, failures)
-        run(a_file_already_in_files_imports_without_being_uploaded, page, errors, failures)
+        run(
+            a_file_already_in_files_imports_without_being_uploaded,
+            page,
+            errors,
+            failures,
+        )
         occ_import_names_the_formats_it_takes(failures)
         # Last of all: it leaves the Comuna chosen, and a chosen Comuna refuses the
         # files of any other, which every import above would then trip on.
@@ -9490,11 +10970,15 @@ def _report(errors, failures):
         return 1
 
     if ONLY == "analytics":
-        print("OK    independent Analytics filters, overlap, export, map transfer and mobile layout")
+        print(
+            "OK    independent Analytics filters, overlap, export, map transfer and mobile layout"
+        )
         return 0
 
     if ONLY == "redesign":
-        print("OK    the redesigned topbar works: search, tabs, layers menu, drawer, drawing")
+        print(
+            "OK    the redesigned topbar works: search, tabs, layers menu, drawer, drawing"
+        )
         print(f"      screenshot: {SHOTS / 'redesign.png'}")
         return 0
 
@@ -9503,10 +10987,14 @@ def _report(errors, failures):
         return 0
 
     if ONLY == "tiles":
-        print("OK    the tiles follow OpenStreetMap's policy and the credit stays readable")
+        print(
+            "OK    the tiles follow OpenStreetMap's policy and the credit stays readable"
+        )
         return 0
 
-    print("OK    a Place and a Sector were created in the browser and survived a reload")
+    print(
+        "OK    a Place and a Sector were created in the browser and survived a reload"
+    )
     print(f"      screenshot: {SHOTS / 'after-reload.png'}")
     for reason in SKIPPED:
         print(f"      NOT CHECKED: {reason}")

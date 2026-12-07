@@ -27,7 +27,6 @@ final class TaxonomyPolicy {
 	 */
 	private const GLYPH_LENGTH = 64;
 
-
 	public function __construct(
 		private CategoryMapper $categories,
 	) {
@@ -128,7 +127,6 @@ final class TaxonomyPolicy {
 				return $spare;
 			}
 		}
-
 
 		return EnsureSeedData::NEUTRAL;
 	}

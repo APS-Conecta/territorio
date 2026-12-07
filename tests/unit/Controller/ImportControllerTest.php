@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace OCA\Territorio\Tests\Unit\Controller;
 
 use OCA\Territorio\Controller\ImportController;
-use OCA\Territorio\Exception\InvalidImportException;
 use OCA\Territorio\Db\ImportBatch;
+use OCA\Territorio\Exception\InvalidImportException;
 use OCA\Territorio\Service\ImportFiles;
 use OCA\Territorio\Service\ImportService;
 use OCA\Territorio\Service\RevertService;

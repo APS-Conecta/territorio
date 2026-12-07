@@ -2,14 +2,24 @@
 	<div class="territorio-analisis">
 		<header class="territorio-analisis__header">
 			<div>
-				<p class="territorio-analisis__eyebrow">Inventario del centro</p>
+				<p class="territorio-analisis__eyebrow">
+					Inventario del centro
+				</p>
 				<h2>Activos comunitarios</h2>
-				<p class="territorio-analisis__muted">Explore los activos registrados. Los filtros del mapa no cambian este análisis.</p>
+				<p class="territorio-analisis__muted">
+					Explore los activos registrados. Los filtros del mapa no cambian este análisis.
+				</p>
 			</div>
 			<div class="territorio-analisis__actions">
-				<NcButton @click="$emit('back')">Volver al mapa</NcButton>
-				<NcButton :disabled="summary.total === 0" @click="$emit('export')">Exportar resultados</NcButton>
-				<NcButton variant="primary" :disabled="summary.total === 0" @click="$emit('showMap')">Ver en el mapa</NcButton>
+				<NcButton @click="$emit('back')">
+					Volver al mapa
+				</NcButton>
+				<NcButton :disabled="summary.total === 0" @click="$emit('export')">
+					Exportar resultados
+				</NcButton>
+				<NcButton variant="primary" :disabled="summary.total === 0" @click="$emit('showMap')">
+					Ver en el mapa
+				</NcButton>
 			</div>
 		</header>
 
@@ -17,7 +27,11 @@
 			<div class="territorio-analisis__filter-grid">
 				<label class="territorio-analisis__search">
 					<span>Buscar activos</span>
-					<input type="search" :value="filter.query" placeholder="Nombre, dirección o contacto" @input="update('query', $event.target.value)">
+					<input
+						type="search"
+						:value="filter.query"
+						placeholder="Nombre, dirección o contacto"
+						@input="update('query', $event.target.value)">
 				</label>
 				<label>
 					<span>Sector</span>
@@ -77,27 +91,52 @@
 				</div>
 			</details>
 			<div v-if="chips.length" class="territorio-analisis__chips" aria-label="Filtros aplicados">
-				<NcButton v-for="chip in chips" :key="chip.key" class="territorio-analisis__chip"
-					:aria-label="`Quitar ${chip.label}`" @click="update(chip.key, '')">
+				<NcButton
+					v-for="chip in chips"
+					:key="chip.key"
+					class="territorio-analisis__chip"
+					:aria-label="`Quitar ${chip.label}`"
+					@click="update(chip.key, '')">
 					{{ chip.label }} <span aria-hidden="true">×</span>
 				</NcButton>
-				<NcButton variant="tertiary" @click="clear">Limpiar filtros</NcButton>
+				<NcButton variant="tertiary" @click="clear">
+					Limpiar filtros
+				</NcButton>
 			</div>
 		</form>
 
-		<p class="territorio-analisis__result-count" role="status" aria-live="polite" aria-atomic="true">
+		<p
+			class="territorio-analisis__result-count"
+			role="status"
+			aria-live="polite"
+			aria-atomic="true">
 			<strong>{{ summary.total }}</strong> de {{ inventory.assets.length }} activos registrados
 			<span v-if="chips.length" class="territorio-analisis__muted"> · con los filtros aplicados</span>
 		</p>
 
 		<div class="territorio-analisis__metrics">
-			<NcButton class="territorio-analisis__metric" alignment="start" wide :pressed="filter.location === 'located'" @click="update('location', 'located')">
+			<NcButton
+				class="territorio-analisis__metric"
+				alignment="start"
+				wide
+				:pressed="filter.location === 'located'"
+				@click="update('location', 'located')">
 				<span class="territorio-analisis__metric-body"><span>Con ubicación</span><strong>{{ summary.locations.located }}</strong><small>Ver activos ubicados</small></span>
 			</NcButton>
-			<NcButton class="territorio-analisis__metric" alignment="start" wide :pressed="filter.location === 'missing'" @click="update('location', 'missing')">
+			<NcButton
+				class="territorio-analisis__metric"
+				alignment="start"
+				wide
+				:pressed="filter.location === 'missing'"
+				@click="update('location', 'missing')">
 				<span class="territorio-analisis__metric-body"><span>Sin ubicación</span><strong>{{ summary.locations.missing }}</strong><small>Revisar registros</small></span>
 			</NcButton>
-			<NcButton class="territorio-analisis__metric" alignment="start" wide :pressed="filter.location === 'outside'" @click="update('location', 'outside')">
+			<NcButton
+				class="territorio-analisis__metric"
+				alignment="start"
+				wide
+				:pressed="filter.location === 'outside'"
+				@click="update('location', 'outside')">
 				<span class="territorio-analisis__metric-body"><span>Fuera de sectores conocidos</span><strong>{{ summary.locations.outside }}</strong><small>Con ubicación, fuera de sus límites</small></span>
 			</NcButton>
 		</div>
@@ -108,16 +147,27 @@
 		<div v-if="summary.total === 0" class="territorio-analisis__empty">
 			<h3>{{ inventory.assets.length ? 'Ningún activo coincide' : 'Todavía no hay activos registrados' }}</h3>
 			<p>{{ inventory.assets.length ? 'Cambie o limpie los filtros para ampliar los resultados.' : 'Agregue activos desde el mapa o importe la planilla del centro.' }}</p>
-			<NcButton v-if="chips.length" variant="tertiary" @click="clear">Limpiar filtros</NcButton>
+			<NcButton v-if="chips.length" variant="tertiary" @click="clear">
+				Limpiar filtros
+			</NcButton>
 		</div>
 		<div v-else class="territorio-analisis__charts">
 			<section class="territorio-analisis__chart" aria-labelledby="analysis-categories">
-				<h3 id="analysis-categories">Por categoría</h3>
-				<p class="territorio-analisis__muted">Seleccione una barra para filtrar.</p>
+				<h3 id="analysis-categories">
+					Por categoría
+				</h3>
+				<p class="territorio-analisis__muted">
+					Seleccione una barra para filtrar.
+				</p>
 				<div v-for="category in shownCategories" :key="category.id" class="territorio-analisis__category">
-					<NcButton class="territorio-analisis__bar" variant="tertiary" alignment="start" wide
+					<NcButton
+						class="territorio-analisis__bar"
+						variant="tertiary"
+						alignment="start"
+						wide
 						:pressed="String(filter.categoryId) === String(category.id)"
-						:aria-label="`${category.label}: ${category.total} activos. Filtrar categoría`" @click="update('categoryId', String(category.id))">
+						:aria-label="`${category.label}: ${category.total} activos. Filtrar categoría`"
+						@click="update('categoryId', String(category.id))">
 						<span class="territorio-analisis__bar-body">
 							<span class="territorio-analisis__bar-label">{{ category.label }}</span>
 							<strong>{{ category.total }}</strong>
@@ -126,32 +176,56 @@
 					</NcButton>
 					<details v-if="category.subcategories.filter(subcategory => subcategory.total > 0).length">
 						<summary>Ver subcategorías</summary>
-						<NcButton v-for="subcategory in category.subcategories.filter(subcategory => subcategory.total > 0)" :key="subcategory.id"
-							class="territorio-analisis__subcategory" variant="tertiary" alignment="start" wide
+						<NcButton
+							v-for="subcategory in category.subcategories.filter(subcategory => subcategory.total > 0)"
+							:key="subcategory.id"
+							class="territorio-analisis__subcategory"
+							variant="tertiary"
+							alignment="start"
+							wide
 							:pressed="String(filter.subcategoryId) === String(subcategory.id)"
 							@click="selectSubcategory(category.id, subcategory.id)">
 							<span class="territorio-analisis__subcategory-body"><span>{{ subcategory.label }}</span><strong>{{ subcategory.total }}</strong></span>
 						</NcButton>
 					</details>
 				</div>
-				<p v-if="summary.unclassified" class="territorio-analisis__muted">{{ summary.unclassified }} activos sin clasificación reconocible.</p>
+				<p v-if="summary.unclassified" class="territorio-analisis__muted">
+					{{ summary.unclassified }} activos sin clasificación reconocible.
+				</p>
 			</section>
 			<section class="territorio-analisis__chart" aria-labelledby="analysis-sectors">
-				<h3 id="analysis-sectors">Por sector</h3>
-				<p class="territorio-analisis__muted">Según la ubicación y los límites dibujados.</p>
-				<NcButton v-for="sector in summary.sectors" :key="sector.id" class="territorio-analisis__bar" variant="tertiary" alignment="start" wide
-					:pressed="String(filter.sectorId) === String(sector.id)" :aria-label="`${sector.label}: ${sector.total} activos. Filtrar sector`"
+				<h3 id="analysis-sectors">
+					Por sector
+				</h3>
+				<p class="territorio-analisis__muted">
+					Según la ubicación y los límites dibujados.
+				</p>
+				<NcButton
+					v-for="sector in summary.sectors"
+					:key="sector.id"
+					class="territorio-analisis__bar"
+					variant="tertiary"
+					alignment="start"
+					wide
+					:pressed="String(filter.sectorId) === String(sector.id)"
+					:aria-label="`${sector.label}: ${sector.total} activos. Filtrar sector`"
 					@click="update('sectorId', String(sector.id))">
 					<span class="territorio-analisis__bar-body">
 						<span class="territorio-analisis__bar-label">{{ sector.label }}</span><strong>{{ sector.total }}</strong>
 						<span class="territorio-analisis__track" aria-hidden="true"><span :style="{ width: width(sector.total, sectorMax) }" /></span>
 					</span>
 				</NcButton>
-				<p v-if="!summary.sectors.length" class="territorio-analisis__muted">Dibuje los sectores del centro para comparar su inventario.</p>
-				<p v-else class="territorio-analisis__footnote">Un activo puede coincidir con varios sectores superpuestos. El total de activos lo cuenta una sola vez.</p>
+				<p v-if="!summary.sectors.length" class="territorio-analisis__muted">
+					Dibuje los sectores del centro para comparar su inventario.
+				</p>
+				<p v-else class="territorio-analisis__footnote">
+					Un activo puede coincidir con varios sectores superpuestos. El total de activos lo cuenta una sola vez.
+				</p>
 			</section>
 		</div>
-		<p class="territorio-analisis__footnote">Estos datos describen el inventario registrado; no miden necesidades de la población ni garantizan que esté completo.</p>
+		<p class="territorio-analisis__footnote">
+			Estos datos describen el inventario registrado; no miden necesidades de la población ni garantizan que esté completo.
+		</p>
 	</div>
 </template>
 
@@ -167,19 +241,22 @@ export default {
 		summary: { type: Object, required: true },
 		filter: { type: Object, required: true },
 	},
+
 	emits: ['update:filter', 'back', 'showMap', 'export'],
 	computed: {
 		kinds() { return ANALYSIS_KINDS },
 		locations() { return ANALYSIS_LOCATIONS },
 		chips() { return analysisChips(this.inventory, this.filter) },
-		advancedCount() { return this.chips.filter(chip => !['query', 'categoryId', 'sectorId'].includes(chip.key)).length },
+		advancedCount() { return this.chips.filter((chip) => !['query', 'categoryId', 'sectorId'].includes(chip.key)).length },
 		subcategoryGroups() {
-			return this.inventory.categories.filter(category => !this.filter.categoryId || String(category.id) === String(this.filter.categoryId))
+			return this.inventory.categories.filter((category) => !this.filter.categoryId || String(category.id) === String(this.filter.categoryId))
 		},
-		shownCategories() { return this.summary.categories.filter(category => category.total > 0) },
-		categoryMax() { return Math.max(1, ...this.summary.categories.map(category => category.total)) },
-		sectorMax() { return Math.max(1, ...this.summary.sectors.map(sector => sector.total)) },
+
+		shownCategories() { return this.summary.categories.filter((category) => category.total > 0) },
+		categoryMax() { return Math.max(1, ...this.summary.categories.map((category) => category.total)) },
+		sectorMax() { return Math.max(1, ...this.summary.sectors.map((sector) => sector.total)) },
 	},
+
 	methods: {
 		update(key, value) {
 			const filter = { ...this.filter, [key]: value }
@@ -188,9 +265,11 @@ export default {
 			}
 			this.$emit('update:filter', filter)
 		},
+
 		selectSubcategory(categoryId, subcategoryId) {
 			this.$emit('update:filter', { ...this.filter, categoryId: String(categoryId), subcategoryId: String(subcategoryId) })
 		},
+
 		clear() { this.$emit('update:filter', emptyAnalysisFilter()) },
 		width(total, max) { return `${total / max * 100}%` },
 	},

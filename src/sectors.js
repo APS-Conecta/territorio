@@ -48,6 +48,9 @@ const LINES = ['LineString', 'MultiLineString']
  * without it, and readiness agrees with it. A Polygon has edges that `stretchesOf`
  * drops, so it still blocks: ignoring it could give a larger face. The pick as a
  * whole needs at least one stretch.
+ *
+ * @param picked
+ * @param pickedGeometry
  */
 export function canPolygonize(picked, pickedGeometry) {
 	const held = picked.map((id) => pickedGeometry?.[id])
@@ -101,6 +104,8 @@ export function faceAround(lines, seed) {
  * same street; polygonize wants each as its own LineString. Duplicates are left
  * in on purpose — a corner picked twice is two identical segments, and
  * polygonize already treats an edge as an edge however many times it is given.
+ *
+ * @param geometry
  */
 function stretchesOf(geometry) {
 	if (!LINES.includes(geometry?.type)) {
@@ -136,6 +141,8 @@ function stretchesOf(geometry) {
  * of the same map against each other, so the units cancel and turning it into
  * square metres would be arithmetic nobody reads. Absolute, because the sign of
  * the shoelace formula reports winding order rather than size.
+ *
+ * @param face
  */
 function areaOf(face) {
 	const ring = face.geometry.coordinates[0] ?? []

@@ -51,19 +51,21 @@ const BOUNDARIES = [
 	{ id: 950, subcategoryId: 32, name: 'UV 12' },
 ]
 
-const feature = (extra) => ({
-	id: 1,
-	name: 'Plaza',
-	subcategoryId: 11,
-	sectorId: null,
-	unidadVecinalId: null,
-	address: '',
-	phone: '',
-	email: '',
-	locationQuality: 'exacta',
-	revision: 3,
-	...extra,
-})
+function feature(extra) {
+	return {
+		id: 1,
+		name: 'Plaza',
+		subcategoryId: 11,
+		sectorId: null,
+		unidadVecinalId: null,
+		address: '',
+		phone: '',
+		email: '',
+		locationQuality: 'exacta',
+		revision: 3,
+		...extra,
+	}
+}
 
 /** The row a feature becomes, for the assertions that only want its cells. */
 const cellsOf = (extra) => rowsFor([feature(extra)], SUBCATEGORIES, BOUNDARIES)[0].cells

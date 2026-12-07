@@ -21,9 +21,17 @@ import { CATALOGUE, glyphFor, loadCatalogue } from '../../src/glyphs.js'
 
 /** The eleven the seed ships — EnsureSeedData::TAXONOMY. */
 const SEEDED = [
-	'salud', 'educacion', 'deporte_recreacion', 'seguridad', 'medioambiente',
-	'organizacion_social', 'servicio_publico', 'movilidad_transporte',
-	'religion', 'comercio_economia', 'sin_clasificar',
+	'salud',
+	'educacion',
+	'deporte_recreacion',
+	'seguridad',
+	'medioambiente',
+	'organizacion_social',
+	'servicio_publico',
+	'movilidad_transporte',
+	'religion',
+	'comercio_economia',
+	'sin_clasificar',
 ]
 
 /**
@@ -158,7 +166,9 @@ describe('a chosen pictogram', () => {
 	 */
 	function serverShape() {
 		const php = readFileSync(
-			fileURLToPath(new URL('../../lib/Service/TaxonomyPolicy.php', import.meta.url)), 'utf8')
+			fileURLToPath(new URL('../../lib/Service/TaxonomyPolicy.php', import.meta.url)),
+			'utf8',
+		)
 		const marks = php.match(/preg_match\('\/\^(\[[^\]]+\])\{1,' \. self::GLYPH_LENGTH/)
 		const length = php.match(/const GLYPH_LENGTH = (\d+);/)
 

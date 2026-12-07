@@ -44,9 +44,13 @@ export function hintFor(place, unidades) {
  * turf — a `coordinates: null` the reader let through throws there, and one
  * broken Unidad Vecinal must not take the search down with it (the same guard
  * `boundsOf()` keeps in taxonomy.js).
+ *
+ * @param geometry
  */
-const isArea = (geometry) => (geometry?.type === 'Polygon' || geometry?.type === 'MultiPolygon')
-	&& Array.isArray(geometry.coordinates)
+function isArea(geometry) {
+	return (geometry?.type === 'Polygon' || geometry?.type === 'MultiPolygon')
+		&& Array.isArray(geometry.coordinates)
+}
 
 /**
  * The line under a row's name: where it is and how much of it there is —
@@ -55,6 +59,9 @@ const isArea = (geometry) => (geometry?.type === 'Polygon' || geometry?.type ===
  *
  * «tramo» because that is what the Sector editor already calls one line of the
  * cadastre («Tramos del límite»).
+ *
+ * @param hint
+ * @param count
  */
 export function placeDetail(hint, count) {
 	const stretches = count === 1 ? '1 tramo' : `${count} tramos`
@@ -114,4 +121,3 @@ export function prefetchStreets(fetcher) {
 		}
 	})
 }
-

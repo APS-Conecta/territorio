@@ -8,7 +8,7 @@ const point = (x, y) => ({ type: 'Point', coordinates: [x, y] })
 describe('matching registered assets to geographic areas', () => {
 	it('includes a point in every overlapping area and includes the boundary', () => {
 		const second = polygon([[2, 2], [6, 2], [6, 6], [2, 6], [2, 2]])
-		expect([square, second].filter(area => intersectsArea(point(3, 3), area))).toHaveLength(2)
+		expect([square, second].filter((area) => intersectsArea(point(3, 3), area))).toHaveLength(2)
 		expect(intersectsArea(point(0, 2), square)).toBe(true)
 		expect(intersectsArea(point(5, 5), square)).toBe(false)
 	})

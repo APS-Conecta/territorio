@@ -6,10 +6,10 @@ namespace OCA\Territorio\Tests\Unit\Service;
 
 use OCA\Territorio\Db\Feature;
 use OCA\Territorio\Db\FeatureMapper;
-use OCA\Territorio\Migration\EnsureSeedData;
-use OCA\Territorio\Service\AssignmentService;
 use OCA\Territorio\Domain\BoundingBox;
 use OCA\Territorio\Domain\Kind;
+use OCA\Territorio\Migration\EnsureSeedData;
+use OCA\Territorio\Service\AssignmentService;
 use OCA\Territorio\Service\TaxonomyService;
 use PHPUnit\Framework\TestCase;
 

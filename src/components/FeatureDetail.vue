@@ -17,7 +17,11 @@
 			group — could not be left: App.vue listened for `cancel` and nothing
 			ever sent it. Outside the action group because a retired record has none.
 		-->
-		<NcButton class="territorio-detail__back" variant="tertiary" type="button" @click="$emit('cancel')">
+		<NcButton
+			class="territorio-detail__back"
+			variant="tertiary"
+			type="button"
+			@click="$emit('cancel')">
 			← Volver a la lista
 		</NcButton>
 		<div v-if="!retired" class="territorio-detail__actions">
@@ -29,7 +33,8 @@
 				<NcButton variant="primary" :disabled="saving" type="submit">
 					{{ saving ? 'Guardando…' : 'Guardar' }}
 				</NcButton>
-				<NcButton v-if="draft.id !== null"
+				<NcButton
+					v-if="draft.id !== null"
 					variant="tertiary"
 					:disabled="saving"
 					@click="$emit('update:editing', false)">
@@ -51,7 +56,8 @@
 			     that the destructive button sits beside the primary one, so they stay
 			     exactly as they were. Nothing to retire until the record exists. -->
 			<template v-if="draft.id !== null">
-				<NcButton v-if="!confirmingRetire"
+				<NcButton
+					v-if="!confirmingRetire"
 					class="territorio-detail__retire"
 					variant="tertiary"
 					@click="confirmingRetire = true">
@@ -92,13 +98,15 @@
 			</div>
 
 			<div v-if="draft.phone || draft.email" class="territorio-detail__place-links">
-				<NcButton v-if="draft.phone"
+				<NcButton
+					v-if="draft.phone"
 					class="territorio-detail__link-btn"
 					:href="'tel:' + draft.phone"
 					size="small">
 					📞 {{ draft.phone }}
 				</NcButton>
-				<NcButton v-if="draft.email"
+				<NcButton
+					v-if="draft.email"
 					class="territorio-detail__link-btn"
 					:href="'mailto:' + draft.email"
 					size="small">
@@ -140,18 +148,19 @@
 
 			<NcTextField v-model="draft.name" label="Nombre" required />
 
-		<!-- Nothing constrains the name. A CESFAM may call its sectores "3",
+			<!-- Nothing constrains the name. A CESFAM may call its sectores "3",
 		     "Rojo" or "Sector Sur", and Territorio does not know which. -->
 
-		<NcSelect v-if="!isDivision"
-			v-model="subcategory"
-			class="territorio-detail__field"
-			input-label="Subcategoría"
-			:options="subcategoryOptions"
-			:clearable="false"
-			label="label" />
+			<NcSelect
+				v-if="!isDivision"
+				v-model="subcategory"
+				class="territorio-detail__field"
+				inputLabel="Subcategoría"
+				:options="subcategoryOptions"
+				:clearable="false"
+				label="label" />
 
-		<!-- Native colour input: the browser already has a picker, and it is one
+			<!-- Native colour input: the browser already has a picker, and it is one
 		     line against a component to configure.
 
 		     A Sector, not any division (#24). A Unidad Vecinal is read from the
@@ -160,88 +169,94 @@
 		     domain says is read-only — and a colour is not a Local override,
 		     which CONTEXT.md defines as an edit that "states what is true on the
 		     ground". -->
-		<label v-if="isSector" class="territorio-detail__field territorio-detail__colour">
-			<span>Color</span>
-			<input v-model="colour" type="color">
-		</label>
+			<label v-if="isSector" class="territorio-detail__field territorio-detail__colour">
+				<span>Color</span>
+				<input v-model="colour" type="color">
+			</label>
 
-		<p v-if="hasShape" class="territorio-detail__field territorio-detail__hint">
-			El límite se dibuja en el mapa. Arrastre los vértices para ajustarlo;
-			se pegan a los bordes ya dibujados.
-		</p>
+			<p v-if="hasShape" class="territorio-detail__field territorio-detail__hint">
+				El límite se dibuja en el mapa. Arrastre los vértices para ajustarlo;
+				se pegan a los bordes ya dibujados.
+			</p>
 
-		<!-- Provenance, never a warning (issue #50). The Limit records intent and
+			<!-- Provenance, never a warning (issue #50). The Limit records intent and
 		     the geometry records the agreed line: they stop matching the moment
 		     somebody drags a vertex, and that is expected rather than drift to be
 		     corrected (CONTEXT.md). So it reads as a plain hint like the one above
 		     it — no colour, no icon, nothing offering to put anything right. -->
-		<p v-if="boundaryProvenance"
-			class="territorio-detail__field territorio-detail__hint"
-			data-testid="boundary-provenance">
-			{{ boundaryProvenance }}
-		</p>
-
-		<fieldset v-if="!hasShape" class="territorio-detail__field territorio-detail__coords">
-			<legend>Ubicación</legend>
-			<p class="territorio-detail__hint">
-				Haga clic en el mapa para colocar el pin. Las coordenadas se guardan automáticamente.
-				Un registro sin coordenadas es válido: aparece en la lista y no en el mapa.
+			<p
+				v-if="boundaryProvenance"
+				class="territorio-detail__field territorio-detail__hint"
+				data-testid="boundary-provenance">
+				{{ boundaryProvenance }}
 			</p>
-			<p class="territorio-detail__hint" role="status">{{ hasCoordinates ? 'Pin colocado en el mapa.' : 'Sin ubicación: puede agregarla más adelante.' }}</p>
-			<details class="territorio-detail__section">
-				<summary>Coordenadas y exactitud (opcional)</summary>
-			<div class="territorio-detail__coords-row">
-				<NcTextField v-model="draft.lat" label="Latitud" inputmode="decimal" />
-				<NcTextField v-model="draft.lon" label="Longitud" inputmode="decimal" />
-			</div>
-			<NcButton v-if="hasCoordinates"
-				class="territorio-detail__field"
-				@click="clearCoordinates">
-				Quitar coordenadas
-			</NcButton>
 
-			<NcSelect v-if="hasCoordinates"
-				v-model="quality"
-				class="territorio-detail__field"
-				input-label="Exactitud"
-				:options="qualityOptions"
-				:clearable="false"
-				label="label" />
-			</details>
-		</fieldset>
+			<fieldset v-if="!hasShape" class="territorio-detail__field territorio-detail__coords">
+				<legend>Ubicación</legend>
+				<p class="territorio-detail__hint">
+					Haga clic en el mapa para colocar el pin. Las coordenadas se guardan automáticamente.
+					Un registro sin coordenadas es válido: aparece en la lista y no en el mapa.
+				</p>
+				<p class="territorio-detail__hint" role="status">
+					{{ hasCoordinates ? 'Pin colocado en el mapa.' : 'Sin ubicación: puede agregarla más adelante.' }}
+				</p>
+				<details class="territorio-detail__section">
+					<summary>Coordenadas y exactitud (opcional)</summary>
+					<div class="territorio-detail__coords-row">
+						<NcTextField v-model="draft.lat" label="Latitud" inputmode="decimal" />
+						<NcTextField v-model="draft.lon" label="Longitud" inputmode="decimal" />
+					</div>
+					<NcButton
+						v-if="hasCoordinates"
+						class="territorio-detail__field"
+						@click="clearCoordinates">
+						Quitar coordenadas
+					</NcButton>
 
-		<!--
+					<NcSelect
+						v-if="hasCoordinates"
+						v-model="quality"
+						class="territorio-detail__field"
+						inputLabel="Exactitud"
+						:options="qualityOptions"
+						:clearable="false"
+						label="label" />
+				</details>
+			</fieldset>
+
+			<!--
 			Shown, never editable (ADR-0008). Both are derived from where the record
 			is: correcting one means correcting a boundary, which is the honest fix,
 			and a box to type into here would be a promise the app cannot keep.
 		-->
-		<p v-if="!isDivision" class="territorio-detail__field territorio-detail__derived">
-			<span>Sector: <strong>{{ sectorName }}</strong></span>
-			<span>Unidad Vecinal: <strong>{{ unidadVecinalName }}</strong></span>
-			<span class="territorio-detail__hint">
-				Se deducen de la ubicación. Para corregirlos, corrija el límite.
-			</span>
-		</p>
+			<p v-if="!isDivision" class="territorio-detail__field territorio-detail__derived">
+				<span>Sector: <strong>{{ sectorName }}</strong></span>
+				<span>Unidad Vecinal: <strong>{{ unidadVecinalName }}</strong></span>
+				<span class="territorio-detail__hint">
+					Se deducen de la ubicación. Para corregirlos, corrija el límite.
+				</span>
+			</p>
 
-		<NcTextField v-model="draft.address" class="territorio-detail__field" label="Dirección (opcional)" />
+			<NcTextField v-model="draft.address" class="territorio-detail__field" label="Dirección (opcional)" />
 
-		<details class="territorio-detail__section">
-			<summary>Contacto (opcional)</summary>
-			<NcTextField v-model="draft.phone" class="territorio-detail__field" label="Teléfono" />
-			<NcTextField v-model="draft.email" class="territorio-detail__field" label="Correo" />
-			<NcTextField v-model="draft.contactPerson" class="territorio-detail__field" label="Persona de contacto" />
-			<NcTextField v-model="draft.contactRole" class="territorio-detail__field" label="Cargo" />
-		</details>
+			<details class="territorio-detail__section">
+				<summary>Contacto (opcional)</summary>
+				<NcTextField v-model="draft.phone" class="territorio-detail__field" label="Teléfono" />
+				<NcTextField v-model="draft.email" class="territorio-detail__field" label="Correo" />
+				<NcTextField v-model="draft.contactPerson" class="territorio-detail__field" label="Persona de contacto" />
+				<NcTextField v-model="draft.contactRole" class="territorio-detail__field" label="Cargo" />
+			</details>
 
-		<details class="territorio-detail__section">
-			<summary>Más información (opcional)</summary>
-			<NcTextField v-model="draft.openingHours" class="territorio-detail__field" label="Horario" />
-			<NcTextField v-model="draft.sourceRef" class="territorio-detail__field" label="Fuente" />
-			<NcTextArea v-model="draft.notes" class="territorio-detail__field" label="Notas" />
-		</details>
+			<details class="territorio-detail__section">
+				<summary>Más información (opcional)</summary>
+				<NcTextField v-model="draft.openingHours" class="territorio-detail__field" label="Horario" />
+				<NcTextField v-model="draft.sourceRef" class="territorio-detail__field" label="Fuente" />
+				<NcTextArea v-model="draft.notes" class="territorio-detail__field" label="Notas" />
+			</details>
 		</template>
 
-		<FeatureHistory v-if="draft.id !== null"
+		<FeatureHistory
+			v-if="draft.id !== null"
 			:entries="history"
 			:taxonomy="taxonomy"
 			:divisions="divisions"
@@ -314,12 +329,6 @@ export default {
 		return {
 			confirmingRetire: false,
 		}
-	},
-
-	watch: {
-		'draft.id'() {
-			this.confirmingRetire = false
-		},
 	},
 
 	computed: {
@@ -417,6 +426,7 @@ export default {
 			get() {
 				return this.draft.colour ?? DEFAULT_SECTOR_COLOUR
 			},
+
 			set(value) {
 				this.draft.colour = value
 			},
@@ -430,6 +440,7 @@ export default {
 			get() {
 				return this.subcategoryOptions.find((option) => option.id === this.draft.subcategoryId) ?? null
 			},
+
 			set(option) {
 				this.draft.subcategoryId = option?.id ?? null
 			},
@@ -439,6 +450,7 @@ export default {
 			get() {
 				return QUALITIES.find((option) => option.id === this.draft.locationQuality) ?? QUALITIES[0]
 			},
+
 			set(option) {
 				this.draft.locationQuality = option?.id ?? 'exacta'
 			},
@@ -449,8 +461,18 @@ export default {
 		},
 	},
 
+	watch: {
+		'draft.id': function() {
+			this.confirmingRetire = false
+		},
+	},
+
 	methods: {
-		/** The shared resolver (boundaries.js), so this and the Índice say one thing. */
+		/**
+		 * The shared resolver (boundaries.js), so this and the Índice say one thing.
+		 *
+		 * @param id
+		 */
 		nameOf(id) {
 			return boundaryName(this.divisions, id)
 		},
@@ -657,4 +679,3 @@ export default {
 	margin-bottom: 12px;
 }
 </style>
-

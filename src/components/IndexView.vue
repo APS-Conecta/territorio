@@ -1,7 +1,8 @@
 <template>
 	<div class="territorio-indice" data-testid="indice">
 		<div class="territorio-indice__head">
-			<NcButton class="territorio-indice__back-btn"
+			<NcButton
+				class="territorio-indice__back-btn"
 				variant="tertiary"
 				title="Volver al mapa"
 				@click="$emit('back')">
@@ -28,11 +29,12 @@
 					</span>
 				</summary>
 				<div class="territorio-indice__columns">
-					<NcCheckboxRadioSwitch v-for="column in COLUMNS"
+					<NcCheckboxRadioSwitch
+						v-for="column in COLUMNS"
 						:key="column.key"
 						type="checkbox"
-						:model-value="!view.hidden.has(column.key)"
-						@update:model-value="toggleColumn(column.key)">
+						:modelValue="!view.hidden.has(column.key)"
+						@update:modelValue="toggleColumn(column.key)">
 						{{ column.label }}
 					</NcCheckboxRadioSwitch>
 				</div>
@@ -44,13 +46,18 @@
 			"nothing matched" is a different fact from "there is nothing here", and
 			showing the second when the first is true reads as data loss.
 		-->
-		<NcEmptyContent v-if="rows.length === 0"
+		<NcEmptyContent
+			v-if="rows.length === 0"
 			:name="filtered ? 'Nada coincide con los filtros' : 'Todavía no hay registros'"
 			:description="filtered
 				? 'Ningún registro coincide con las capas activas ni con la búsqueda.'
 				: 'Agregue el primer lugar del territorio desde la lista de Datos.'">
 			<template #icon>
-				<svg viewBox="0 0 24 24" width="64" height="64" aria-hidden="true">
+				<svg
+					viewBox="0 0 24 24"
+					width="64"
+					height="64"
+					aria-hidden="true">
 					<path fill="currentColor" d="M3 5h18v2H3V5Zm0 6h18v2H3v-2Zm0 6h18v2H3v-2Z" />
 				</svg>
 			</template>
@@ -70,7 +77,8 @@
 		<table v-else-if="shown.length > 0" class="territorio-indice__table" data-testid="indice-table">
 			<thead>
 				<tr>
-					<th v-for="column in shown"
+					<th
+						v-for="column in shown"
 						:key="column.key"
 						:data-key="column.key"
 						scope="col"
@@ -82,7 +90,8 @@
 							this app cannot perform, and the browser gives a button its
 							focus ring, its Enter and its Space for nothing.
 						-->
-						<NcButton class="territorio-indice__sort"
+						<NcButton
+							class="territorio-indice__sort"
 							variant="tertiary-no-background"
 							alignment="start"
 							size="small"
@@ -95,18 +104,21 @@
 				</tr>
 			</thead>
 			<tbody>
-				<tr v-for="row in rows"
+				<tr
+					v-for="row in rows"
 					:key="row.id"
 					:class="{ 'territorio-indice__row--selected': row.id === selectedId }"
 					@click="$emit('select', row.id)">
 					<!-- The first SHOWN cell carries the button, so the row opens from the
 					     keyboard even when «Nombre» is hidden; the click on the <tr> stays. -->
-					<td v-for="column in shown"
+					<td
+						v-for="column in shown"
 						:key="column.key"
 						:data-key="column.key"
 						:title="row.cells[column.key] || null"
 						:class="{ 'territorio-indice__cell--first': column.key === shown[0].key }">
-						<NcButton v-if="column.key === shown[0].key"
+						<NcButton
+							v-if="column.key === shown[0].key"
 							class="territorio-indice__open"
 							variant="tertiary-no-background"
 							alignment="start"

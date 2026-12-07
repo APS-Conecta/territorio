@@ -5,7 +5,8 @@
 				{{ features.length }} {{ features.length === 1 ? 'registro' : 'registros' }}
 			</span>
 			<div class="territorio-list__actions">
-				<NcButton variant="tertiary"
+				<NcButton
+					variant="tertiary"
 					:pressed="showRetired"
 					@click="$emit('update:showRetired', !showRetired)">
 					{{ showRetired ? 'Ver activos' : 'Ver retirados' }}
@@ -34,13 +35,14 @@
 			clear button and handles Escape, which is two behaviours not written here.
 		-->
 		<div class="territorio-list__search">
-			<NcTextField :model-value="query"
+			<NcTextField
+				:modelValue="query"
 				type="search"
 				label="Buscar"
-				:show-trailing-button="query !== ''"
-				trailing-button-label="Limpiar la búsqueda"
-				@update:model-value="$emit('update:query', $event)"
-				@trailing-button-click="$emit('update:query', '')" />
+				:showTrailingButton="query !== ''"
+				trailingButtonLabel="Limpiar la búsqueda"
+				@update:modelValue="$emit('update:query', $event)"
+				@trailingButtonClick="$emit('update:query', '')" />
 		</div>
 
 		<!-- Sort and Sector Filter Bar -->
@@ -56,7 +58,7 @@
 			</label>
 			<label v-if="sectors.length > 0" class="territorio-list__sort-label">
 				<span>Sector:</span>
-				<select :value="sectorId" @change="$emit('update:sectorId', $event.target.value)" class="territorio-list__select">
+				<select :value="sectorId" class="territorio-list__select" @change="$emit('update:sectorId', $event.target.value)">
 					<option value="">Todos</option>
 					<option v-for="sec in sectors" :key="sec.id" :value="sec.id">
 						{{ sec.name }}
@@ -70,12 +72,18 @@
 			"there is nothing here", and showing the second when the first is true
 			reads as data loss.
 		-->
-		<NcEmptyContent v-if="features.length === 0 && query !== ''"
+		<NcEmptyContent
+			v-if="features.length === 0 && query !== ''"
 			name="Nada coincide con la búsqueda"
 			:description="`Ningún registro contiene «${query}». Pruebe con menos palabras, o limpie la búsqueda.`">
 			<template #icon>
-				<svg viewBox="0 0 24 24" width="64" height="64" aria-hidden="true">
-					<path fill="currentColor"
+				<svg
+					viewBox="0 0 24 24"
+					width="64"
+					height="64"
+					aria-hidden="true">
+					<path
+						fill="currentColor"
 						d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3Zm0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z" />
 				</svg>
 			</template>
@@ -86,12 +94,18 @@
 			not a retired list that is empty — «No hay registros retirados» over a
 			network failure read as the retirings having been undone.
 		-->
-		<NcEmptyContent v-else-if="retiredFailed && showRetired && features.length === 0"
+		<NcEmptyContent
+			v-else-if="retiredFailed && showRetired && features.length === 0"
 			name="No se pudo cargar los registros retirados"
 			description="Revise la conexión e inténtelo de nuevo.">
 			<template #icon>
-				<svg viewBox="0 0 24 24" width="64" height="64" aria-hidden="true">
-					<path fill="currentColor"
+				<svg
+					viewBox="0 0 24 24"
+					width="64"
+					height="64"
+					aria-hidden="true">
+					<path
+						fill="currentColor"
 						d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" />
 				</svg>
 			</template>
@@ -102,24 +116,31 @@
 			</template>
 		</NcEmptyContent>
 
-		<NcEmptyContent v-else-if="features.length === 0"
+		<NcEmptyContent
+			v-else-if="features.length === 0"
 			:name="showRetired ? 'No hay registros retirados' : 'Todavía no hay registros'"
 			:description="showRetired
 				? 'Lo que se retira del mapa aparece aquí y se puede restaurar.'
 				: 'Agregue el primer lugar del territorio: un colegio, una plaza, una junta de vecinos.'">
 			<template #icon>
-				<svg viewBox="0 0 24 24" width="64" height="64" aria-hidden="true">
-					<path fill="currentColor"
+				<svg
+					viewBox="0 0 24 24"
+					width="64"
+					height="64"
+					aria-hidden="true">
+					<path
+						fill="currentColor"
 						d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" />
 				</svg>
 			</template>
 		</NcEmptyContent>
 
-		<NcListItem v-for="feature in displayFeatures"
+		<NcListItem
+			v-for="feature in displayFeatures"
 			:key="feature.id"
 			:name="feature.name"
 			:active="feature.id === selectedId"
-			:force-display-actions="false"
+			:forceDisplayActions="false"
 			@click="$emit('select', feature.id)">
 			<template #icon>
 				<span class="territorio-list__swatch" v-bind="markFor(feature)">
@@ -137,8 +158,8 @@
 import NcAppContentList from '@nextcloud/vue/components/NcAppContentList'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
-import NcListItem from '@nextcloud/vue/components/NcListItem'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import NcListItem from '@nextcloud/vue/components/NcListItem'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { sortAssets } from '../assets.js'
 import { glyphFor } from '../glyphs.js'
@@ -180,7 +201,7 @@ export default {
 		},
 
 		sectors() {
-			return this.divisions.filter(d => isSectorSubcategory(this.taxonomy, d.subcategoryId))
+			return this.divisions.filter((d) => isSectorSubcategory(this.taxonomy, d.subcategoryId))
 		},
 
 		displayFeatures() {
@@ -196,6 +217,8 @@ export default {
 		 *
 		 * One lookup rather than a method per field: the list draws a row per
 		 * record and both halves come out of the same index entry.
+		 *
+		 * @param feature
 		 */
 		glyphOf(feature) {
 			const category = this.subcategories.get(feature.subcategoryId)
@@ -207,6 +230,8 @@ export default {
 		 * The fallback deliberately does NOT read "Sin clasificar": that is a real
 		 * seeded Category, and using its name here would make a broken reference
 		 * indistinguishable from a record someone correctly left unclassified.
+		 *
+		 * @param feature
 		 */
 		subcategoryLabel(feature) {
 			return this.subcategories.get(feature.subcategoryId)?.label ?? 'Clasificación desconocida'
@@ -218,6 +243,8 @@ export default {
 		 * says what the map says (#29). Which it is, is marks.js's decision; what
 		 * that looks like is this component's, which is why the class name is
 		 * built here and not there.
+		 *
+		 * @param feature
 		 */
 		markFor(feature) {
 			const { mark, background } = swatchFor(

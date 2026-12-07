@@ -1,6 +1,7 @@
 <template>
 	<div class="territorio-layers-dropdown">
-		<NcButton class="territorio-layers-button"
+		<NcButton
+			class="territorio-layers-button"
 			:variant="isOpen ? 'secondary' : 'tertiary'"
 			:aria-expanded="isOpen ? 'true' : 'false'"
 			aria-haspopup="true"
@@ -22,13 +23,15 @@
 					Categorías de Activos
 				</div>
 				<div class="territorio-layers-panel__bulk">
-					<NcButton class="territorio-layers-panel__action"
+					<NcButton
+						class="territorio-layers-panel__action"
 						variant="tertiary"
 						size="small"
 						@click="$emit('selectAll')">
 						Todas
 					</NcButton>
-					<NcButton class="territorio-layers-panel__action"
+					<NcButton
+						class="territorio-layers-panel__action"
 						variant="tertiary"
 						size="small"
 						@click="$emit('clearAll')">
@@ -38,10 +41,12 @@
 			</div>
 
 			<div class="territorio-layers-panel__list">
-				<label v-for="cat in visibleCategories"
+				<label
+					v-for="cat in visibleCategories"
 					:key="cat.id"
 					class="territorio-layers-item">
-					<input type="checkbox"
+					<input
+						type="checkbox"
 						class="territorio-layers-item__checkbox"
 						:checked="isCategoryChecked(cat)"
 						@change="onToggleCategory(cat, $event)">
@@ -58,10 +63,12 @@
 				</div>
 			</div>
 			<div class="territorio-layers-panel__list">
-				<label v-for="division in divisions"
+				<label
+					v-for="division in divisions"
 					:key="division.id"
 					class="territorio-layers-item">
-					<input type="checkbox"
+					<input
+						type="checkbox"
 						class="territorio-layers-item__checkbox"
 						:checked="!filter.hidden.has(division.id)"
 						@change="$emit('toggleDivision', division.id)">
@@ -71,7 +78,8 @@
 
 			<!-- Footer Link to Taxonomy Drawer -->
 			<div class="territorio-layers-panel__footer">
-				<NcButton class="territorio-layers-panel__settings"
+				<NcButton
+					class="territorio-layers-panel__settings"
 					variant="tertiary"
 					alignment="start"
 					wide
@@ -85,7 +93,6 @@
 
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
-
 import { divisionsOf, treeOf } from '../taxonomy.js'
 
 export default {
@@ -98,6 +105,7 @@ export default {
 			type: Array,
 			default: () => [],
 		},
+
 		filter: {
 			type: Object,
 			default: () => ({ hidden: new Set(), query: '' }),
@@ -125,7 +133,7 @@ export default {
 		},
 
 		activeCategoryCount() {
-			return this.visibleCategories.filter(c => this.isCategoryChecked(c)).length
+			return this.visibleCategories.filter((c) => this.isCategoryChecked(c)).length
 		},
 	},
 
@@ -148,7 +156,7 @@ export default {
 			if (!cat.subcategories || cat.subcategories.length === 0) {
 				return true
 			}
-			return !cat.subcategories.every(sub => this.filter.hidden.has(sub.id))
+			return !cat.subcategories.every((sub) => this.filter.hidden.has(sub.id))
 		},
 
 		onToggleCategory(cat, event) {

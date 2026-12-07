@@ -40,8 +40,10 @@ const componentFiles = [
 ]
 
 /** Every name a local module exports, so we know what a component could be using. */
-const exportsOf = (module) => [...readFileSync(join(SRC, module), 'utf8')
-	.matchAll(/export (?:function|const) (\w+)/g)].map((match) => match[1])
+function exportsOf(module) {
+	return [...readFileSync(join(SRC, module), 'utf8')
+		.matchAll(/export (?:function|const) (\w+)/g)].map((match) => match[1])
+}
 
 const MODULES = ['filters.js', 'marks.js', 'taxonomy.js']
 

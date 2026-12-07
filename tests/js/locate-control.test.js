@@ -34,7 +34,7 @@ const control = readFileSync(`${SRC}components/LocateControl.vue`, 'utf8')
  * sit on one line and never produce a `\n<tabs>}`, which is why the end is the
  * first one after the signature.
  */
-const member = (signature) => {
+function member(signature) {
 	const at = control.indexOf(signature)
 	expect(at, `LocateControl.vue has no ${signature}`).toBeGreaterThan(-1)
 	const lineStart = control.lastIndexOf('\n', at) + 1

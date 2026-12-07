@@ -12,8 +12,12 @@
 import { sectorFields } from './limit.js'
 import { isSectorSubcategory } from './taxonomy.js'
 
-/** Chilean keyboards produce a decimal comma; Leaflet and GeoJSON want a dot. */
-const toNumber = (value) => {
+/**
+ * Chilean keyboards produce a decimal comma; Leaflet and GeoJSON want a dot.
+ *
+ * @param value
+ */
+function toNumber(value) {
 	const text = String(value ?? '').trim().replace(',', '.')
 	if (text === '') {
 		return null
@@ -22,6 +26,9 @@ const toNumber = (value) => {
 	return Number.isFinite(parsed) ? parsed : null
 }
 
+/**
+ *
+ */
 export function blankDraft() {
 	return {
 		id: null,
@@ -53,6 +60,9 @@ export function blankDraft() {
  * The classification question (`isSector`) is asked against the taxonomy the
  * record's Subcategory lives in — hence the `taxonomy` argument: the mapping
  * takes its inputs as arguments a test can supply.
+ *
+ * @param feature
+ * @param taxonomy
  */
 export function draftFrom(feature, taxonomy) {
 	const isPoint = feature.geometry?.type === 'Point'
@@ -122,6 +132,9 @@ export function draftFrom(feature, taxonomy) {
  *
  * The Sector-only limit rule and the drawn-shape-wins rule are the contract's
  * own: see the comments where each is applied.
+ *
+ * @param draft
+ * @param taxonomy
  */
 export function payload(draft, taxonomy) {
 	const lat = toNumber(draft.lat)

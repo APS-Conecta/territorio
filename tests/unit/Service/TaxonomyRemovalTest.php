@@ -13,8 +13,8 @@ use OCA\Territorio\Exception\InvalidTaxonomyException;
 use OCA\Territorio\Migration\EnsureSeedData;
 use OCA\Territorio\Service\TaxonomyPolicy;
 use OCA\Territorio\Service\TaxonomyService;
-use PHPUnit\Framework\MockObject\MockObject;
 use OCP\IDBConnection;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 /**

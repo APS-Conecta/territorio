@@ -21,10 +21,12 @@ const PLACES = [
 ]
 
 /** A rectangle of a Unidad Vecinal, from `south` to `north`, across the whole fixture. */
-const band = (south, north) => ({
-	type: 'Polygon',
-	coordinates: [[[-70.62, south], [-70.55, south], [-70.55, north], [-70.62, north], [-70.62, south]]],
-})
+function band(south, north) {
+	return {
+		type: 'Polygon',
+		coordinates: [[[-70.62, south], [-70.55, south], [-70.55, north], [-70.62, north], [-70.62, south]]],
+	}
+}
 
 // Two Unidades Vecinales, one above the other at -33.53: the first Pasaje Dos
 // is in the northern one and the second in the southern one.

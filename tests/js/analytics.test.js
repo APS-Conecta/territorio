@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyAnalysisFilter, inventoryFor, filterInventory, analysisSummary, analysisChips } from '../../src/analytics.js'
+import { analysisChips, analysisSummary, emptyAnalysisFilter, filterInventory, inventoryFor } from '../../src/analytics.js'
 
 const taxonomy = [
 	{ id: 1, slug: 'salud', label: 'Salud', color: '#b91c1c', subcategories: [{ id: 11, slug: 'farmacia', label: 'Farmacia' }] },
@@ -27,34 +27,34 @@ const records = [
 describe('community asset Analytics', () => {
 	it('counts the live inventory independently of map state and excludes every geographic boundary', () => {
 		const inventory = inventoryFor(records, taxonomy)
-		expect(inventory.assets.map(f => f.id)).toEqual([1, 2, 3, 4])
-		expect(filterInventory(inventory, emptyAnalysisFilter()).map(f => f.id)).toEqual([1, 2, 3, 4])
+		expect(inventory.assets.map((f) => f.id)).toEqual([1, 2, 3, 4])
+		expect(filterInventory(inventory, emptyAnalysisFilter()).map((f) => f.id)).toEqual([1, 2, 3, 4])
 		expect(analysisSummary(inventory, inventory.assets).total).toBe(4)
 	})
 	it('combines category, subcategory, accent-insensitive search and shape without mutating the filter', () => {
 		const inventory = inventoryFor(records, taxonomy)
 		const filter = { ...emptyAnalysisFilter(), categoryId: '2', kind: 'place' }
-		expect(filterInventory(inventory, filter).map(f => f.id)).toEqual([2, 3])
+		expect(filterInventory(inventory, filter).map((f) => f.id)).toEqual([2, 3])
 		expect(filterInventory(inventory, { ...filter, subcategoryId: '11' })).toEqual([])
-		expect(filterInventory(inventory, { ...emptyAnalysisFilter(), query: 'PENAFLOR' }).map(f => f.id)).toEqual([1])
+		expect(filterInventory(inventory, { ...emptyAnalysisFilter(), query: 'PENAFLOR' }).map((f) => f.id)).toEqual([1])
 		expect(filter.kind).toBe('place')
 	})
 	it('includes every overlapping sector and area, including zones, without inflating inventory totals', () => {
 		const inventory = inventoryFor(records, taxonomy)
 		for (const selection of [{ sectorId: '10' }, { sectorId: '11' }, { unidadVecinalId: '12' }, { areaId: '13' }]) {
-			expect(filterInventory(inventory, { ...emptyAnalysisFilter(), ...selection }).map(f => f.id)).toEqual([1, 4])
+			expect(filterInventory(inventory, { ...emptyAnalysisFilter(), ...selection }).map((f) => f.id)).toEqual([1, 4])
 		}
 		const summary = analysisSummary(inventory, inventory.assets)
-		expect(summary.sectors.map(sector => sector.total)).toEqual([2, 2])
+		expect(summary.sectors.map((sector) => sector.total)).toEqual([2, 2])
 		expect(summary.total).toBe(4)
 	})
 
 	it('distinguishes missing locations, located assets outside sectors and an inventory with no sector limits', () => {
 		const inventory = inventoryFor(records, taxonomy)
-		expect(filterInventory(inventory, { ...emptyAnalysisFilter(), location: 'missing' }).map(f => f.id)).toEqual([2])
-		expect(filterInventory(inventory, { ...emptyAnalysisFilter(), location: 'outside' }).map(f => f.id)).toEqual([3])
+		expect(filterInventory(inventory, { ...emptyAnalysisFilter(), location: 'missing' }).map((f) => f.id)).toEqual([2])
+		expect(filterInventory(inventory, { ...emptyAnalysisFilter(), location: 'outside' }).map((f) => f.id)).toEqual([3])
 		expect(analysisSummary(inventory, inventory.assets).locations).toEqual({ located: 3, missing: 1, outside: 1, unassessed: 0 })
-		const noSectors = inventoryFor(records.filter(f => f.subcategoryId !== 31), taxonomy)
+		const noSectors = inventoryFor(records.filter((f) => f.subcategoryId !== 31), taxonomy)
 		expect(analysisSummary(noSectors, noSectors.assets).locations).toEqual({ located: 3, missing: 1, outside: 0, unassessed: 3 })
 	})
 
@@ -70,5 +70,4 @@ describe('community asset Analytics', () => {
 		])
 		expect(filterInventory(inventory, filter)).toEqual([])
 	})
-
 })

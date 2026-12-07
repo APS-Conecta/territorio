@@ -10,8 +10,8 @@ use OCA\Territorio\Db\ExportRecordMapper;
 use OCA\Territorio\Db\Feature;
 use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Exception\InvalidFeatureException;
-use OCP\IUserSession;
 use OCP\IConfig;
+use OCP\IUserSession;
 
 /**
  * Taking the filtered set out of the app (issue #17, ADR-0006).
@@ -37,7 +37,6 @@ use OCP\IConfig;
 class ExportService {
 	/** What each format is called, what it writes, and what it is served as. */
 	private const FORMATS = ['geojson', 'csv', 'kml', 'kmz', 'ods'];
-
 
 	private const MIME = [
 		'ods' => OdsWorkbook::MIME,

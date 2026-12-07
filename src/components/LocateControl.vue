@@ -31,6 +31,14 @@ export default {
 
 	emits: ['notice'],
 
+	data() {
+		return {
+			// The control's own state, so the button can say whether pressing
+			// it again stops following.
+			locating: false,
+		}
+	},
+
 	created() {
 		// Non-data instance handles, for the reason the parent's created()
 		// gives: nothing here is rendered, so none of it needed to be reactive.
@@ -38,14 +46,6 @@ export default {
 		this.locationLayer = null
 		this.locatedOnce = false
 		this.control = null
-	},
-
-	data() {
-		return {
-			// The control's own state, so the button can say whether pressing
-			// it again stops following.
-			locating: false,
-		}
 	},
 
 	mounted() {
@@ -100,6 +100,8 @@ export default {
 		 * `watch`, not a single reading: somebody using this is walking a sector
 		 * with a phone, and a one-shot fix is stale by the next corner. Stopping
 		 * is half the feature — a watch nobody turns off keeps the GPS awake.
+		 *
+		 * @param button
 		 */
 		toggleLocate(button) {
 			if (this.locating) {
@@ -135,6 +137,8 @@ export default {
 		 * enough to sit on either side of a boundary while looking exactly as
 		 * confident as a good one. So a loose fix is drawn as the circle it really
 		 * is, and says so in words.
+		 *
+		 * @param event
 		 */
 		onLocationFound(event) {
 			const accuracy = event.accuracy

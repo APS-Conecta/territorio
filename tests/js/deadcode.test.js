@@ -1,6 +1,6 @@
+import { babelParse, parse } from '@vue/compiler-sfc'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { babelParse, parse } from '@vue/compiler-sfc'
 import { describe, expect, it } from 'vitest'
 import * as assets from '../../src/assets.js'
 import * as boundaries from '../../src/boundaries.js'

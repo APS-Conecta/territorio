@@ -30,11 +30,9 @@
  */
 export function partsFrom(picked, boundaries, parts) {
 	const named = new Map((boundaries ?? []).map((each) => [each.id, each.name]))
-	const already = new Map(
-		(parts ?? [])
-			.filter((part) => part.featureId !== undefined)
-			.map((part) => [part.featureId, part]),
-	)
+	const already = new Map((parts ?? [])
+		.filter((part) => part.featureId !== undefined)
+		.map((part) => [part.featureId, part]))
 
 	// Described stretches first and always: nothing picks them, so nothing
 	// unpicks them either, and rebuilding the list from `picked` alone would
@@ -54,6 +52,8 @@ export function partsFrom(picked, boundaries, parts) {
  * ways, so picking "Vicuña Mackenna" records thirty parts, and a Sector whose
  * limit reads "Vicuña Mackenna, Vicuña Mackenna, Vicuña Mackenna…" is not what
  * anybody said.
+ *
+ * @param parts
  */
 export function readable(parts) {
 	const names = [...new Set((parts ?? []).map((part) => part.name))]
@@ -86,7 +86,12 @@ function nextUid() {
 	return `tramo-${stamps}`
 }
 
-/** A stretch nobody could have picked, because no dataset holds it. */
+/**
+ * A stretch nobody could have picked, because no dataset holds it.
+ *
+ * @param parts
+ * @param text
+ */
 export function withNote(parts, text) {
 	const said = String(text ?? '').trim()
 
@@ -179,6 +184,9 @@ export function groups(parts, gone = []) {
  *
  * A described stretch saying the same words stays (#99): it is its own row,
  * and unpicking a street never took down what somebody typed.
+ *
+ * @param parts
+ * @param name
  */
 export function without(parts, name) {
 	return (parts ?? []).filter((part) => part.name !== name || part.featureId === undefined)
@@ -192,6 +200,9 @@ export function without(parts, name) {
  * to leave the other standing. Exactly one occurrence, not every part that
  * happens to carry the stamp — uniqueness is the stamper's contract, and
  * this is where it is kept.
+ *
+ * @param parts
+ * @param uid
  */
 export function withoutNote(parts, uid) {
 	let removed = false
@@ -220,6 +231,8 @@ export function withoutNote(parts, uid) {
  * of it. `pickedGeometry` starts empty by necessity — the server holds the names a
  * Limit runs along and never the shapes, which come back as the map brings each
  * line into view.
+ *
+ * @param limit
  */
 export function sectorFields(limit = []) {
 	// Stored parts come back bare — the server's normalizer keeps `featureId`
@@ -227,10 +240,9 @@ export function sectorFields(limit = []) {
 	// an identity and is stamped one here, the only door a stored Limit comes
 	// back through (`draftFrom`). Picked parts need no stamp: a `featureId` is
 	// an identity nothing here mints twice.
-	const parts = (limit ?? []).map((part) =>
-		part.featureId === undefined && part.uid === undefined
-			? { ...part, uid: nextUid() }
-			: part)
+	const parts = (limit ?? []).map((part) => part.featureId === undefined && part.uid === undefined
+		? { ...part, uid: nextUid() }
+		: part)
 
 	return {
 		limit: parts,
@@ -241,7 +253,12 @@ export function sectorFields(limit = []) {
 	}
 }
 
-/** A revision that wrote a value into this field — not one that cleared it. */
+/**
+ * A revision that wrote a value into this field — not one that cleared it.
+ *
+ * @param entry
+ * @param field
+ */
 function wrote(entry, field) {
 	const change = (entry?.changes ?? {})[field]
 
@@ -255,6 +272,8 @@ function wrote(entry, field) {
  * local date of it (#211): a save on a Chilean evening is already the next day
  * in UTC. Nothing is said at all when it is not a date, because a sentence with
  * no date in it is better than one with a wrong date.
+ *
+ * @param changedAt
  */
 function said(changedAt) {
 	if (changedAt === null || changedAt === undefined) {
@@ -370,8 +389,7 @@ export function provenance(history, imported = false) {
 	// of each field threw it away, so a generated Sector with a dragged vertex said
 	// when it was last saved and never that it came from the Limit at all (#50,
 	// criterion 1). The date of the save stays, because that is criterion 3.
-	const together = entries.find((entry) =>
-		wrote(entry, 'geometry') && wrote(entry, 'limit') && entry.revision <= line.revision)
+	const together = entries.find((entry) => wrote(entry, 'geometry') && wrote(entry, 'limit') && entry.revision <= line.revision)
 
 	if (together !== undefined) {
 		const since = `Línea fijada junto con el límite${said(together.changedAt)} y guardada de nuevo${said(line.changedAt)}`

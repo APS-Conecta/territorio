@@ -3,9 +3,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
 	GROUND_LABEL_MIN_ZOOM,
+	labelOptions,
 	PIN_DOT_SIZE,
 	PIN_GLYPH_SIZE,
-	labelOptions,
 	shapeStyle,
 	showsGroundLabels,
 	swatchFor,

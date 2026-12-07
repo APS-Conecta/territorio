@@ -66,7 +66,7 @@ export const TILE_RETRY_BUDGET = 16
 let budget = TILE_RETRY_BUDGET
 
 /** Only for tests, which would otherwise inherit the budget from each other. */
-export const resetTileRetries = () => {
+export function resetTileRetries() {
 	budget = TILE_RETRY_BUDGET
 }
 
@@ -76,11 +76,15 @@ export const resetTileRetries = () => {
  * Capped at the budget so a long healthy session cannot bank retries for the day
  * the host starts refusing.
  */
-export const tileLoaded = () => {
+export function tileLoaded() {
 	budget = Math.min(budget + 1, TILE_RETRY_BUDGET)
 }
 
-/** Whether this tile has used up its attempts. */
+/**
+ * Whether this tile has used up its attempts.
+ *
+ * @param tile
+ */
 export const isSpentTile = (tile) => (tile?._territorioRetries ?? 0) >= TILE_RETRY_DELAYS_MS.length
 
 /**
@@ -94,33 +98,38 @@ export const isSpentTile = (tile) => (tile?._territorioRetries ?? 0) >= TILE_RET
  * `maxNativeZoom`/`minNativeZoom` (upscaling instead of asking), `subdomains`
  * (OSM has one host), and `bounds`, which is absent because the owner decided
  * there is no pan lock: people may pan anywhere.
+ *
+ * @param root0
+ * @param root0.attribution
  */
-export const tileLayerOptions = ({ attribution }) => ({
-	attribution,
-	// The owner capped zoom at 18; the app itself navigates to 17 at most, and
-	// the deepest levels are the ones that cost OpenStreetMap the most. z8 stops a
-	// zoomed-out view from requesting a whole country's tiles. L.map sets no
-	// zoom limits of its own: the map picks these up because GridLayer.onAdd calls
-	// map._addZoomLimit(this) and getMinZoom/getMaxZoom fall back to the layer's
-	// (Leaflet 1.9.4), so they bind map and layer alike.
-	minZoom: 8,
-	maxZoom: 18,
-	// Without it the world repeats sideways and every copy is another set of
-	// requests for tiles already on screen.
-	noWrap: true,
-	// Tiles are requested when a pan or zoom ends, not on every frame of it.
-	updateWhenIdle: true,
-	// Leaflet 1.9.4, measured: a flyTo from z12 to z17 drops from ~255 to ~65
-	// tile requests, because the layer stops loading each intermediate zoom.
-	updateWhenZooming: false,
-	// Nextcloud sends `Referrer-Policy: no-referrer`, so without this a tile
-	// request has no `Referer`, and OSM's policy requires one. `origin` sends
-	// scheme, host and port only, never which page or record was open.
-	//
-	// `keepBuffer` is left at its default on purpose: it only prunes tiles that
-	// are already loaded and is NOT a guard against prefetching.
-	referrerPolicy: 'origin',
-})
+export function tileLayerOptions({ attribution }) {
+	return {
+		attribution,
+		// The owner capped zoom at 18; the app itself navigates to 17 at most, and
+		// the deepest levels are the ones that cost OpenStreetMap the most. z8 stops a
+		// zoomed-out view from requesting a whole country's tiles. L.map sets no
+		// zoom limits of its own: the map picks these up because GridLayer.onAdd calls
+		// map._addZoomLimit(this) and getMinZoom/getMaxZoom fall back to the layer's
+		// (Leaflet 1.9.4), so they bind map and layer alike.
+		minZoom: 8,
+		maxZoom: 18,
+		// Without it the world repeats sideways and every copy is another set of
+		// requests for tiles already on screen.
+		noWrap: true,
+		// Tiles are requested when a pan or zoom ends, not on every frame of it.
+		updateWhenIdle: true,
+		// Leaflet 1.9.4, measured: a flyTo from z12 to z17 drops from ~255 to ~65
+		// tile requests, because the layer stops loading each intermediate zoom.
+		updateWhenZooming: false,
+		// Nextcloud sends `Referrer-Policy: no-referrer`, so without this a tile
+		// request has no `Referer`, and OSM's policy requires one. `origin` sends
+		// scheme, host and port only, never which page or record was open.
+		//
+		// `keepBuffer` is left at its default on purpose: it only prunes tiles that
+		// are already loaded and is NOT a guard against prefetching.
+		referrerPolicy: 'origin',
+	}
+}
 
 /**
  * Schedule one more request for a tile that just failed.
@@ -134,6 +143,8 @@ export const tileLayerOptions = ({ attribution }) => ({
  * resetting on success would need a per-tile `tileload` hook for no measured
  * gain. Give each tile its own budget back if a long-lived session ever shows
  * holes that a pan fixes — panning builds new elements, so it already does.
+ *
+ * @param tile
  */
 export function retryTile(tile) {
 	// No parent means Leaflet removed the tile: the view moved on, and the fetch

@@ -1,40 +1,40 @@
 <template>
-	<NcContent app-name="territorio" data-theme-light class="territorio-light-theme">
+	<NcContent appName="territorio" data-theme-light class="territorio-light-theme">
 		<NcAppContent>
 			<ErrorBoundary>
 				<div class="territorio-app-viewport">
 					<!-- Top floating Omnibox bar and action controls (Google Maps command strip) -->
 					<div class="territorio-topbar">
 						<OmniboxControl
-							:model-value="omniboxQuery"
+							:modelValue="omniboxQuery"
 							:assets="searchable"
 							:streets="streets"
 							:subcategories="subcategories"
 							:unidades="unidadesVecinales"
-							:streets-loading="streetsLoading"
-							:streets-failed="streetsFailed"
-							:streets-loaded="streetsLoaded"
+							:streetsLoading="streetsLoading"
+							:streetsFailed="streetsFailed"
+							:streetsLoaded="streetsLoaded"
 							:pane="pane"
-							@update:model-value="onOmniboxInput"
-							@select-asset="onSelectAsset"
-							@select-street="goToStreet"
-							@change-pane="pane = $event" />
+							@update:modelValue="onOmniboxInput"
+							@selectAsset="onSelectAsset"
+							@selectStreet="goToStreet"
+							@changePane="pane = $event" />
 
 						<div v-show="pane === 'mapa'" class="territorio-topbar__actions">
 							<LayersDropdownButton
 								:taxonomy="taxonomy"
 								:filter="filter"
-								@toggle-category="onToggleCategory"
-								@toggle-division="onToggleSubcategory"
-								@select-all="showAllCategories"
-								@clear-all="hideAllCategories"
-								@open-taxonomy-drawer="showTaxonomyDrawer = true" />
+								@toggleCategory="onToggleCategory"
+								@toggleDivision="onToggleSubcategory"
+								@selectAll="showAllCategories"
+								@clearAll="hideAllCategories"
+								@openTaxonomyDrawer="showTaxonomyDrawer = true" />
 
 							<DrawSectorButton
-								:is-drawing="isDrawingSector"
-								@draw-sector="toggleDrawSector"
-								@draw-area="toggleDrawCustomArea"
-								@cancel-draw="cancelDrawSector" />
+								:isDrawing="isDrawingSector"
+								@drawSector="toggleDrawSector"
+								@drawArea="toggleDrawCustomArea"
+								@cancelDraw="cancelDrawSector" />
 						</div>
 					</div>
 
@@ -52,22 +52,22 @@
 							ref="mapComponent"
 							:features="liveFiltered"
 							:taxonomy="taxonomy"
-							:selected-id="selectedId"
-							:draft-geometry="draftGeometry"
-							:draft-editable="draftEditable"
-							:draft-colour="draft?.colour ?? null"
-							:draft-subcategory-id="draft?.subcategoryId ?? null"
-							:draft-name="draft?.name ?? ''"
+							:selectedId="selectedId"
+							:draftGeometry="draftGeometry"
+							:draftEditable="draftEditable"
+							:draftColour="draft?.colour ?? null"
+							:draftSubcategoryId="draft?.subcategoryId ?? null"
+							:draftName="draft?.name ?? ''"
 							:placing="placing"
-							:cadastre-lines="editingLimit ? cadastreLines : []"
-							:picked-ids="draft?.picked ?? []"
+							:cadastreLines="editingLimit ? cadastreLines : []"
+							:pickedIds="draft?.picked ?? []"
 							@pick="togglePicked"
-							@view-changed="onViewChanged"
+							@viewChanged="onViewChanged"
 							@select="select"
-							@map-click="placeDraft"
+							@mapClick="placeDraft"
 							@draw="startBoundary"
 							@reshape="reshapeDraft"
-							@draw-mode-change="isDrawingSector = $event" />
+							@drawModeChange="isDrawingSector = $event" />
 					</div>
 
 					<!-- 408px Left Docked Panel (Collapsible Google Maps Left Sheet) -->
@@ -77,7 +77,8 @@
 						:class="{ 'territorio-docked-panel--collapsed': !panelOpen }"
 						aria-label="Panel de activos comunitarios">
 						<div class="territorio-docked-panel__handle">
-							<NcButton class="territorio-docked-panel__toggle"
+							<NcButton
+								class="territorio-docked-panel__toggle"
 								variant="tertiary"
 								:title="panelOpen ? 'Ocultar panel lateral' : 'Mostrar panel lateral'"
 								:aria-label="panelOpen ? 'Ocultar panel lateral' : 'Mostrar panel lateral'"
@@ -93,7 +94,9 @@
 							<div class="territorio-docked-panel__spacer" />
 							<NcNoteCard v-if="restoreNotice" type="warning">
 								{{ restoreNotice }}
-								<NcButton variant="tertiary" @click="restoreNotice = ''">Entendido</NcButton>
+								<NcButton variant="tertiary" @click="restoreNotice = ''">
+									Entendido
+								</NcButton>
 							</NcNoteCard>
 
 							<!-- When a draft is open (Inspecting or Editing an Asset or Sector) -->
@@ -121,7 +124,7 @@
 										:saving="saving"
 										:error="error"
 										:history="history"
-										:history-failed="historyFailed"
+										:historyFailed="historyFailed"
 										:retired="selectedIsRetired"
 										@update:editing="setEditing"
 										@save="save"
@@ -147,18 +150,18 @@
 										<BoundaryPicker
 											v-if="editingLimit"
 											:suggestions="boundarySuggestions"
-											:picked-ids="draft.picked"
+											:pickedIds="draft.picked"
 											:query="boundaryQuery"
 											:seeding="seeding"
-											:can-generate="canGenerate"
+											:canGenerate="canGenerate"
 											:limit="groups(draft.limit, goneIds)"
-											:limit-said="readable(draft.limit)"
+											:limitSaid="readable(draft.limit)"
 											:failed="boundariesFailed"
 											@retry="loadBoundaries"
-											@add-note="addLimitNote"
-											@remove-part="removeLimitPart"
+											@addNote="addLimitNote"
+											@removePart="removeLimitPart"
 											@generate="startSeeding"
-											@toggle-group="togglePickedGroup"
+											@toggleGroup="togglePickedGroup"
 											@update:query="boundaryQuery = $event" />
 									</FeatureDetail>
 								</ErrorBoundary>
@@ -181,25 +184,27 @@
 
 								<div v-if="mapAnalysisFilter" class="territorio-analysis-selection">
 									<span>Resultados de Análisis</span>
-									<NcButton variant="tertiary" @click="clearAnalysisSelection">Ver todo el mapa</NcButton>
+									<NcButton variant="tertiary" @click="clearAnalysisSelection">
+										Ver todo el mapa
+									</NcButton>
 								</div>
 								<FeatureList
 									:features="listed"
 									:taxonomy="taxonomy"
 									:divisions="divisions"
-									:selected-id="selectedId"
-									:show-retired="showRetired"
-									:retired-failed="retiredFailed"
+									:selectedId="selectedId"
+									:showRetired="showRetired"
+									:retiredFailed="retiredFailed"
 									:query="filter.query"
-									:sector-id="filter.sectorId ?? ''"
+									:sectorId="filter.sectorId ?? ''"
 									@select="selectAndPan"
 									@create="startNew"
 									@import="importing = true"
 									@export="exporting = true"
-									@update:show-retired="toggleRetired"
+									@update:showRetired="toggleRetired"
 									@retry="loadRetired"
 									@update:query="search"
-									@update:sector-id="setMapSector" />
+									@update:sectorId="setMapSector" />
 							</div>
 						</div>
 					</aside>
@@ -212,13 +217,13 @@
 						:error="taxonomyError"
 						:notice="taxonomyNotice"
 						@close="closeTaxonomyDrawer"
-						@clear-taxonomy-message="clearTaxonomyMessage"
-						@toggle-category="onToggleCategory"
-						@toggle-subcategory="onToggleSubcategory"
+						@clearTaxonomyMessage="clearTaxonomyMessage"
+						@toggleCategory="onToggleCategory"
+						@toggleSubcategory="onToggleSubcategory"
 						@rename="rename"
-						@choose-glyph="chooseGlyph"
-						@add-category="addCategory"
-						@add-subcategory="addSubcategory"
+						@chooseGlyph="chooseGlyph"
+						@addCategory="addCategory"
+						@addSubcategory="addSubcategory"
 						@remove="removeFromTaxonomy"
 						@reset="resetFilter" />
 
@@ -243,7 +248,7 @@
 							:features="liveFiltered"
 							:taxonomy="taxonomy"
 							:divisions="divisions"
-							:selected-id="selectedId"
+							:selectedId="selectedId"
 							:filtered="isFiltered(filter)"
 							@select="selectAndPan"
 							@back="pane = 'mapa'" />
@@ -254,7 +259,7 @@
 							v-model:filter="analysisFilter"
 							:inventory="inventory"
 							:summary="analysisCounts"
-							@show-map="showAnalysisOnMap"
+							@showMap="showAnalysisOnMap"
 							@export="exporting = true"
 							@back="pane = 'mapa'" />
 					</div>
@@ -305,9 +310,9 @@
 
 <script>
 import axios from '@nextcloud/axios'
-import { markRaw } from 'vue'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
+import { markRaw } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcContent from '@nextcloud/vue/components/NcContent'
@@ -326,8 +331,9 @@ import LayersDropdownButton from './components/LayersDropdownButton.vue'
 import OmniboxControl from './components/OmniboxControl.vue'
 import TaxonomyDrawer from './components/TaxonomyDrawer.vue'
 import TerritorioMap from './components/TerritorioMap.vue'
-import { messageFrom, safeError, warnError } from './api.js'
 import { analysisChips, analysisSummary, emptyAnalysisFilter, filterInventory, inventoryFor } from './analytics.js'
+import { messageFrom, safeError, warnError } from './api.js'
+import { viewTargetOf } from './assets.js'
 import { suggestions } from './boundaries.js'
 import { mergeInto } from './composables/useChanges.js'
 import {
@@ -339,10 +345,6 @@ import {
 	togglePickedGroup,
 } from './composables/useLimitEditor.js'
 import { blankDraft, draftFrom, payload } from './draft.js'
-import { groups, readable, sectorFields } from './limit.js'
-import { canPolygonize, faceAround } from './sectors.js'
-import { viewTargetOf } from './assets.js'
-import { prefetchStreets } from './streets.js'
 import {
 	emptyFilter,
 	featureById,
@@ -355,14 +357,17 @@ import {
 	toggleCategory,
 	toggleSubcategory,
 } from './filters.js'
+import { groups, readable, sectorFields } from './limit.js'
+import { canPolygonize, faceAround } from './sectors.js'
+import { prefetchStreets } from './streets.js'
 import {
-	DEFAULT_SECTOR_COLOUR,
 	boundsOfRecords,
+	customAreaSubcategoryId,
+	DEFAULT_SECTOR_COLOUR,
 	defaultSubcategoryId,
 	divisionsOf,
 	indexSubcategories,
 	sectorSubcategoryId,
-	customAreaSubcategoryId,
 	UNIDAD_VECINAL_SLUG,
 } from './taxonomy.js'
 
@@ -373,8 +378,13 @@ import {
  */
 const POLL_INTERVAL_MS = 5000
 
-/** `/categories/{slug}` or `/categories/{slug}/subcategories/{slug}` — the two ids every taxonomy write addresses. */
-const categoryUrl = (categorySlug, subcategorySlug = null) => {
+/**
+ * `/categories/{slug}` or `/categories/{slug}/subcategories/{slug}` — the two ids every taxonomy write addresses.
+ *
+ * @param categorySlug
+ * @param subcategorySlug
+ */
+function categoryUrl(categorySlug, subcategorySlug = null) {
 	const category = `/apps/territorio/categories/${encodeURIComponent(categorySlug)}`
 	return subcategorySlug === null
 		? category
@@ -580,11 +590,11 @@ export default {
 		exportScope() {
 			if (this.pane === 'analisis') {
 				const chips = analysisChips(this.inventory, this.analysisFilter)
-				return chips.length ? `Análisis: ${chips.map(chip => chip.label).join(', ')}` : 'Análisis: todos los activos registrados'
+				return chips.length ? `Análisis: ${chips.map((chip) => chip.label).join(', ')}` : 'Análisis: todos los activos registrados'
 			}
-			const said = this.mapAnalysisFilter ? ['selección de Análisis', ...analysisChips(this.inventory, this.mapAnalysisFilter).map(chip => chip.label)] : []
+			const said = this.mapAnalysisFilter ? ['selección de Análisis', ...analysisChips(this.inventory, this.mapAnalysisFilter).map((chip) => chip.label)] : []
 			if (this.filter.sectorId) {
-				const sector = this.divisions.find(division => division.id === Number(this.filter.sectorId))
+				const sector = this.divisions.find((division) => division.id === Number(this.filter.sectorId))
 				said.push(`sector: ${sector?.name ?? this.filter.sectorId}`)
 			}
 			if (this.filter.query !== '') {
@@ -692,7 +702,7 @@ export default {
 		// Opening another record, creating one (null to N) or closing clears edit
 		// mode; an update save keeps it. Reopening the same record goes through
 		// select(), which clears it itself («Cancelar», #195).
-		'draft.id'() {
+		'draft.id': function() {
 			this.editing = false
 		},
 	},
@@ -780,6 +790,8 @@ export default {
 		 * shape layer groups — the watcher's own comment counted the cost — and a
 		 * burst collapses to one redraw. Toggles stay immediate: they are discrete
 		 * clicks, and the same timer would only add latency to them.
+		 *
+		 * @param query
 		 */
 		search(query) {
 			clearTimeout(this.searchTimer)
@@ -847,6 +859,8 @@ export default {
 		 * The decision core is `mergeInto` (useChanges.js, L1-31) — vitest-reachable;
 		 * `this` supplies the four fields it reads: features, retiredFeatures,
 		 * selectedId, showRetired.
+		 *
+		 * @param incoming
 		 */
 		mergeFeature(incoming) {
 			const { features, retiredFeatures, closeOpen } = mergeInto(this, incoming)
@@ -883,6 +897,8 @@ export default {
 		 * reopens the stored record the way the list does: select() rebuilds the
 		 * draft from the Registry, stops seeding, clears the error and the Limit
 		 * picker's state, and reloads history.
+		 *
+		 * @param editing
 		 */
 		setEditing(editing) {
 			if (editing) {
@@ -908,6 +924,8 @@ export default {
 		/**
 		 * Bring a stored record into view: pan to a Place, fit a Zone or a Route.
 		 * The map stays where it is when the record has no geometry or is not found.
+		 *
+		 * @param id
 		 */
 		panToFeature(id) {
 			const feature = featureById(this.features, this.retiredFeatures, id)
@@ -1007,9 +1025,7 @@ export default {
 		async loadHistory(id) {
 			this.historyFailed = false
 			try {
-				const { data } = await axios.get(
-					generateUrl(`/apps/territorio/features/${id}/history`),
-				)
+				const { data } = await axios.get(generateUrl(`/apps/territorio/features/${id}/history`))
 				// Ignore a response that arrived after the user moved on, or the
 				// sidebar shows one record's details beside another's history.
 				if (this.selectedId === id) {
@@ -1061,6 +1077,12 @@ export default {
 		 * retires a record, which the change feed will deliver anyway, and guessing
 		 * at that here would mean two descriptions of the same event that can
 		 * disagree.
+		 *
+		 * @param root0
+		 * @param root0.pairId
+		 * @param root0.survivorId
+		 * @param root0.fieldSources
+		 * @param root0.reviewedRevisions
 		 */
 		async mergePair({ pairId, survivorId, fieldSources, reviewedRevisions }) {
 			await this.resolve(pairId, `/apps/territorio/duplicates/${pairId}/merge`, { survivorId, fieldSources, reviewedRevisions })
@@ -1070,7 +1092,13 @@ export default {
 			await this.resolve(pairId, `/apps/territorio/duplicates/${pairId}/dismiss`, {})
 		},
 
-		/** Both decisions post, then refetch; only the URL and the body differ. */
+		/**
+		 * Both decisions post, then refetch; only the URL and the body differ.
+		 *
+		 * @param pairId
+		 * @param url
+		 * @param body
+		 */
 		async resolve(pairId, url, body) {
 			this.resolving = pairId
 			try {
@@ -1125,10 +1153,19 @@ export default {
 		 * Nothing else is refetched. A rename does not advance the Revision
 		 * cursor — see the dated correction on ADR-0002 — so a colleague's browser
 		 * reads the new label on its next load.
+		 *
+		 * @param root0
+		 * @param root0.categorySlug
+		 * @param root0.subcategorySlug
+		 * @param root0.label
 		 */
 		async rename({ categorySlug, subcategorySlug, label }) {
-			await this.writeTree('put', categoryUrl(categorySlug, subcategorySlug), { label },
-				'No se pudo renombrar. Revise la conexión e inténtelo de nuevo.')
+			await this.writeTree(
+				'put',
+				categoryUrl(categorySlug, subcategorySlug),
+				{ label },
+				'No se pudo renombrar. Revise la conexión e inténtelo de nuevo.',
+			)
 		},
 
 		/**
@@ -1146,6 +1183,10 @@ export default {
 		 * (ADR-0016) — and `messageFrom` says it as is; anything else gets the
 		 * caller's fallback, which must not pretend to know more.
 		 *
+		 * @param method
+		 * @param url
+		 * @param body
+		 * @param fallback
 		 * @return {?Array} the new tree, or null when the write was refused
 		 */
 		async writeTree(method, url, body, fallback) {
@@ -1173,10 +1214,18 @@ export default {
 		 * through `indexSubcategories()`, so none of them holds a copy that can
 		 * disagree. Nothing else is refetched and the Revision cursor is not
 		 * advanced, for the reason `rename()` gives.
+		 *
+		 * @param root0
+		 * @param root0.categorySlug
+		 * @param root0.glyph
 		 */
 		async chooseGlyph({ categorySlug, glyph }) {
-			await this.writeTree('put', categoryUrl(categorySlug), { glyph },
-				'No se pudo cambiar el pictograma. Revise la conexión e inténtelo de nuevo.')
+			await this.writeTree(
+				'put',
+				categoryUrl(categorySlug),
+				{ glyph },
+				'No se pudo cambiar el pictograma. Revise la conexión e inténtelo de nuevo.',
+			)
 		},
 
 		/**
@@ -1209,11 +1258,19 @@ export default {
 		 * Category without a distinct hue is doing what that ADR says every
 		 * Category does anyway — and a refusal-coloured note card over a Category
 		 * that was created correctly would send somebody looking for the failure.
+		 *
+		 * @param root0
+		 * @param root0.label
+		 * @param root0.glyph
 		 */
 		async addCategory({ label, glyph }) {
 			const before = this.taxonomy
-			const data = await this.writeTree('post', '/apps/territorio/categories', { label, glyph },
-				'No se pudo agregar la categoría. Revise la conexión e inténtelo de nuevo.')
+			const data = await this.writeTree(
+				'post',
+				'/apps/territorio/categories',
+				{ label, glyph },
+				'No se pudo agregar la categoría. Revise la conexión e inténtelo de nuevo.',
+			)
 			if (data === null) {
 				return
 			}
@@ -1257,10 +1314,18 @@ export default {
 		 * filed under it there either — the server refuses a Feature carrying a
 		 * Subcategory id that is gone — so what they see is a stale panel, not a
 		 * record going astray.
+		 *
+		 * @param root0
+		 * @param root0.categorySlug
+		 * @param root0.subcategorySlug
 		 */
 		async removeFromTaxonomy({ categorySlug, subcategorySlug }) {
-			const data = await this.writeTree('delete', categoryUrl(categorySlug, subcategorySlug), undefined,
-				'No se pudo quitar. Revise la conexión e inténtelo de nuevo.')
+			const data = await this.writeTree(
+				'delete',
+				categoryUrl(categorySlug, subcategorySlug),
+				undefined,
+				'No se pudo quitar. Revise la conexión e inténtelo de nuevo.',
+			)
 			if (data !== null) {
 				this.filter = forgetRemoved(this.filter, data)
 			}
@@ -1308,18 +1373,24 @@ export default {
 		 * hand-posted row does is bounded and visible — the `divisionsOf` filter
 		 * would draw one more toggle beside the tree, filtering a division nothing
 		 * is filed under. Worth an issue, not a silent narrowing of the API.
+		 *
+		 * @param root0
+		 * @param root0.categorySlug
+		 * @param root0.label
 		 */
 		async addSubcategory({ categorySlug, label }) {
-			await this.writeTree('post', `${categoryUrl(categorySlug)}/subcategories`, { label },
-				'No se pudo agregar la subcategoría. Revise la conexión e inténtelo de nuevo.')
+			await this.writeTree(
+				'post',
+				`${categoryUrl(categorySlug)}/subcategories`,
+				{ label },
+				'No se pudo agregar la subcategoría. Revise la conexión e inténtelo de nuevo.',
+			)
 		},
 
 		async restore() {
 			const id = this.draft.id
 			try {
-				const { data } = await axios.post(
-					generateUrl(`/apps/territorio/features/${id}/restore`),
-				)
+				const { data } = await axios.post(generateUrl(`/apps/territorio/features/${id}/restore`))
 				this.mergeFeature(data)
 				this.closeDraft()
 				this.restoreNotice = data.restoreNotice ?? ''
@@ -1340,6 +1411,8 @@ export default {
 		 * A Sector someone has just drawn (ADR-0007's fallback path, which is not
 		 * second-class): the shape is already agreed, so all that is left is a name
 		 * and a colour.
+		 *
+		 * @param geometry
 		 */
 		startSector(geometry) {
 			this.stopSeeding()
@@ -1372,12 +1445,20 @@ export default {
 			this.loadBoundaries()
 		},
 
-		/** Clicking a line on the map is the same pick as choosing its name. */
+		/**
+		 * Clicking a line on the map is the same pick as choosing its name.
+		 *
+		 * @param id
+		 */
 		togglePicked(id) {
 			togglePicked(this.draft, this.cadastreLines, id)
 		},
 
-		/** A whole named group, as the picker's checkbox means it. */
+		/**
+		 * A whole named group, as the picker's checkbox means it.
+		 *
+		 * @param ids
+		 */
 		togglePickedGroup(ids) {
 			togglePickedGroup(this.draft, this.cadastreLines, ids)
 		},
@@ -1390,7 +1471,11 @@ export default {
 			recordLimit(this.draft, this.cadastreLines)
 		},
 
-		/** A stretch that follows nothing anybody could pick. */
+		/**
+		 * A stretch that follows nothing anybody could pick.
+		 *
+		 * @param text
+		 */
 		addLimitNote(text) {
 			addLimitNote(this.draft, text)
 		},
@@ -1398,6 +1483,8 @@ export default {
 		/**
 		 * One name dropped from the Limit, and everything it stood for unpicked.
 		 * The by-name-not-by-row reasoning lives in useLimitEditor.js (L1-31).
+		 *
+		 * @param row
 		 */
 		removeLimitPart(row) {
 			removeLimitPart(this.draft, this.cadastreLines, row)
@@ -1406,6 +1493,8 @@ export default {
 		/**
 		 * Keep the shapes of the picked lines on the draft. The
 		 * shapes-survive-the-pan rule (#49) lives in useLimitEditor.js (L1-31).
+		 *
+		 * @param ids
 		 */
 		keepPickedGeometry(ids) {
 			keepPickedGeometry(this.draft, this.cadastreLines, ids)
@@ -1416,6 +1505,8 @@ export default {
 		 *
 		 * Remembered even when nothing is being edited: opening the editor then
 		 * loads what is already in view rather than waiting for the first pan.
+		 *
+		 * @param view
 		 */
 		onViewChanged(view) {
 			this.view = view
@@ -1502,6 +1593,10 @@ export default {
 		 * no dataset holds. So it says so and leaves everything as it was —
 		 * hand-drawing is still there, and it is still the way ADR-0007 expects
 		 * most limits to be finished.
+		 *
+		 * @param root0
+		 * @param root0.lat
+		 * @param root0.lon
 		 */
 		seedSector({ lat, lon }) {
 			this.seeding = false
@@ -1539,7 +1634,11 @@ export default {
 			this.error = ''
 		},
 
-		/** A dragged vertex, straight from the map. */
+		/**
+		 * A dragged vertex, straight from the map.
+		 *
+		 * @param geometry
+		 */
 		reshapeDraft(geometry) {
 			if (this.draft !== null) {
 				this.draft.geometry = geometry
@@ -1564,6 +1663,10 @@ export default {
 		 * `placing`, the same predicate the map's click guards read: a saved Place
 		 * in the read-only card is not waiting for one (#194), and a drawn shape has
 		 * no single coordinate — it is edited by dragging its vertices instead.
+		 *
+		 * @param root0
+		 * @param root0.lat
+		 * @param root0.lon
 		 */
 		placeDraft({ lat, lon }) {
 			// The seed comes first: while the editor is waiting for one, that click
@@ -1606,12 +1709,11 @@ export default {
 			try {
 				const isNew = sent.id === null
 				const { data } = isNew
-					? await axios.post(generateUrl('/apps/territorio/features'),
-						payload(sent, this.taxonomy))
+					? await axios.post(generateUrl('/apps/territorio/features'), payload(sent, this.taxonomy))
 					: await axios.put(
-						generateUrl(`/apps/territorio/features/${sent.id}`),
-						payload(sent, this.taxonomy),
-					)
+							generateUrl(`/apps/territorio/features/${sent.id}`),
+							payload(sent, this.taxonomy),
+						)
 
 				this.mergeFeature(data)
 				// The cursor is deliberately NOT advanced here. Jumping it to our
@@ -1649,8 +1751,7 @@ export default {
 				this.loadHistory(data.id)
 			} catch (exception) {
 				// 422 carries a message naming what to fix; anything else does not.
-				this.error = await messageFrom(exception,
-					'No se pudo guardar. Revise la conexión e inténtelo de nuevo.')
+				this.error = await messageFrom(exception, 'No se pudo guardar. Revise la conexión e inténtelo de nuevo.')
 				safeError('could not save the feature', exception)
 			} finally {
 				this.saving = false

@@ -16,7 +16,9 @@ class Version001800Date20261101000000 extends SimpleMigrationStep {
 		/** @var ISchemaWrapper $schema */
 		$schema = $schemaClosure();
 		$pairs = $schema->getTable('territorio_duplicate');
-		if ($pairs->hasColumn('merge_snapshot')) return null;
+		if ($pairs->hasColumn('merge_snapshot')) {
+			return null;
+		}
 		$pairs->addColumn('merge_snapshot', Types::TEXT, ['notnull' => false]);
 
 		return $schema;

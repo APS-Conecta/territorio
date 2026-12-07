@@ -5,7 +5,8 @@
 			Territorio is a portion of exactly one Comuna and never reaches into a
 			second (CONTEXT.md), so the install has to know which one it serves.
 		-->
-		<NcSettingsSection name="Comuna"
+		<NcSettingsSection
+			name="Comuna"
 			description="La comuna que atiende este CESFAM. Una sola por instalación,
 				identificada por su código CUT de cinco dígitos.
 				De ella se importan las Unidades Vecinales, y un archivo de otra comuna
@@ -22,19 +23,22 @@
 				Todavía no se ha elegido comuna.
 			</NcNoteCard>
 
-			<NcTextField v-model="cut"
+			<NcTextField
+				v-model="cut"
 				label="Código CUT"
 				placeholder="Cinco dígitos"
 				inputmode="numeric"
 				:disabled="savingComuna" />
 
-			<NcTextField v-model="comunaName"
+			<NcTextField
+				v-model="comunaName"
 				label="Nombre (opcional)"
 				placeholder="Nombre de la comuna"
 				:disabled="savingComuna"
 				class="territorio-admin__field" />
 
-			<NcButton :disabled="savingComuna"
+			<NcButton
+				:disabled="savingComuna"
 				variant="primary"
 				class="territorio-admin__field"
 				@click="saveComuna">
@@ -48,7 +52,8 @@
 			going to curl anything — so the report is here, where the other things only
 			an administrator can see already are.
 		-->
-		<NcSettingsSection name="Exportaciones con datos de contacto"
+		<NcSettingsSection
+			name="Exportaciones con datos de contacto"
 			description="Quién ha exportado nombres, teléfonos o correos de personas, cuándo y cuántos registros. Este registro no se borra.">
 			<NcNoteCard v-if="exportsFailed" type="error">
 				No se pudo leer el registro de exportaciones.
@@ -153,8 +158,7 @@ export default {
 			} catch (error) {
 				// A 422 names the typo; anything else does not, and silence would
 				// leave the page looking exactly as if nobody pressed the button.
-				this.comunaFailed = await messageFrom(error,
-					'No se pudo guardar. Revise la conexión e inténtelo de nuevo.')
+				this.comunaFailed = await messageFrom(error, 'No se pudo guardar. Revise la conexión e inténtelo de nuevo.')
 			} finally {
 				this.savingComuna = false
 			}

@@ -33,7 +33,7 @@ const detail = readFileSync(`${SRC}components/FeatureDetail.vue`, 'utf8')
  * Relies on the group holding no nested `<div>` — it holds buttons, a `<template>`
  * and a `<p>` — which is why the end is the first `</div>` after it.
  */
-const actions = () => {
+function actions() {
 	const start = detail.indexOf('territorio-detail__actions')
 	expect(start, 'FeatureDetail.vue has no action group at all').toBeGreaterThan(-1)
 
@@ -97,8 +97,7 @@ describe('the form sections its stacked fields', () => {
 		expect(detail).toContain('<summary>Contacto (opcional)</summary>')
 		expect(detail).toContain('<summary>Más información (opcional)</summary>')
 		// Sectioning moves markup; it drops nothing. Every field stays bound.
-		for (const label of ['Teléfono', 'Correo', 'Persona de contacto', 'Cargo',
-			'Horario', 'Fuente', 'Notas']) {
+		for (const label of ['Teléfono', 'Correo', 'Persona de contacto', 'Cargo', 'Horario', 'Fuente', 'Notas']) {
 			expect(detail).toContain(`label="${label}"`)
 		}
 	})

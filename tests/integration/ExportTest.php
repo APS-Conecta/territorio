@@ -483,9 +483,9 @@ final class ExportTest extends IntegrationTestCase {
 		$db = Server::get(IDBConnection::class);
 		$qb = $db->getQueryBuilder();
 		$qb->update('territorio_feature')
-				->set('sector_id', $qb->createNamedParameter($sector, IQueryBuilder::PARAM_INT))
-				->where($qb->expr()->eq('id', $qb->createNamedParameter($inside, IQueryBuilder::PARAM_INT)))
-				->executeStatement();
+			->set('sector_id', $qb->createNamedParameter($sector, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($inside, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
 
 		$dangling = $this->csvRow($this->exports->export([$inside], 'csv', false)['body']);
 		self::assertSame('', $dangling['Sector'], 'a retired division must not be named');

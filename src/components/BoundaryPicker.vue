@@ -7,13 +7,14 @@
 			mapa, o búsquelas por nombre. Se puede ajustar a mano después.
 		</p>
 
-		<NcTextField :model-value="query"
+		<NcTextField
+			:modelValue="query"
 			type="search"
 			label="Buscar una calle, canal o vía"
-			:show-trailing-button="query !== ''"
-			trailing-button-label="Limpiar"
-			@update:model-value="$emit('update:query', $event)"
-			@trailing-button-click="$emit('update:query', '')"
+			:showTrailingButton="query !== ''"
+			trailingButtonLabel="Limpiar"
+			@update:modelValue="$emit('update:query', $event)"
+			@trailingButtonClick="$emit('update:query', '')"
 			@keydown.enter.prevent />
 
 		<!--
@@ -24,7 +25,8 @@
 		-->
 		<ul v-if="suggestions.length > 0" class="territorio-picker__suggestions">
 			<li v-for="group in suggestions" :key="group.name">
-				<NcButton variant="tertiary"
+				<NcButton
+					variant="tertiary"
 					:pressed="isPicked(group)"
 					@click="$emit('toggleGroup', group.ids)">
 					{{ group.name }}
@@ -41,7 +43,11 @@
 		     a comuna with no streets — with nothing said, Generar just stayed grey. -->
 		<p v-if="failed" class="territorio-picker__hint">
 			No se pudieron cargar las calles del catastro.
-			<NcButton class="territorio-picker__retry" variant="tertiary" size="small" @click="$emit('retry')">
+			<NcButton
+				class="territorio-picker__retry"
+				variant="tertiary"
+				size="small"
+				@click="$emit('retry')">
 				Reintentar
 			</NcButton>
 		</p>
@@ -56,7 +62,9 @@
 			<strong>Va por</strong> {{ limitSaid }}.
 		</p>
 
-		<h5 v-if="limit.length > 0">Tramos del límite</h5>
+		<h5 v-if="limit.length > 0">
+			Tramos del límite
+		</h5>
 		<ul v-if="limit.length > 0" class="territorio-picker__parts">
 			<!--
 				`key` and the Quitar payload are the ROW, never the name (#99):
@@ -84,7 +92,8 @@
 						ya no está en el catastro<template v-if="row.gone < row.parts"> ({{ row.gone }})</template>
 					</span>
 				</span>
-				<NcButton variant="tertiary"
+				<NcButton
+					variant="tertiary"
 					:aria-label="`Quitar ${row.name} del límite`"
 					@click="$emit('removePart', row)">
 					Quitar
@@ -96,12 +105,14 @@
 			A limit runs along a canal, the edge of a park, or a line two teams
 			agreed on years ago. None of that is in any dataset, so it is typed.
 		-->
-		<NcTextField :model-value="note"
+		<NcTextField
+			:modelValue="note"
 			label="Agregar un tramo a mano"
 			placeholder="por detrás del colegio"
-			@update:model-value="note = $event"
+			@update:modelValue="note = $event"
 			@keydown.enter.prevent="addNote" />
-		<NcButton class="territorio-picker__generate"
+		<NcButton
+			class="territorio-picker__generate"
 			variant="tertiary"
 			:disabled="note.trim() === ''"
 			@click="addNote">
@@ -118,7 +129,8 @@
 			along a canal, the edge of a park, or a line two teams agreed on years
 			ago, and none of that is in any dataset.
 		-->
-		<NcButton v-if="pickedIds.length > 0"
+		<NcButton
+			v-if="pickedIds.length > 0"
 			class="territorio-picker__generate"
 			variant="secondary"
 			:pressed="seeding"
@@ -185,7 +197,11 @@ export default {
 			this.note = ''
 		},
 
-		/** A whole street counts as picked only when every line of it is. */
+		/**
+		 * A whole street counts as picked only when every line of it is.
+		 *
+		 * @param group
+		 */
 		isPicked(group) {
 			return group.ids.every((id) => this.pickedIds.includes(id))
 		},

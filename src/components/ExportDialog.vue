@@ -1,5 +1,12 @@
 <template>
-	<NcDialog data-theme-light class="territorio-light-theme" name="Exportar" size="normal" :buttons="dialogButtons" out-transition @update:open="!$event && $emit('close')">
+	<NcDialog
+		data-theme-light
+		class="territorio-light-theme"
+		name="Exportar"
+		size="normal"
+		:buttons="dialogButtons"
+		outTransition
+		@update:open="!$event && $emit('close')">
 		<p class="territorio-export__count">
 			Se exportarán <strong>{{ count }}</strong>
 			{{ count === 1 ? 'registro' : 'registros' }}: lo que está viendo ahora,
@@ -8,13 +15,14 @@
 
 		<fieldset class="territorio-export__formats">
 			<legend>Formato</legend>
-			<NcCheckboxRadioSwitch v-for="option in FORMATS"
+			<NcCheckboxRadioSwitch
+				v-for="option in FORMATS"
 				:key="option.value"
-				:model-value="format"
+				:modelValue="format"
 				:value="option.value"
 				name="territorio-export-format"
 				type="radio"
-				@update:model-value="format = $event">
+				@update:modelValue="format = $event">
 				{{ option.label }}
 			</NcCheckboxRadioSwitch>
 		</fieldset>
@@ -32,12 +40,15 @@
 			GeoJSON.
 		</NcNoteCard>
 
-		<NcNoteCard v-if="format === 'ods'" type="info">ODS conserva los ID para actualizar activos. Solo admite lugares puntuales, incluidos los que aún no tienen ubicación. Para áreas, use GeoJSON.</NcNoteCard>
+		<NcNoteCard v-if="format === 'ods'" type="info">
+			ODS conserva los ID para actualizar activos. Solo admite lugares puntuales, incluidos los que aún no tienen ubicación. Para áreas, use GeoJSON.
+		</NcNoteCard>
 
-		<NcCheckboxRadioSwitch v-if="!kmlFamily"
-			:model-value="contacts"
+		<NcCheckboxRadioSwitch
+			v-if="!kmlFamily"
+			:modelValue="contacts"
 			type="switch"
-			@update:model-value="contacts = $event">
+			@update:modelValue="contacts = $event">
 			Incluir datos de contacto
 		</NcCheckboxRadioSwitch>
 
@@ -53,8 +64,9 @@
 			registros.
 		</NcNoteCard>
 
-		<NcNoteCard v-if="error !== ''" type="error">{{ error }}</NcNoteCard>
-
+		<NcNoteCard v-if="error !== ''" type="error">
+			{{ error }}
+		</NcNoteCard>
 	</NcDialog>
 </template>
 
@@ -186,7 +198,12 @@ export default {
 			}
 		},
 
-		/** Hand the file to the browser the only way a POST response can. */
+		/**
+		 * Hand the file to the browser the only way a POST response can.
+		 *
+		 * @param blob
+		 * @param disposition
+		 */
 		save(blob, disposition) {
 			const url = URL.createObjectURL(blob)
 			const link = document.createElement('a')
@@ -203,7 +220,11 @@ export default {
 			setTimeout(() => URL.revokeObjectURL(url), 0)
 		},
 
-		/** The server names the file; this is the fallback when it did not. */
+		/**
+		 * The server names the file; this is the fallback when it did not.
+		 *
+		 * @param disposition
+		 */
 		filenameFrom(disposition) {
 			const match = /filename="?([^";]+)"?/.exec(disposition ?? '')
 

@@ -13,17 +13,21 @@ import { UNKNOWN_COLOUR } from './taxonomy.js'
  * Escaped, because the builders interpolate stored colour hexes — a colour is
  * something a person typed into a picker, and these are HTML strings, not DOM
  * nodes.
+ *
+ * @param value
  */
-export const escapeHtml = (value) => String(value).replace(
-	/[&<>"']/g,
-	(character) => ({
-		'&': '&amp;',
-		'<': '&lt;',
-		'>': '&gt;',
-		'"': '&quot;',
-		"'": '&#39;',
-	}[character]),
-)
+export function escapeHtml(value) {
+	return String(value).replace(
+		/[&<>"']/g,
+		(character) => ({
+			'&': '&amp;',
+			'<': '&lt;',
+			'>': '&gt;',
+			'"': '&quot;',
+			"'": '&#39;',
+		}[character]),
+	)
+}
 
 /**
  * The stored Exactitud that means «roughly here» — `LocationQuality::Approximate`.
@@ -77,9 +81,7 @@ export function clusterRing(members) {
 	const counts = new Map()
 	members.forEach(({ colour }) => counts.set(colour, (counts.get(colour) ?? 0) + 1))
 
-	const ordered = [...counts].sort(
-		([leftColour, left], [rightColour, right]) => right - left || leftColour.localeCompare(rightColour),
-	)
+	const ordered = [...counts].sort(([leftColour, left], [rightColour, right]) => right - left || leftColour.localeCompare(rightColour))
 
 	const total = members.length
 	const percent = (count) => Math.round((count / total) * 10_000) / 100

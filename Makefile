@@ -14,7 +14,7 @@ DOCKER := docker run --rm -v "$(CURDIR)":/app -v "$(APS)":/aps-common -w /app $(
 COMPOSE := docker compose -f compose.dev.yaml
 OCC := $(COMPOSE) exec --user www-data nextcloud php occ
 
-.PHONY: test test-image test-integration test-js test-browser deps build watch lint lint-js notices clean instance-up instance-occ instance-down instance-clean aps-sync aps-drift openapi
+.PHONY: test test-image test-integration test-js test-browser deps build watch lint lint-js style format notices clean instance-up instance-occ instance-down instance-clean aps-sync aps-drift openapi
 
 test-image:
 	docker build -q -f Dockerfile.test -t $(IMG) . >/dev/null
@@ -38,11 +38,11 @@ test-integration:
 	$(COMPOSE) exec --user www-data -w /var/www/html/custom_apps/territorio nextcloud \
 		php vendor/bin/phpunit -c phpunit.integration.xml --testdox
 
-# One rule that matters: a name used but never imported. `listFor` was called in
-# App.vue with no import and took the whole Datos column down, past a green build
-# and three green suites — none of which loads a component. Style rules are off.
+# JS and Vue in Nextcloud's code style (eslint.config.mjs, rule 13 of «Estándares de código»), and
+# a name used but never imported fails: `listFor` was called in App.vue with no import and took the
+# whole Datos column down, past a green build and three green suites, none of which loads a component.
 lint-js:
-	npx eslint src tests/js
+	npx eslint
 
 # Drive the running app the way a person would. Needs `make instance-up` and a
 # current `make build`. This is the only thing in the repo that opens the app —
@@ -63,10 +63,32 @@ test-browser:
 # tree there (gitignored, absent on CI), and that tree's own test fixtures do
 # not parse under PHP 8.3 — so `make lint` failed on every box that had ever
 # regenerated the spec, and passed on every box that had not.
-lint: test-image
+#
+# Its prerequisite, style, checks the code style first.
+lint: style
 	$(DOCKER) sh -c 'find lib tests tools -path tools/openapi -prune -o -name "*.php" -print0 | xargs -0 -n1 php -l > /dev/null'
 	python3 tools/ramp-check.py
 	python3 -I tools/comuna-extents.py --self-test
+
+# One code style per language (rule 13 of «Estándares de código»): PHP with Nextcloud's coding
+# standard through php-cs-fixer (.php-cs-fixer.dist.php), Python with ruff (ruff.toml) and shell with
+# shellcheck, in the test image; JS and Vue are lint-js. Every check runs before the target fails, so
+# one run names every line to change.
+STYLE := status=0; \
+	vendor/bin/php-cs-fixer check --diff || status=1; \
+	ruff format --check --diff || status=1; \
+	ruff check || status=1; \
+	shellcheck scripts/*.sh tools/*.sh .githooks/pre-commit || status=1; \
+	exit $$status
+
+style: deps
+	$(DOCKER) sh -c '$(STYLE)'
+
+# ruff's fixes run before its formatter, whose line breaks they can change. What the tools cannot
+# fix, and all that shellcheck finds, is changed by hand.
+format: deps
+	-npx eslint --fix
+	$(DOCKER) sh -c 'vendor/bin/php-cs-fixer fix && ruff check --fix --exit-zero && ruff format'
 
 build:
 	npm run build

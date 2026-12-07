@@ -417,8 +417,7 @@ THIS SOFTWARE.
 
 ### ISC — `semver`
 
-`semver` reaches the bundle through `@nextcloud/event-bus`, which vendors it under its own
-`node_modules`.
+`semver` reaches the bundle through `@nextcloud/event-bus`, which depends on it.
 
 ```
 semver

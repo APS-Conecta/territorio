@@ -235,7 +235,6 @@ class EnsureSeedData implements IRepairStep {
 	 */
 	public const NEUTRAL = '#949494';
 
-
 	public function __construct(
 		private IDBConnection $db,
 	) {

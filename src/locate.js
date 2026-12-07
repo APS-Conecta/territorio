@@ -23,7 +23,11 @@
  */
 export const ACCURACY_LIMIT_M = 100
 
-/** Whether a fix is precise enough to tell one Sector from the next. */
+/**
+ * Whether a fix is precise enough to tell one Sector from the next.
+ *
+ * @param accuracyMetres
+ */
 export function isFixTrustworthy(accuracyMetres) {
 	// Not `typeof === 'number'`: NaN and Infinity are both numbers, and both
 	// arrive from a reading that failed halfway. A fix with no accuracy attached
@@ -39,6 +43,8 @@ export function isFixTrustworthy(accuracyMetres) {
  *
  * Empty when there is none, because «±0 m» would be a claim the reading never
  * made.
+ *
+ * @param accuracyMetres
  */
 export function accuracyLabel(accuracyMetres) {
 	if (typeof accuracyMetres !== 'number' || !Number.isFinite(accuracyMetres) || accuracyMetres < 0) {
@@ -68,16 +74,18 @@ export function accuracyLabel(accuracyMetres) {
  *
  * Codes are `GeolocationPositionError`: 1 PERMISSION_DENIED, 2
  * POSITION_UNAVAILABLE, 3 TIMEOUT.
+ *
+ * @param code
  */
 export function locateErrorMessage(code) {
 	switch (code) {
-	case 1:
-		return 'No tenemos permiso para usar su ubicación. Puede activarlo en el candado de la barra de direcciones y volver a intentar.'
-	case 2:
-		return 'Su dispositivo no pudo determinar dónde está. Suele ocurrir bajo techo: pruebe cerca de una ventana o al aire libre.'
-	case 3:
-		return 'La ubicación tardó demasiado en llegar. Vuelva a intentar.'
-	default:
-		return 'No pudimos obtener su ubicación.'
+		case 1:
+			return 'No tenemos permiso para usar su ubicación. Puede activarlo en el candado de la barra de direcciones y volver a intentar.'
+		case 2:
+			return 'Su dispositivo no pudo determinar dónde está. Suele ocurrir bajo techo: pruebe cerca de una ventana o al aire libre.'
+		case 3:
+			return 'La ubicación tardó demasiado en llegar. Vuelva a intentar.'
+		default:
+			return 'No pudimos obtener su ubicación.'
 	}
 }

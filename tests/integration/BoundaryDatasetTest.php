@@ -6,13 +6,12 @@ namespace OCA\Territorio\Tests\Integration;
 
 use OCA\Territorio\Db\DatasetMapper;
 use OCA\Territorio\Db\FeatureMapper;
+use OCA\Territorio\Domain\Kind;
 use OCA\Territorio\Service\BoundaryService;
 use OCA\Territorio\Service\FeatureService;
 use OCA\Territorio\Service\ImportService;
-use OCA\Territorio\Domain\Kind;
 use OCP\IDBConnection;
 use OCP\Server;
-
 use function Territorio\Tools\Boundary\toGeoJson;
 
 require_once __DIR__ . '/../../tools/boundary-features.php';

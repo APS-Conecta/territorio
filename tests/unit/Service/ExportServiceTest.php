@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace OCA\Territorio\Tests\Unit\Service;
 
+use OCA\Territorio\Db\ExportRecordMapper;
 use OCA\Territorio\Db\Feature;
 use OCA\Territorio\Db\FeatureMapper;
-use OCA\Territorio\Db\ExportRecordMapper;
+use OCA\Territorio\Domain\Kind;
 use OCA\Territorio\Exception\InvalidFeatureException;
 use OCA\Territorio\Service\CsvWriter;
 use OCA\Territorio\Service\ExportService;
 use OCA\Territorio\Service\GeoJsonWriter;
-use OCA\Territorio\Domain\Kind;
 use OCA\Territorio\Service\KmlWriter;
 use OCA\Territorio\Service\TaxonomyService;
-use OCP\IUserSession;
 use OCP\IConfig;
+use OCP\IUserSession;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;

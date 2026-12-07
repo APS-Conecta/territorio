@@ -1,6 +1,7 @@
 <template>
 	<div class="territorio-draw-sector">
-		<NcButton class="territorio-draw-sector__button"
+		<NcButton
+			class="territorio-draw-sector__button"
 			:variant="isDrawing ? 'error' : 'tertiary'"
 			:title="isDrawing ? 'Cancelar dibujo' : 'Dibujar un nuevo sector en el mapa'"
 			@click="toggleDrawing">
@@ -10,8 +11,11 @@
 			{{ isDrawing ? 'Cancelar Dibujo' : 'Dibujar Sector' }}
 		</NcButton>
 		<details v-if="!isDrawing" ref="drawingOptions" class="territorio-draw-options">
-			<summary aria-label="Más opciones de dibujo" title="Más opciones de dibujo">▾</summary>
-			<NcButton class="territorio-draw-area__button"
+			<summary aria-label="Más opciones de dibujo" title="Más opciones de dibujo">
+				▾
+			</summary>
+			<NcButton
+				class="territorio-draw-area__button"
 				variant="tertiary"
 				@click="drawCustomArea">
 				Dibujar área personalizada

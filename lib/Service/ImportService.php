@@ -5,10 +5,6 @@ declare(strict_types=1);
 namespace OCA\Territorio\Service;
 
 use APS\Common\Text;
-use OCA\Territorio\Domain\Geometry;
-use OCA\Territorio\Domain\LocationQuality;
-use OCA\Territorio\Domain\Provenance;
-
 use DateTime;
 use OCA\Territorio\Db\Dataset;
 use OCA\Territorio\Db\DatasetMapper;
@@ -17,6 +13,9 @@ use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Db\ImportBatch;
 use OCA\Territorio\Db\ImportBatchMapper;
 use OCA\Territorio\Db\RevisionLog;
+use OCA\Territorio\Domain\Geometry;
+use OCA\Territorio\Domain\LocationQuality;
+use OCA\Territorio\Domain\Provenance;
 use OCA\Territorio\Exception\InvalidFeatureException;
 use OCA\Territorio\Exception\InvalidGeometryException;
 use OCA\Territorio\Exception\InvalidImportException;
@@ -109,16 +108,16 @@ class ImportService {
 	 * has no cap at all, deliberately — a comuna's cadastre arrives on the
 	 * command line.
 	 *
-	 * @param string      $contents   the file itself
-	 * @param string      $filename   used ONLY to pick the reader; see above
-	 * @param string      $datasetSlug
-	 * @param string|null $label      null means "no label", and the Dataset takes
-	 *                                the slug. "" and whitespace mean the same,
-	 *                                normalised here — callers pass what they
-	 *                                were given, raw.
-	 * @param string|null $actor      null where nobody was behind it
-	 * @param bool|null   $boundary   null means "not saying", which leaves an
-	 *                                existing Dataset's flag alone
+	 * @param string $contents the file itself
+	 * @param string $filename used ONLY to pick the reader; see above
+	 * @param string $datasetSlug
+	 * @param string|null $label null means "no label", and the Dataset takes
+	 *                           the slug. "" and whitespace mean the same,
+	 *                           normalised here — callers pass what they
+	 *                           were given, raw.
+	 * @param string|null $actor null where nobody was behind it
+	 * @param bool|null $boundary null means "not saying", which leaves an
+	 *                            existing Dataset's flag alone
 	 *
 	 * @throws InvalidImportException
 	 */
@@ -229,9 +228,9 @@ class ImportService {
 
 				return $batch->toClient() + [
 					// A null dataset is a reassignment sweep's batch (L1-16) — not a
-				// deleted Dataset, which is what 'conjunto eliminado' says.
-				'dataset' => $dataset?->getLabel()
-					?? ($batch->getDatasetId() === null ? 'reasignación de límite' : 'conjunto eliminado'),
+					// deleted Dataset, which is what 'conjunto eliminado' says.
+					'dataset' => $dataset?->getLabel()
+						?? ($batch->getDatasetId() === null ? 'reasignación de límite' : 'conjunto eliminado'),
 					'undone' => $this->batches->isUndone((int)$batch->getId()),
 				];
 			},

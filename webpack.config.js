@@ -1,5 +1,5 @@
-const path = require('path')
 const webpackConfig = require('@nextcloud/webpack-vue-config')
+const path = require('path')
 
 // @nextcloud/webpack-vue-config prepends the app name to the output filename,
 // so entry 'main' → js/territorio-main.js (matches Util::addScript).

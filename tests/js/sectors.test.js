@@ -31,8 +31,10 @@ const SQUARE = [
  * Comparing those would be a test of the library's traversal order rather than
  * of the shape, and it would fail on an upgrade that changed nothing.
  */
-const cornersOf = (polygon) => [...new Set(polygon.coordinates[0]
-	.map(([x, y]) => `${Math.round(x)},${Math.round(y)}`))].sort()
+function cornersOf(polygon) {
+	return [...new Set(polygon.coordinates[0]
+		.map(([x, y]) => `${Math.round(x)},${Math.round(y)}`))].sort()
+}
 
 describe('faceAround', () => {
 	it('ignores a line whose two points are the same place', () => {
@@ -160,8 +162,10 @@ describe('faceAround', () => {
 		expect(polygon).not.toBeNull()
 		expect([...new Set(polygon.coordinates[0].map(([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`))].sort())
 			.toEqual([
-				'-70.5850,-33.5250', '-70.5850,-33.5300',
-				'-70.5900,-33.5250', '-70.5900,-33.5300',
+				'-70.5850,-33.5250',
+				'-70.5850,-33.5300',
+				'-70.5900,-33.5250',
+				'-70.5900,-33.5300',
 			])
 
 		// And a click outside it is still outside it at this scale — 200 m away,

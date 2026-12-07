@@ -1,3 +1,4 @@
+import { fold, listFor as sharedListFor, textMatches } from './aps/filters.js'
 /**
  * The Capas filter: which Subcategories are currently on screen.
  *
@@ -17,7 +18,6 @@
  * (CONTEXT.md), and changing it changes nothing for anyone else.
  */
 import { categoryColour, treeOf } from './taxonomy.js'
-import { fold, textMatches, listFor as sharedListFor } from './aps/filters.js'
 
 export { fold }
 
@@ -37,6 +37,10 @@ export function emptyFilter() {
  * ponytail: substring over folded text, no ranking and no fuzzy matching. One
  * comuna is hundreds of records in memory; reach for an index when a search
  * actually feels slow.
+ *
+ * @param feature
+ * @param query
+ * @param subcategories
  */
 export function matches(feature, query, subcategories) {
 	return textMatches(query, [
@@ -53,15 +57,27 @@ export function matches(feature, query, subcategories) {
  *
  * A typed query counts. Someone who searched and found little needs the same way
  * back as someone who unticked half the tree.
+ *
+ * @param filter
  */
 export function isFiltered(filter) {
 	return filter.hidden.size > 0 || (filter.query ?? '').trim() !== '' || (filter.sectorId ?? '') !== ''
 }
 
+/**
+ *
+ * @param filter
+ * @param subcategoryId
+ */
 export function isSubcategoryVisible(filter, subcategoryId) {
 	return !filter.hidden.has(subcategoryId)
 }
 
+/**
+ *
+ * @param filter
+ * @param subcategoryId
+ */
 export function toggleSubcategory(filter, subcategoryId) {
 	const hidden = new Set(filter.hidden)
 	if (hidden.has(subcategoryId)) {
@@ -88,11 +104,12 @@ export function toggleSubcategory(filter, subcategoryId) {
  * Called where the tree is swapped in, not from a watcher. The taxonomy also
  * changes on a rename and on an add, where there is nothing to forget, and a
  * watcher would rebuild the set on every one of them.
+ *
+ * @param filter
+ * @param taxonomy
  */
 export function forgetRemoved(filter, taxonomy) {
-	const alive = new Set(
-		taxonomy.flatMap((category) => category.subcategories.map((subcategory) => subcategory.id)),
-	)
+	const alive = new Set(taxonomy.flatMap((category) => category.subcategories.map((subcategory) => subcategory.id)))
 
 	// Spread, for the reason toggleSubcategory spreads: what was typed is part
 	// of the View too.
@@ -106,6 +123,9 @@ export function forgetRemoved(filter, taxonomy) {
  * The half-hidden case is the one that matters: clicking the parent of a
  * partly-hidden branch reveals the rest rather than hiding what was left, so
  * the parent checkbox is always a way back to seeing everything.
+ *
+ * @param filter
+ * @param category
  */
 export function toggleCategory(filter, category) {
 	const ids = category.subcategories.map((subcategory) => subcategory.id)
@@ -126,6 +146,9 @@ export function toggleCategory(filter, category) {
  *
  * Only the tree's own ids come out of the hidden set; a territorial division
  * someone switched off stays off, and so does what they typed.
+ *
+ * @param filter
+ * @param taxonomy
  */
 export function showTree(filter, taxonomy) {
 	const hidden = new Set(filter.hidden)
@@ -140,6 +163,9 @@ export function showTree(filter, taxonomy) {
  * The territorial divisions are left as they are. They have toggles of their
  * own beside the tree (CONTEXT.md), and clearing the places should not also
  * take away the boundaries they sit in.
+ *
+ * @param filter
+ * @param taxonomy
  */
 export function hideTree(filter, taxonomy) {
 	const hidden = new Set(filter.hidden)
@@ -157,6 +183,9 @@ export function hideTree(filter, taxonomy) {
  * a Category that is hiding nothing — and a Category without Subcategories is
  * reachable precisely through the "add a row, change no code" path this panel
  * exists to support.
+ *
+ * @param filter
+ * @param category
  */
 export function categoryState(filter, category) {
 	const ids = category.subcategories.map((subcategory) => subcategory.id)
@@ -182,6 +211,13 @@ export function categoryState(filter, category) {
  *
  * This decision lives here rather than in the component so it can be tested;
  * when it lived in a computed property it was wrong and nothing noticed.
+ *
+ * @param root0
+ * @param root0.features
+ * @param root0.retiredFeatures
+ * @param root0.showRetired
+ * @param root0.filter
+ * @param root0.subcategories
  */
 export function listFor({ features, retiredFeatures, showRetired, filter, subcategories }) {
 	return sharedListFor({
@@ -203,6 +239,10 @@ export function listFor({ features, retiredFeatures, showRetired, filter, subcat
  * looked up a live id in a set that by design holds none, found nothing, and left
  * the pin selected with no sidebar (issue #67). The Capas filter narrows the same
  * way: it decides what is listed, never what exists.
+ *
+ * @param features
+ * @param retiredFeatures
+ * @param id
  */
 export function featureById(features, retiredFeatures, id) {
 	return features.find((feature) => feature.id === id)
@@ -221,6 +261,10 @@ export function featureById(features, retiredFeatures, id) {
  * shape. Required, deliberately: defaulting it to an empty Map would let a
  * caller that forgot it return a plausible non-empty list that silently matched
  * nothing by Category or Subcategory — a wrong answer is worse than a crash.
+ *
+ * @param features
+ * @param filter
+ * @param subcategories
  */
 export function filterFeatures(features, filter, subcategories) {
 	return features.filter((feature) => isSubcategoryVisible(filter, feature.subcategoryId)
@@ -239,6 +283,9 @@ export function filterFeatures(features, filter, subcategories) {
  * taxonomy no longer has is counted under `unclassified` rather than dropped,
  * because a total that quietly disagrees with the list is worse than an awkward
  * one.
+ *
+ * @param features
+ * @param taxonomy
  */
 export function countsFor(features, taxonomy) {
 	const perSubcategory = new Map()

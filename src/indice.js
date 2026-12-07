@@ -61,7 +61,11 @@ export const COLUMNS = [
 	{ key: 'revision', label: 'Revisión' },
 ]
 
-/** An absent field is an empty cell, never the string "null". */
+/**
+ * An absent field is an empty cell, never the string "null".
+ *
+ * @param value
+ */
 const text = (value) => (value === null || value === undefined ? '' : String(value))
 
 /**

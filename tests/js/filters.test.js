@@ -375,7 +375,9 @@ describe('what the Datos list shows', () => {
 
 	it('filters the live list by the Capas filter', () => {
 		const list = listFor({
-			features: FEATURES, retiredFeatures: retired, showRetired: false,
+			features: FEATURES,
+			retiredFeatures: retired,
+			showRetired: false,
 			filter: toggleSubcategory(emptyFilter(), 12),
 			subcategories: SUBCATEGORIES,
 		})
@@ -391,7 +393,9 @@ describe('what the Datos list shows', () => {
 	 */
 	it('never filters the retired list, so a retired record is always findable', () => {
 		const list = listFor({
-			features: FEATURES, retiredFeatures: retired, showRetired: true,
+			features: FEATURES,
+			retiredFeatures: retired,
+			showRetired: true,
 			filter: toggleSubcategory(emptyFilter(), 21),
 			subcategories: SUBCATEGORIES,
 		})
@@ -425,8 +429,11 @@ describe('featureById', () => {
 	 */
 	it('finds what listFor deliberately leaves out', () => {
 		const shown = listFor({
-			features: FEATURES, retiredFeatures: retired, showRetired: true,
-			filter: emptyFilter(), subcategories: SUBCATEGORIES,
+			features: FEATURES,
+			retiredFeatures: retired,
+			showRetired: true,
+			filter: emptyFilter(),
+			subcategories: SUBCATEGORIES,
 		})
 
 		expect(shown.map((f) => f.id)).not.toContain(1)
@@ -533,8 +540,8 @@ describe('shared map Sector filter', () => {
 			{ ...FEATURES[2], sectorId: null },
 		]
 		const filter = { ...emptyFilter(), sectorId: '10' }
-		expect(filterFeatures(features, filter, SUBCATEGORIES).map(feature => feature.id)).toEqual([1])
-		expect(listFor({ features, retiredFeatures: [], showRetired: false, filter, subcategories: SUBCATEGORIES }).map(feature => feature.id)).toEqual([1])
+		expect(filterFeatures(features, filter, SUBCATEGORIES).map((feature) => feature.id)).toEqual([1])
+		expect(listFor({ features, retiredFeatures: [], showRetired: false, filter, subcategories: SUBCATEGORIES }).map((feature) => feature.id)).toEqual([1])
 		expect(isFiltered(filter)).toBe(true)
 	})
 })

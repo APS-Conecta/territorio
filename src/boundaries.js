@@ -17,6 +17,9 @@ import { fold } from './filters.js'
  *
  * Someone typing "los toros" wants "Los Toros" above "Pasaje Los Toros Norte",
  * and a shorter name is the closer match to what they typed.
+ *
+ * @param a
+ * @param b
  */
 const closerFirst = (a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name)
 
@@ -30,6 +33,10 @@ const closerFirst = (a, b) => a.name.length - b.name.length || a.name.localeComp
  *
  * Returns [] for an empty query rather than everything: eleven thousand rows is
  * not a suggestion.
+ *
+ * @param boundaries
+ * @param query
+ * @param limit
  */
 export function suggestions(boundaries, query, limit = 12) {
 	const needle = fold(query).trim()
@@ -68,6 +75,9 @@ export function suggestions(boundaries, query, limit = 12) {
  * Toggling, because that is what clicking a line on the map means: the same
  * click selects and deselects, and a person should not have to remember which
  * mode they are in.
+ *
+ * @param picked
+ * @param id
  */
 export function togglePick(picked, id) {
 	return picked.includes(id)
@@ -82,6 +92,9 @@ export function togglePick(picked, id) {
  * Picking by name and picking by clicking have to land in the same place, which
  * is the criterion; this is the same toggle, applied to the objects a name
  * stands for rather than to one of them.
+ *
+ * @param picked
+ * @param ids
  */
 export function toggleGroup(picked, ids) {
 	const all = ids.every((id) => picked.includes(id))
@@ -98,6 +111,10 @@ export function toggleGroup(picked, ids) {
  * outside every boundary — because from here they are the same fact: nothing to
  * show. One copy, because the sidebar and the Índice must never describe one
  * assignment differently, and two copies of a wording is how they come to.
+ *
+ * @param boundaries
+ * @param id
  */
-export const nameOf = (boundaries, id) =>
-	boundaries.find((boundary) => boundary.id === id)?.name ?? 'sin asignar'
+export function nameOf(boundaries, id) {
+	return boundaries.find((boundary) => boundary.id === id)?.name ?? 'sin asignar'
+}

@@ -142,6 +142,8 @@ export function alike(one, other) {
 /**
  * Extracts latitude and longitude from feature or draft object.
  * Supports flat { lat, lon } or GeoJSON geometry { coordinates: [lon, lat] }.
+ *
+ * @param item
  */
 function extractCoordinates(item) {
 	if (!item) {
@@ -220,6 +222,8 @@ export function findDuplicateCandidate(draft, existingFeatures = [], options = {
  *
  * @param {Array<object>} features
  * @param {object} sortOptions
+ * @param sortOptions.sortBy
+ * @param sortOptions.sortOrder
  * @return {Array<object>}
  */
 export function sortAssets(features = [], { sortBy = 'name', sortOrder = 'asc' } = {}) {
@@ -277,6 +281,10 @@ export function viewTargetOf(geometry) {
  *
  * @param {string|null} query
  * @param {object} data
+ * @param data.assets
+ * @param data.streets
+ * @param data.subcategories
+ * @param data.limit
  * @return {Array<object>} Unified results ranked by relevance.
  */
 export function matchOmnibox(query, { assets = [], streets = [], subcategories = new Map(), limit = 8 } = {}) {

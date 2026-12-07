@@ -34,15 +34,27 @@ describe('Omnibox Unified Matcher (pure logic)', () => {
 	const sampleStreets = [
 		{
 			name: 'Av. Libertador Bernardo O’Higgins',
-			south: -33.45, west: -70.67, north: -33.43, east: -70.63, count: 12,
+			south: -33.45,
+			west: -70.67,
+			north: -33.43,
+			east: -70.63,
+			count: 12,
 		},
 		{
 			name: 'Libertad',
-			south: -33.44, west: -70.68, north: -33.42, east: -70.68, count: 3,
+			south: -33.44,
+			west: -70.68,
+			north: -33.42,
+			east: -70.68,
+			count: 3,
 		},
 		{
 			name: 'Av. Providencia',
-			south: -33.43, west: -70.62, north: -33.42, east: -70.60, count: 7,
+			south: -33.43,
+			west: -70.62,
+			north: -33.42,
+			east: -70.60,
+			count: 7,
 		},
 	]
 
@@ -59,7 +71,7 @@ describe('Omnibox Unified Matcher (pure logic)', () => {
 			subcategories: sampleSubcategories,
 		})
 
-		const kinds = results.map(r => r.kind)
+		const kinds = results.map((r) => r.kind)
 		expect(kinds).toContain('asset')
 		expect(kinds).toContain('street')
 	})

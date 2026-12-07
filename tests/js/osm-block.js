@@ -13,7 +13,7 @@
  * The XHR and image doors only exist under a DOM environment; here they are
  * patched when present and skipped when not.
  */
-const isOsm = (url) => {
+function isOsm(url) {
 	try {
 		const { hostname } = new URL(String(url?.url ?? url), 'http://localhost')
 
@@ -28,7 +28,7 @@ const isOsm = (url) => {
 
 const refusal = (url) => new Error(`Unit tests must not reach openstreetmap.org (${url?.url ?? url})`)
 
-const refuse = (url) => {
+function refuse(url) {
 	throw refusal(url)
 }
 
@@ -45,7 +45,7 @@ export function blockOsm(target) {
 
 	if (XMLHttpRequest) {
 		const open = XMLHttpRequest.prototype.open
-		XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+		XMLHttpRequest.prototype.open = function(method, url, ...rest) {
 			return isOsm(url) ? refuse(url) : open.call(this, method, url, ...rest)
 		}
 	}

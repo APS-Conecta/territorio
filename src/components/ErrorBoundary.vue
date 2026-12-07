@@ -38,7 +38,8 @@
 	the whole app.
 -->
 <template>
-	<NcEmptyContent v-if="error"
+	<NcEmptyContent
+		v-if="error"
 		name="No pudimos mostrar esta sección"
 		:description="description">
 		<template #action>
@@ -47,8 +48,13 @@
 			</NcButton>
 		</template>
 		<template #icon>
-			<svg viewBox="0 0 24 24" width="64" height="64" aria-hidden="true">
-				<path fill="currentColor"
+			<svg
+				viewBox="0 0 24 24"
+				width="64"
+				height="64"
+				aria-hidden="true">
+				<path
+					fill="currentColor"
 					d="M12 2 1 21h22L12 2Zm0 4 7.5 13h-15L12 6Zm-1 5v4h2v-4h-2Zm0 5v2h2v-2h-2Z" />
 			</svg>
 		</template>

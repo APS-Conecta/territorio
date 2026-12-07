@@ -37,7 +37,7 @@ final class PointInPolygon {
 
 	/**
 	 * @param array<int, array<int, array{float, float}>> $rings GeoJSON Polygon
-	 *   coordinates: the outer ring first, then any holes
+	 *                                                           coordinates: the outer ring first, then any holes
 	 */
 	public static function contains(array $rings, float $lon, float $lat): bool {
 		$outer = $rings[0] ?? null;

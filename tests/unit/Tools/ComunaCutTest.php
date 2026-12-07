@@ -7,7 +7,6 @@ namespace OCA\Territorio\Tests\Unit\Tools;
 use InvalidArgumentException;
 use OCA\Territorio\Domain\Comuna;
 use PHPUnit\Framework\TestCase;
-
 use function Territorio\Tools\Comuna\cutComuna;
 
 require_once __DIR__ . '/../../../tools/comuna-cut.php';

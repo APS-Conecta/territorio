@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { decisionsForPreview } from '../../src/odsReview.js'
 
-const row = (number, name, extra = {}) => ({
-	row: number, name, id: null, status: 'new', errors: [], candidates: [], changes: [],
-	input: { name, subcategoryId: 1 }, ...extra,
-})
+function row(number, name, extra = {}) {
+	return {
+		row: number,
+		name,
+		id: null,
+		status: 'new',
+		errors: [],
+		candidates: [],
+		changes: [],
+		input: { name, subcategoryId: 1 },
+		...extra,
+	}
+}
 
 describe('ODS preview review choices', () => {
 	it('keeps skipped rows skipped and preserves explicit clearing when another classification is corrected', () => {
@@ -50,5 +59,4 @@ describe('ODS preview review choices', () => {
 			row(4, 'Possible duplicate', { candidates: ['Activo #10'] }),
 		] })).toEqual([{ row: 2, clear: [], confirmDuplicates: false }])
 	})
-
 })

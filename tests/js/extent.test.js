@@ -61,8 +61,8 @@ describe('initialView precedence', () => {
 
 describe('initialView skips what it cannot trust', () => {
 	const INVALID = {
-		'NaN': [[NaN, -70.74], [-33.37, -70.43]],
-		'Infinity': [[-33.61, -70.74], [Infinity, -70.43]],
+		NaN: [[NaN, -70.74], [-33.37, -70.43]],
+		Infinity: [[-33.61, -70.74], [Infinity, -70.43]],
 		'swapped south and north': [[-33.37, -70.74], [-33.61, -70.43]],
 		'swapped west and east': [[-33.61, -70.43], [-33.37, -70.74]],
 		'zero-size (south equals north)': [[-33.5, -70.74], [-33.5, -70.43]],
@@ -72,7 +72,7 @@ describe('initialView skips what it cannot trust', () => {
 		'one corner only': [[-33.61, -70.74]],
 		'a corner with one number': [[-33.61], [-33.37, -70.43]],
 		'an object': { south: -33.61, west: -70.74, north: -33.37, east: -70.43 },
-		'undefined': undefined,
+		undefined,
 	}
 
 	it.each(Object.entries(INVALID))('an invalid extent (%s) falls through to the units', (_, extent) => {

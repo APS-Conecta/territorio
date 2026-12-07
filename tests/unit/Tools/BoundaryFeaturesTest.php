@@ -6,7 +6,6 @@ namespace OCA\Territorio\Tests\Unit\Tools;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
-
 use function Territorio\Tools\Boundary\overpassQuery;
 use function Territorio\Tools\Boundary\toGeoJson;
 

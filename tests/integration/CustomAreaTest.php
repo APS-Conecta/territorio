@@ -30,7 +30,9 @@ final class CustomAreaTest extends IntegrationTestCase {
 
 		$read = static function (int $id) use ($service): Feature {
 			foreach ($service->listAll() as $feature) {
-				if ((int)$feature->getId() === $id) return $feature;
+				if ((int)$feature->getId() === $id) {
+					return $feature;
+				}
 			}
 			self::fail('Created record must be visible in the Registry.');
 		};

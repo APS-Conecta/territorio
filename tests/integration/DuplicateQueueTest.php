@@ -7,8 +7,8 @@ namespace OCA\Territorio\Tests\Integration;
 use OCA\Territorio\Db\Duplicate;
 use OCA\Territorio\Db\DuplicateMapper;
 use OCA\Territorio\Db\FeatureMapper;
-use OCA\Territorio\Exception\InvalidFeatureException;
 use OCA\Territorio\Domain\Action;
+use OCA\Territorio\Exception\InvalidFeatureException;
 use OCA\Territorio\Service\DuplicateService;
 use OCA\Territorio\Service\FeatureService;
 use OCA\Territorio\Service\ImportService;
@@ -56,8 +56,7 @@ final class DuplicateQueueTest extends IntegrationTestCase {
 	}
 
 	/** Two records at one coordinate under two names, scanned, and the pair found. */
-	private function twinsAt(string $one, string $other, array $extra = []): array
-	{
+	private function twinsAt(string $one, string $other, array $extra = []): array {
 		$first = $this->place($one);
 		$second = $this->place($other, $extra);
 

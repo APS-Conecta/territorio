@@ -1,5 +1,8 @@
 <template>
-	<NcDialog data-theme-light class="territorio-light-theme" name="Importar y deshacer"
+	<NcDialog
+		data-theme-light
+		class="territorio-light-theme"
+		name="Importar y deshacer"
 		size="large"
 		:open="true"
 		@update:open="$emit('close')">
@@ -50,10 +53,15 @@
 				exporte ODS para activos puntuales o GeoJSON para otras geometrías.
 			</NcNoteCard>
 
-			<NcButton :disabled="working" @click="downloadTemplate">Descargar plantilla ODS</NcButton>
-			<p class="territorio-import__hint">Para completar o editar activos en una planilla, use ODS. Dirección, contacto, horario y notas son opcionales. Sin búsqueda automática de coordenadas.</p>
+			<NcButton :disabled="working" @click="downloadTemplate">
+				Descargar plantilla ODS
+			</NcButton>
+			<p class="territorio-import__hint">
+				Para completar o editar activos en una planilla, use ODS. Dirección, contacto, horario y notas son opcionales. Sin búsqueda automática de coordenadas.
+			</p>
 
-			<NcTextField v-model="dataset"
+			<NcTextField
+				v-model="dataset"
 				class="territorio-import__field"
 				label="Conjunto de datos"
 				placeholder="catastro-2026"
@@ -61,7 +69,8 @@
 
 			<label class="territorio-import__field territorio-import__file">
 				<span>Archivo</span>
-				<input ref="archivo"
+				<input
+					ref="archivo"
 					type="file"
 					accept=".ods,application/vnd.oasis.opendocument.spreadsheet,.geojson,.json,.kml,.kmz,.csv,application/geo+json,application/json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,text/csv"
 					:disabled="working"
@@ -74,7 +83,8 @@
 				second source of truth — the Registry is that, and a local edit
 				still outranks anything a re-import carries (ADR-0003).
 			-->
-			<NcButton class="territorio-import__field"
+			<NcButton
+				class="territorio-import__field"
 				variant="tertiary"
 				:disabled="working"
 				@click="pickFromFiles">
@@ -89,7 +99,12 @@
 				{{ file.name }} · {{ Math.round(file.size / 1024) }} KB
 			</p>
 
-			<OdsReview v-if="preview" v-model="decisions" :preview="preview" :disabled="working" @correct-classification="correctClassification" />
+			<OdsReview
+				v-if="preview"
+				v-model="decisions"
+				:preview="preview"
+				:disabled="working"
+				@correctClassification="correctClassification" />
 
 			<!--
 				Undo lives beside the thing it undoes. ADR-0009 says there is no
@@ -121,7 +136,8 @@
 								</template>
 							</span>
 						</span>
-						<NcButton v-if="!batch.undone"
+						<NcButton
+							v-if="!batch.undone"
 							variant="tertiary"
 							:disabled="working"
 							@click="undo(batch)">
@@ -134,7 +150,9 @@
 		</div>
 
 		<template #actions>
-			<NcButton v-if="preview" :disabled="working" @click="resetPreview">Volver a revisar archivo</NcButton>
+			<NcButton v-if="preview" :disabled="working" @click="resetPreview">
+				Volver a revisar archivo
+			</NcButton>
 			<NcButton :disabled="preview ? !canCommit : !canImport" variant="primary" @click="preview ? commitOds() : send()">
 				{{ working ? 'Procesando…' : preview ? 'Confirmar importación' : isOds ? 'Revisar planilla' : 'Importar' }}
 			</NcButton>
@@ -149,10 +167,10 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
-import { messageFrom, warnError } from '../api.js'
-import { when } from '../when.js'
-import { decisionsForPreview } from '../odsReview.js'
 import OdsReview from './OdsReview.vue'
+import { messageFrom, warnError } from '../api.js'
+import { decisionsForPreview } from '../odsReview.js'
+import { when } from '../when.js'
 
 export default {
 	name: 'ImportDialog',
@@ -178,19 +196,10 @@ export default {
 		}
 	},
 
-	watch: {
-		dataset() { this.resetPreview() },
-	},
-
-	mounted() {
-		this.loadBatches()
-	},
-
 	computed: {
 		isOds() { return this.chosenName.endsWith('.ods') },
 		canCommit() {
-			return !this.working && this.decisions.length > 0 && !this.preview.rows.some(row =>
-				row.candidates.length && this.decisions.some(value => value.row === row.row && !value.confirmDuplicates))
+			return !this.working && this.decisions.length > 0 && !this.preview.rows.some((row) => row.candidates.length && this.decisions.some((value) => value.row === row.row && !value.confirmDuplicates))
 		},
 
 		canImport() {
@@ -249,6 +258,14 @@ export default {
 				+ `${r.skipped} omitidos por edición local, ${r.duplicates} duplicados en el archivo, `
 				+ `${r.unsupported} con geometría no soportada.`
 		},
+	},
+
+	watch: {
+		dataset() { this.resetPreview() },
+	},
+
+	mounted() {
+		this.loadBatches()
 	},
 
 	methods: {

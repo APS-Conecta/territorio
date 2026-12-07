@@ -18,7 +18,7 @@
  * docs/design/map-legibility.md § 2, computed with tools/ramp-check.py's own
  * functions rather than judged by eye.
  */
-import { SECTOR_SLUG, UNIDAD_VECINAL_SLUG, CUSTOM_AREA_SLUG } from './taxonomy.js'
+import { CUSTOM_AREA_SLUG, SECTOR_SLUG, UNIDAD_VECINAL_SLUG } from './taxonomy.js'
 
 /**
  * The Unidad Vecinal hairline. NOT `DEFAULT_SECTOR_COLOUR`, though it used to
@@ -174,7 +174,11 @@ export function labelOptions(slug) {
 	return {}
 }
 
-/** Whether a Unidad Vecinal's label fits at this zoom. */
+/**
+ * Whether a Unidad Vecinal's label fits at this zoom.
+ *
+ * @param zoom
+ */
 export function showsGroundLabels(zoom) {
 	return zoom >= GROUND_LABEL_MIN_ZOOM
 }

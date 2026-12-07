@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { fold } from '../../src/filters.js'
-import { DIVISIONS_SLUG } from '../../src/taxonomy.js'
 import { readable } from '../../src/limit.js'
+import { DIVISIONS_SLUG } from '../../src/taxonomy.js'
 
 /**
  * The cross-stack twins: rules that exist on both sides of the HTTP boundary
@@ -137,8 +137,8 @@ describe('taxonomy.js slug constants against EnsureSeedData.php', () => {
 
 	it('pins DIVISIONS_SLUG and the division subcategory slugs', () => {
 		expect(php('DIVISIONS_SLUG')).toBe(DIVISIONS_SLUG)
-		expect(seed).toContain(`'sector' =>`)
-		expect(seed).toContain(`'unidad_vecinal' =>`)
+		expect(seed).toContain('\'sector\' =>')
+		expect(seed).toContain('\'unidad_vecinal\' =>')
 	})
 
 	it('pins FALLBACK: a PHP rename of the category slug breaks the js source that assumes it', () => {

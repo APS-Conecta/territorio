@@ -1,12 +1,17 @@
 <template>
-	<div class="territorio-taxonomy-drawer" role="dialog" aria-modal="true" aria-label="Administrar Taxonomía y Capas">
+	<div
+		class="territorio-taxonomy-drawer"
+		role="dialog"
+		aria-modal="true"
+		aria-label="Administrar Taxonomía y Capas">
 		<div class="territorio-taxonomy-drawer__overlay" @click="$emit('close')" />
 		<div class="territorio-taxonomy-drawer__panel">
 			<div class="territorio-taxonomy-drawer__header">
 				<div class="territorio-taxonomy-drawer__title">
 					<h3>Taxonomía y Capas</h3>
 				</div>
-				<NcButton class="territorio-taxonomy-drawer__close"
+				<NcButton
+					class="territorio-taxonomy-drawer__close"
 					variant="tertiary"
 					title="Cerrar panel de taxonomía"
 					aria-label="Cerrar"
@@ -15,19 +20,20 @@
 				</NcButton>
 			</div>
 			<div class="territorio-taxonomy-drawer__body">
-				<CapasPanel :taxonomy="taxonomy"
+				<CapasPanel
+					:taxonomy="taxonomy"
 					:filter="filter"
 					:error="error"
 					:notice="notice"
-					@clear-taxonomy-message="$emit('clearTaxonomyMessage')"
-					@toggle-category="$emit('toggleCategory', $event)"
-					@toggle-subcategory="$emit('toggleSubcategory', $event)"
+					@clearTaxonomyMessage="$emit('clearTaxonomyMessage')"
+					@toggleCategory="$emit('toggleCategory', $event)"
+					@toggleSubcategory="$emit('toggleSubcategory', $event)"
 					@reset="$emit('reset')"
 					@rename="$emit('rename', $event)"
-					@add-category="$emit('addCategory', $event)"
-					@add-subcategory="$emit('addSubcategory', $event)"
+					@addCategory="$emit('addCategory', $event)"
+					@addSubcategory="$emit('addSubcategory', $event)"
 					@remove="$emit('remove', $event)"
-					@choose-glyph="$emit('chooseGlyph', $event)" />
+					@chooseGlyph="$emit('chooseGlyph', $event)" />
 			</div>
 		</div>
 	</div>

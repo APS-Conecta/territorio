@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace OCA\Territorio\Service;
 
+use DateTime;
 use JsonException;
 use OCA\Territorio\Db\Duplicate;
 use OCA\Territorio\Db\DuplicateMapper;
 use OCA\Territorio\Db\Feature;
 use OCA\Territorio\Db\FeatureMapper;
-use OCA\Territorio\Db\RevisionLog;
 use OCA\Territorio\Db\ImportBatch;
 use OCA\Territorio\Db\ImportBatchMapper;
+use OCA\Territorio\Db\RevisionLog;
 use OCA\Territorio\Db\SubcategoryMapper;
 use OCA\Territorio\Domain\Geometry;
 use OCA\Territorio\Domain\Kind;
@@ -19,10 +20,9 @@ use OCA\Territorio\Domain\LocationQuality;
 use OCA\Territorio\Domain\Provenance;
 use OCA\Territorio\Exception\InvalidFeatureException;
 use OCP\AppFramework\Db\DoesNotExistException;
-use OCP\IUserSession;
 use OCP\IDBConnection;
+use OCP\IUserSession;
 use Throwable;
-use DateTime;
 
 /**
  * Turns what a person typed into a Feature that is safe to store.
@@ -245,7 +245,9 @@ class FeatureService {
 
 	/** Undo only the exact survivor revision this merge wrote; later fieldwork wins. */
 	private function undoMergeSurvivor(Duplicate $merge, int $survivorId): ?string {
-		if ($merge->getMergeSnapshot() === null) return null;
+		if ($merge->getMergeSnapshot() === null) {
+			return null;
+		}
 		$snapshot = json_decode($merge->getMergeSnapshot(), true, 512, JSON_THROW_ON_ERROR);
 		if (($snapshot['survivorId'] ?? null) !== $survivorId || !is_array($snapshot['before'] ?? null)) {
 			throw new InvalidFeatureException('No se pudo verificar la información anterior a esta fusión.');

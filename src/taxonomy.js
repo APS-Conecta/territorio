@@ -61,6 +61,10 @@ export const UNIDAD_VECINAL_SLUG = 'unidad_vecinal'
  */
 export const DEFAULT_SECTOR_COLOUR = '#949494'
 
+/**
+ *
+ * @param category
+ */
 export function isDivision(category) {
 	return category.slug === DIVISIONS_SLUG
 }
@@ -69,6 +73,8 @@ export function isDivision(category) {
  * The Category tree as the Capas panel draws it: everything except the
  * territorial divisions, which get a toggle each beside the tree rather than a
  * branch inside it (CONTEXT.md).
+ *
+ * @param taxonomy
  */
 export function treeOf(taxonomy) {
 	return taxonomy.filter((category) => !isDivision(category))
@@ -81,6 +87,8 @@ export function treeOf(taxonomy) {
  * division draws a boundary on the map and a ring in the list, neither of which
  * is filled with it, and a copy carried here was a colour waiting to be
  * painted somewhere.
+ *
+ * @param taxonomy
  */
 export function divisionsOf(taxonomy) {
 	return taxonomy.filter(isDivision).flatMap((category) => category.subcategories.map((subcategory) => ({
@@ -98,6 +106,8 @@ export function divisionsOf(taxonomy) {
  * 3:1), and issue #29 decided the division stops being a coloured mark rather
  * than being given a better colour: ADR-0013 measures the neutral band as
  * having no room for a fourth grey, so there was nowhere legible to move it to.
+ *
+ * @param category
  */
 export function categoryColour(category) {
 	return isDivision(category) ? DEFAULT_SECTOR_COLOUR : category.color
@@ -110,6 +120,8 @@ export function categoryColour(category) {
  * it there runs on install and on every upgrade, so its absence means something
  * is wrong, and filing sectores under whichever Category sorts first would hide
  * that behind a plausible-looking record.
+ *
+ * @param taxonomy
  */
 export function sectorSubcategoryId(taxonomy) {
 	const sector = divisionsOf(taxonomy).find((division) => division.slug === SECTOR_SLUG)
@@ -131,11 +143,18 @@ export function sectorSubcategoryId(taxonomy) {
  * Null is never a Sector: `sectorSubcategoryId` answers null on an install
  * whose seed has not run, and a bare `===` between the two would then call a
  * record filed under nothing a Sector.
+ *
+ * @param taxonomy
  */
 export function customAreaSubcategoryId(taxonomy) {
 	return divisionsOf(taxonomy).find((division) => division.slug === CUSTOM_AREA_SLUG)?.id ?? null
 }
 
+/**
+ *
+ * @param taxonomy
+ * @param subcategoryId
+ */
 export function isSectorSubcategory(taxonomy, subcategoryId) {
 	return subcategoryId !== null && subcategoryId === sectorSubcategoryId(taxonomy)
 }
@@ -152,6 +171,10 @@ export function isSectorSubcategory(taxonomy, subcategoryId) {
  * ponytail: walks every position of every matching Feature. One comuna is a few
  * dozen polygons and it runs once per page load; store a bounding box on the
  * Dataset if a national install ever appears.
+ *
+ * @param features
+ * @param subcategories
+ * @param slug
  */
 export function boundsOf(features, subcategories, slug) {
 	return boundsWhere(features, (feature) => subcategories.get(feature.subcategoryId)?.slug === slug)
@@ -162,6 +185,8 @@ export function boundsOf(features, subcategories, slug) {
  * null when none does. The opening view's rung for an install with records but
  * no chosen Comuna and no imported Unidades Vecinales: it should open where its
  * data is. A lone Point answers a zero-size box, which `initialView` refuses.
+ *
+ * @param features
  */
 export function boundsOfRecords(features) {
 	return boundsWhere(features, () => true)
@@ -203,6 +228,11 @@ class Extent {
 	}
 }
 
+/**
+ *
+ * @param features
+ * @param keep
+ */
 function boundsWhere(features, keep) {
 	const extent = new Extent()
 
@@ -220,6 +250,8 @@ function boundsWhere(features, keep) {
  * when it has no positions to measure (no geometry, or a `coordinates: null`).
  * A Point answers with a zero-size box, so the caller decides whether that is a
  * place to pan to or an area to fit.
+ *
+ * @param geometry
  */
 export function boundsOfGeometry(geometry) {
 	const extent = new Extent()
@@ -235,6 +267,9 @@ export function boundsOfGeometry(geometry) {
  * Sectores are why the first case exists — they all share one Subcategory, so a
  * per-Category colour would draw every Sector the same. Everything else stays
  * coloured by its Category with nothing to set by hand.
+ *
+ * @param feature
+ * @param subcategories
  */
 export function colourOf(feature, subcategories) {
 	const subcategory = subcategories.get(feature.subcategoryId)
@@ -253,6 +288,9 @@ export function colourOf(feature, subcategories) {
 /**
  * A Subcategory's full name reads "Category · Subcategory": on its own,
  * "Otro" appears in nearly every Category and means something different in each.
+ *
+ * @param category
+ * @param subcategory
  */
 const fullLabel = (category, subcategory) => `${category.label} · ${subcategory.label}`
 
@@ -293,7 +331,11 @@ export function indexSubcategories(taxonomy) {
 	return index
 }
 
-/** Flat, ordered options for the Subcategory picker. */
+/**
+ * Flat, ordered options for the Subcategory picker.
+ *
+ * @param taxonomy
+ */
 export function subcategoryOptions(taxonomy) {
 	return taxonomy.flatMap((category) => category.subcategories.map((subcategory) => ({
 		id: subcategory.id,

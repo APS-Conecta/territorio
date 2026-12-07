@@ -31,7 +31,8 @@
 				adding and removing are rare next to filtering, so they are asked
 				for rather than always drawn (`crud` in data(), `toggleCrud()`).
 			-->
-			<NcButton variant="tertiary"
+			<NcButton
+				variant="tertiary"
 				class="territorio-capas__edit"
 				:pressed="crud"
 				@click="toggleCrud">
@@ -65,7 +66,8 @@
 				{{ notice }}
 			</NcNoteCard>
 
-			<NcButton v-if="anythingHidden"
+			<NcButton
+				v-if="anythingHidden"
 				variant="tertiary"
 				class="territorio-capas__reset"
 				@click="$emit('reset')">
@@ -79,10 +81,11 @@
 				of "what this place is about" — it is the division the places sit in.
 			-->
 			<div v-if="divisions.length > 0" class="territorio-capas__divisions">
-				<NcCheckboxRadioSwitch v-for="division in divisions"
+				<NcCheckboxRadioSwitch
+					v-for="division in divisions"
 					:key="division.id"
-					:model-value="isVisible(division.id)"
-					@update:model-value="$emit('toggleSubcategory', division.id)">
+					:modelValue="isVisible(division.id)"
+					@update:modelValue="$emit('toggleSubcategory', division.id)">
 					{{ division.label }}
 				</NcCheckboxRadioSwitch>
 				<!--
@@ -113,9 +116,10 @@
 					<!-- Stops the click reaching <summary>, so ticking the box filters
 					     instead of expanding the branch. -->
 					<span class="territorio-capas__check" @click.stop>
-						<NcCheckboxRadioSwitch :model-value="stateOf(category) !== 'none'"
+						<NcCheckboxRadioSwitch
+							:modelValue="stateOf(category) !== 'none'"
 							:indeterminate="stateOf(category) === 'some'"
-							@update:model-value="$emit('toggleCategory', category)" />
+							@update:modelValue="$emit('toggleCategory', category)" />
 					</span>
 					<!--
 						The swatch IS the control while the tree edits (#46). A clinic
@@ -127,7 +131,9 @@
 						stops a click: this sits inside a <summary>, where any click folds
 						the branch.
 					-->
-					<NcButton v-if="crud" class="territorio-capas__swatch"
+					<NcButton
+						v-if="crud"
+						class="territorio-capas__swatch"
 						variant="tertiary-no-background"
 						:style="{ background: category.color }"
 						:disabled="glyphsLoading"
@@ -138,7 +144,9 @@
 							<NcIconSvgWrapper :svg="glyphFor(category.slug, category.glyph)" :size="11" />
 						</template>
 					</NcButton>
-					<span v-else class="territorio-capas__swatch"
+					<span
+						v-else
+						class="territorio-capas__swatch"
 						:style="{ background: category.color }">
 						<NcIconSvgWrapper :svg="glyphFor(category.slug, category.glyph)" :size="11" />
 					</span>
@@ -151,7 +159,8 @@
 						to toggling the branch — typing a two-word name would otherwise
 						fold the row being renamed.
 					-->
-					<input v-if="editing === keyOf(category)"
+					<input
+						v-if="editing === keyOf(category)"
 						ref="editor"
 						v-model="draftLabel"
 						class="territorio-capas__input"
@@ -164,14 +173,20 @@
 						@blur="cancel">
 					<template v-else>
 						<span class="territorio-capas__name">{{ category.label }}</span>
-						<NcButton v-if="crud" class="territorio-capas__rename"
+						<NcButton
+							v-if="crud"
+							class="territorio-capas__rename"
 							variant="tertiary"
 							size="small"
 							:title="`Renombrar «${category.label}»`"
 							:aria-label="`Renombrar «${category.label}»`"
 							@click.stop.prevent="startRename(category)">
 							<template #icon>
-								<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+								<svg
+									viewBox="0 0 24 24"
+									width="16"
+									height="16"
+									aria-hidden="true">
 									<path fill="currentColor" :d="PENCIL" />
 								</svg>
 							</template>
@@ -192,14 +207,20 @@
 							to refuse: the `addSubcategory` docblock in App.vue says what a
 							row posted there would look like, and why nothing here makes one.
 						-->
-						<NcButton v-if="crud" class="territorio-capas__add"
+						<NcButton
+							v-if="crud"
+							class="territorio-capas__add"
 							variant="tertiary"
 							size="small"
 							:title="`Agregar subcategoría en «${category.label}»`"
 							:aria-label="`Agregar subcategoría en «${category.label}»`"
 							@click.stop.prevent="startAdd(category, $event)">
 							<template #icon>
-								<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+								<svg
+									viewBox="0 0 24 24"
+									width="16"
+									height="16"
+									aria-hidden="true">
 									<path fill="currentColor" :d="PLUS" />
 								</svg>
 							</template>
@@ -214,7 +235,8 @@
 							`FeatureDetail` uses for retiring a record and never a
 							`confirm()`, which blocks the page (ADR-0016).
 						-->
-						<NcButton v-if="crud && confirming !== keyOf(category)"
+						<NcButton
+							v-if="crud && confirming !== keyOf(category)"
 							class="territorio-capas__remove"
 							variant="tertiary"
 							size="small"
@@ -222,7 +244,11 @@
 							:aria-label="`Quitar «${category.label}»`"
 							@click.stop.prevent="startRemove(category)">
 							<template #icon>
-								<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+								<svg
+									viewBox="0 0 24 24"
+									width="16"
+									height="16"
+									aria-hidden="true">
 									<path fill="currentColor" :d="TRASH" />
 								</svg>
 							</template>
@@ -244,7 +270,8 @@
 						branch, rather than in a dialog over the panel.
 					-->
 					<div v-if="editing === addKeyOf(category)" class="territorio-capas__child">
-						<input ref="editor"
+						<input
+							ref="editor"
 							v-model="draftLabel"
 							class="territorio-capas__input"
 							:maxlength="LABEL_LENGTH"
@@ -254,10 +281,12 @@
 							@keydown.esc="cancel"
 							@blur="cancel">
 					</div>
-					<div v-for="subcategory in category.subcategories"
+					<div
+						v-for="subcategory in category.subcategories"
 						:key="subcategory.id"
 						class="territorio-capas__child">
-						<input v-if="editing === keyOf(category, subcategory)"
+						<input
+							v-if="editing === keyOf(category, subcategory)"
 							ref="editor"
 							v-model="draftLabel"
 							class="territorio-capas__input"
@@ -267,23 +296,31 @@
 							@keydown.esc="cancel"
 							@blur="cancel">
 						<template v-else>
-							<NcCheckboxRadioSwitch :model-value="isVisible(subcategory.id)"
-								@update:model-value="$emit('toggleSubcategory', subcategory.id)">
+							<NcCheckboxRadioSwitch
+								:modelValue="isVisible(subcategory.id)"
+								@update:modelValue="$emit('toggleSubcategory', subcategory.id)">
 								{{ subcategory.label }}
 							</NcCheckboxRadioSwitch>
-							<NcButton v-if="crud" class="territorio-capas__rename"
+							<NcButton
+								v-if="crud"
+								class="territorio-capas__rename"
 								variant="tertiary"
 								size="small"
 								:title="`Renombrar «${subcategory.label}»`"
 								:aria-label="`Renombrar «${subcategory.label}»`"
 								@click.stop.prevent="startRename(category, subcategory)">
 								<template #icon>
-									<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+									<svg
+										viewBox="0 0 24 24"
+										width="16"
+										height="16"
+										aria-hidden="true">
 										<path fill="currentColor" :d="PENCIL" />
 									</svg>
 								</template>
 							</NcButton>
-							<NcButton v-if="crud && confirming !== keyOf(category, subcategory)"
+							<NcButton
+								v-if="crud && confirming !== keyOf(category, subcategory)"
 								class="territorio-capas__remove"
 								variant="tertiary"
 								size="small"
@@ -291,13 +328,18 @@
 								:aria-label="`Quitar «${subcategory.label}»`"
 								@click.stop.prevent="startRemove(category, subcategory)">
 								<template #icon>
-									<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+									<svg
+										viewBox="0 0 24 24"
+										width="16"
+										height="16"
+										aria-hidden="true">
 										<path fill="currentColor" :d="TRASH" />
 									</svg>
 								</template>
 							</NcButton>
 							<span v-else-if="crud && confirming === keyOf(category, subcategory)" class="territorio-capas__confirm">
-								<NcButton variant="error"
+								<NcButton
+									variant="error"
 									@click.stop.prevent="commitRemove(category, subcategory)">
 									Quitar
 								</NcButton>
@@ -333,7 +375,8 @@
 						because this button is a SIBLING of the field — the grid below carries
 						the same guard on its root, and neither covers the other.
 					-->
-					<NcButton class="territorio-capas__swatch"
+					<NcButton
+						class="territorio-capas__swatch"
 						variant="tertiary-no-background"
 						:style="{ background: NEUTRAL }"
 						:title="draftLabel.trim() ? `Elegir pictograma de «${draftLabel.trim()}»` : 'Elegir pictograma de la nueva categoría'"
@@ -345,7 +388,8 @@
 							<NcIconSvgWrapper :svg="glyphFor(null, draftGlyph)" :size="11" />
 						</template>
 					</NcButton>
-					<input ref="editor"
+					<input
+						ref="editor"
 						v-model="draftLabel"
 						class="territorio-capas__input"
 						:maxlength="LABEL_LENGTH"
@@ -392,7 +436,8 @@
 				no mousedown to the page for a native scrollbar drag, and the wheel is
 				untouched.
 			-->
-			<div v-if="picking !== null"
+			<div
+				v-if="picking !== null"
 				ref="picker"
 				class="territorio-capas__picker"
 				@mousedown.prevent>
@@ -405,7 +450,8 @@
 						something else — which is worse than no mark, because it asserts.
 						The Category goes back to the neutral fallback (ADR-0017).
 					-->
-					<NcButton class="territorio-capas__glyph"
+					<NcButton
+						class="territorio-capas__glyph"
 						variant="tertiary-no-background"
 						:style="{ background: NEUTRAL }"
 						title="Sin pictograma"
@@ -415,7 +461,8 @@
 							<NcIconSvgWrapper :svg="glyphFor(null, null)" :size="PIN_GLYPH_SIZE" />
 						</template>
 					</NcButton>
-					<NcButton v-for="mark in CATALOGUE"
+					<NcButton
+						v-for="mark in CATALOGUE"
 						:key="mark"
 						class="territorio-capas__glyph"
 						variant="tertiary-no-background"
@@ -438,8 +485,8 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { CATALOGUE, glyphFor, loadCatalogue } from '../glyphs.js'
 import { categoryState, isFiltered, isSubcategoryVisible } from '../filters.js'
+import { CATALOGUE, glyphFor, loadCatalogue } from '../glyphs.js'
 import { PIN_DOT_SIZE, PIN_GLYPH_SIZE, TILE_INKS } from '../marks.js'
 import { DEFAULT_SECTOR_COLOUR, divisionsOf, treeOf } from '../taxonomy.js'
 
@@ -591,12 +638,19 @@ export default {
 		 * By id and not by slug: a Subcategory slug is unique only within its
 		 * Category — "otro" is in nearly all of them — so a slug alone would put
 		 * every «Otro» in the tree into edit mode at once.
+		 *
+		 * @param category
+		 * @param subcategory
 		 */
 		keyOf(category, subcategory = null) {
 			return subcategory === null ? `c${category.id}` : `s${subcategory.id}`
 		},
 
-		/** The field for a Subcategory that does not exist yet, under this Category. */
+		/**
+		 * The field for a Subcategory that does not exist yet, under this Category.
+		 *
+		 * @param category
+		 */
 		addKeyOf(category) {
 			return `n${category.id}`
 		},
@@ -617,6 +671,8 @@ export default {
 		 * there is no other way back from a grid somebody opened by mistake, and a
 		 * «Cerrar» button would be a second control saying what the first already
 		 * says.
+		 *
+		 * @param category
 		 */
 		async startPicking(category) {
 			this.$emit('clearTaxonomyMessage')
@@ -656,6 +712,8 @@ export default {
 		 * A Category that exists is written straight away — there is nothing to
 		 * confirm, and the swatch it was picked from shows the answer. One that
 		 * does not exist yet keeps it in the draft until the name is committed.
+		 *
+		 * @param glyph
 		 */
 		choose(glyph) {
 			const target = this.picking
@@ -677,6 +735,9 @@ export default {
 		 * it — so on a folded branch the field would be in the DOM and nowhere on
 		 * screen. `open` is a native property of the element and nothing here
 		 * binds it, so there is no second copy of the state to keep in step.
+		 *
+		 * @param category
+		 * @param event
 		 */
 		startAdd(category, event) {
 			event.target.closest('.territorio-capas__category').open = true
@@ -693,6 +754,9 @@ export default {
 		 * Subcategories in one scrolling panel, there is nothing to tell them
 		 * apart by. `rename()` and `addSubcategory()` in App.vue only ever clear
 		 * it on success.
+		 *
+		 * @param key
+		 * @param label
 		 */
 		open(key, label) {
 			this.$emit('clearTaxonomyMessage')
@@ -718,6 +782,9 @@ export default {
 		 * Enter commits, Escape or leaving cancels — the shape renaming a file in
 		 * Files already has. Committing on blur would write a half-typed name
 		 * every time somebody clicked away to check something.
+		 *
+		 * @param category
+		 * @param subcategory
 		 */
 		commit(category, subcategory = null) {
 			const label = this.draftLabel
@@ -754,7 +821,11 @@ export default {
 			this.$emit('addCategory', { label, glyph })
 		},
 
-		/** Only the name goes up; the server derives the slug (#40). */
+		/**
+		 * Only the name goes up; the server derives the slug (#40).
+		 *
+		 * @param category
+		 */
 		commitAdd(category) {
 			const label = this.draftLabel
 			this.editing = null
@@ -769,6 +840,9 @@ export default {
 		 * blocks the page. The last refusal is cleared on the way, for the reason
 		 * `open()` gives — the note card names no row, so one left over from
 		 * something else reads as a refusal of this.
+		 *
+		 * @param category
+		 * @param subcategory
 		 */
 		startRemove(category, subcategory = null) {
 			this.$emit('clearTaxonomyMessage')

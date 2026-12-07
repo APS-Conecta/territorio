@@ -72,9 +72,9 @@ describe('Community Assets Sorting (pure logic)', () => {
 
 	describe('sortAssets', () => {
 		it('sorts alphabetically by name ascending (default)', () => {
-			const activeOnly = sampleFeatures.filter(f => !f.retired)
+			const activeOnly = sampleFeatures.filter((f) => !f.retired)
 			const sorted = sortAssets(activeOnly, { sortBy: 'name', sortOrder: 'asc' })
-			expect(sorted.map(f => f.name)).toEqual([
+			expect(sorted.map((f) => f.name)).toEqual([
 				'CESFAM Bellavista',
 				'Colegio Arturo Prat',
 				'Farmacia Popular',
@@ -83,9 +83,9 @@ describe('Community Assets Sorting (pure logic)', () => {
 		})
 
 		it('sorts alphabetically by name descending', () => {
-			const activeOnly = sampleFeatures.filter(f => !f.retired)
+			const activeOnly = sampleFeatures.filter((f) => !f.retired)
 			const sorted = sortAssets(activeOnly, { sortBy: 'name', sortOrder: 'desc' })
-			expect(sorted.map(f => f.name)).toEqual([
+			expect(sorted.map((f) => f.name)).toEqual([
 				'Plaza Las Flores',
 				'Farmacia Popular',
 				'Colegio Arturo Prat',
@@ -94,9 +94,9 @@ describe('Community Assets Sorting (pure logic)', () => {
 		})
 
 		it('sorts by revision descending (newest first)', () => {
-			const activeOnly = sampleFeatures.filter(f => !f.retired)
+			const activeOnly = sampleFeatures.filter((f) => !f.retired)
 			const sorted = sortAssets(activeOnly, { sortBy: 'revision', sortOrder: 'desc' })
-			expect(sorted.map(f => f.id)).toEqual([3, 1, 2, 4]) // revisions: 7, 4, 2, 1
+			expect(sorted.map((f) => f.id)).toEqual([3, 1, 2, 4]) // revisions: 7, 4, 2, 1
 		})
 
 		it('does not mutate the source array', () => {

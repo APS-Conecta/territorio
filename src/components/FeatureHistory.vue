@@ -60,8 +60,10 @@ import { when } from '../when.js'
  * History stores what the column stores, which is a JSON string. A malformed one
  * means something wrote nonsense into it — this panel is the wrong place to
  * argue about that, so it says nothing rather than throwing inside a render.
+ *
+ * @param value
  */
-const parts = (value) => {
+function parts(value) {
 	try {
 		const decoded = JSON.parse(value)
 		return Array.isArray(decoded) ? decoded : []
@@ -134,6 +136,9 @@ export default {
 		 * read: a Subcategory is an id, a location is a GeoJSON document, and an
 		 * exactness is a slug. Rendering them raw is how "Subcategoría: 20" and a
 		 * wall of JSON end up in the sidebar.
+		 *
+		 * @param field
+		 * @param value
 		 */
 		format(field, value) {
 			if (value === null || value === undefined || value === '') {
@@ -172,7 +177,11 @@ export default {
 			return text.length > 60 ? text.slice(0, 60) + '…' : text
 		},
 
-		/** A point as a person would read it: latitude, then longitude. */
+		/**
+		 * A point as a person would read it: latitude, then longitude.
+		 *
+		 * @param geometry
+		 */
 		coordinates(geometry) {
 			try {
 				const parsed = typeof geometry === 'string' ? JSON.parse(geometry) : geometry

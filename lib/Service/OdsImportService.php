@@ -85,11 +85,11 @@ class OdsImportService {
 					$old = $current?->toClient()[$field] ?? null;
 					if ($value !== $old) {
 						if ($field === 'subcategoryId') {
-						$index = $taxonomy;
-						$old = isset($index[$old]) ? $index[$old]['categoryLabel'] . ' · ' . $index[$old]['subcategoryLabel'] : null;
-						$value = $index[$value]['categoryLabel'] . ' · ' . $index[$value]['subcategoryLabel'];
-					}
-					$entry['changes'][] = ['field' => $field, 'from' => $old, 'to' => $value];
+							$index = $taxonomy;
+							$old = isset($index[$old]) ? $index[$old]['categoryLabel'] . ' · ' . $index[$old]['subcategoryLabel'] : null;
+							$value = $index[$value]['categoryLabel'] . ' · ' . $index[$value]['subcategoryLabel'];
+						}
+						$entry['changes'][] = ['field' => $field, 'from' => $old, 'to' => $value];
 					}
 				}
 			} catch (InvalidImportException|InvalidFeatureException|InvalidGeometryException $e) {

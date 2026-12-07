@@ -34,42 +34,45 @@ measure it against. It stays in the seed as inert data.
 
 Usage:  python3 tools/ramp-check.py        (exit 0 = pass, 1 = fail)
 """
+
 import math
 import re
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-SEED = REPO / 'lib' / 'Migration' / 'EnsureSeedData.php'
-TAXONOMY_JS = REPO / 'src' / 'taxonomy.js'
+SEED = REPO / "lib" / "Migration" / "EnsureSeedData.php"
+TAXONOMY_JS = REPO / "src" / "taxonomy.js"
 
-WHITE = '#ffffff'
-DARK_BG = '#171717'          # Nextcloud 34 dark theme main background
-MIN_CONTRAST = 3.0           # WCAG 1.4.11, non-text
-MIN_SEPARATION = 0.05        # dE-OK; below this two 18px dots read as one colour
+WHITE = "#ffffff"
+DARK_BG = "#171717"  # Nextcloud 34 dark theme main background
+MIN_CONTRAST = 3.0  # WCAG 1.4.11, non-text
+MIN_SEPARATION = 0.05  # dE-OK; below this two 18px dots read as one colour
 
 # Two colours this close under a dichromacy are the same colour, not a tight
 # pair. The palette shipping before this ramp bottomed out at dE 0.006 under
 # TRITANOPIA — three pairs of it below this floor — which is what the floor
 # exists to catch. It is not a target; see the module docstring.
 CVD_CATASTROPHE_FLOOR = 0.015
-DICHROMACIES = ('protanopia', 'deuteranopia', 'tritanopia')
+DICHROMACIES = ("protanopia", "deuteranopia", "tritanopia")
 
 # Where a spare is allowed to live. ADR-0013 fixes chroma at 0.090 and says not to
 # raise it — raising it is the recurring wrong fix — and holds the ramp at the six
 # hue families that C buys. So the only free variable in the search is lightness.
 SPARE_CHROMA = 0.090
 SPARE_LIGHTNESS_STEP = 0.005
-NEUTRAL_CHROMA = 0.02        # below this a colour has no hue to speak of: `sin_clasificar`
-                             # sits at 0.011 and must not be read as a seventh family
-NEUTRALS = ('sin_clasificar', 'DEFAULT_SECTOR_COLOUR', 'UNKNOWN_COLOUR')
-                             # neutral BY CONTRACT, not by measurement: ADR-0013's three
-                             # greys. `NEUTRAL_CHROMA` is only the threshold that spots
-                             # them, so the contract is gated rather than assumed.
-RAMP_HUE_FAMILIES = 6        # ADR-0013: what chroma 0.090 buys for eleven Categories, and
-                             # #40 puts opening a seventh out of scope
-SPARE_CHROMA_TOLERANCE = 0.002   # 8-bit rounding: the seeded eleven land between 0.089 and 0.091
-SPARE_HUE_TOLERANCE = 1.0        # degrees, same reason
+NEUTRAL_CHROMA = 0.02  # below this a colour has no hue to speak of: `sin_clasificar`
+# sits at 0.011 and must not be read as a seventh family
+NEUTRALS = ("sin_clasificar", "DEFAULT_SECTOR_COLOUR", "UNKNOWN_COLOUR")
+# neutral BY CONTRACT, not by measurement: ADR-0013's three
+# greys. `NEUTRAL_CHROMA` is only the threshold that spots
+# them, so the contract is gated rather than assumed.
+RAMP_HUE_FAMILIES = 6  # ADR-0013: what chroma 0.090 buys for eleven Categories, and
+# #40 puts opening a seventh out of scope
+SPARE_CHROMA_TOLERANCE = (
+    0.002  # 8-bit rounding: the seeded eleven land between 0.089 and 0.091
+)
+SPARE_HUE_TOLERANCE = 1.0  # degrees, same reason
 
 
 def _to_linear(channel):
@@ -77,16 +80,21 @@ def _to_linear(channel):
 
 
 def linear_rgb(hex_colour):
-    hex_colour = hex_colour.lstrip('#')
-    return [_to_linear(int(hex_colour[i:i + 2], 16) / 255) for i in (0, 2, 4)]
+    hex_colour = hex_colour.lstrip("#")
+    return [_to_linear(int(hex_colour[i : i + 2], 16) / 255) for i in (0, 2, 4)]
 
 
 def _to_hex(linear):
     def encode(channel):
         channel = max(0.0, min(1.0, channel))
-        srgb = 12.92 * channel if channel <= 0.0031308 else 1.055 * channel ** (1 / 2.4) - 0.055
+        srgb = (
+            12.92 * channel
+            if channel <= 0.0031308
+            else 1.055 * channel ** (1 / 2.4) - 0.055
+        )
         return round(max(0.0, min(1.0, srgb)) * 255)
-    return '#{:02x}{:02x}{:02x}'.format(*tuple(encode(c) for c in linear))
+
+    return "#{:02x}{:02x}{:02x}".format(*tuple(encode(c) for c in linear))
 
 
 def relative_luminance(hex_colour):
@@ -104,9 +112,11 @@ def oklab(hex_colour):
     l = (0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue) ** (1 / 3)
     m = (0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue) ** (1 / 3)
     s = (0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue) ** (1 / 3)
-    return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+    return (
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+    )
 
 
 def separation(one, other):
@@ -136,9 +146,11 @@ def from_oklch(lightness, chroma, hue):
     l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
     m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
     s = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3
-    linear = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-              -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-              -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s]
+    linear = [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+    ]
     if min(linear) < 0 or max(linear) > 1:
         return None
     return _to_hex(linear)
@@ -156,7 +168,9 @@ def hue_families(colours):
     Which colours are allowed to be neutral is a contract, not a measurement, so
     `spare_failures()` gates that too — a tinted grey lands here as a family.
     """
-    hues = sorted(hue for lightness, chroma, hue in map(oklch, colours) if chroma > NEUTRAL_CHROMA)
+    hues = sorted(
+        hue for lightness, chroma, hue in map(oklch, colours) if chroma > NEUTRAL_CHROMA
+    )
     # ponytail: clusters along a line rather than around the circle — no family
     # straddles 0 degrees today. Cluster modulo 360 if one ever does.
     families = []
@@ -176,20 +190,31 @@ def gate_failures(name, colour, others):
     three dichromacies. `others` is (name, colour) pairs.
     """
     failures = []
-    for what, against in (('a white glyph and a white page', WHITE), ('the dark theme', DARK_BG)):
+    for what, against in (
+        ("a white glyph and a white page", WHITE),
+        ("the dark theme", DARK_BG),
+    ):
         ratio = contrast(colour, against)
         if ratio < MIN_CONTRAST:
-            failures.append(f'{name} {colour}: {ratio:.2f}:1 vs {what} — needs {MIN_CONTRAST}:1')
+            failures.append(
+                f"{name} {colour}: {ratio:.2f}:1 vs {what} — needs {MIN_CONTRAST}:1"
+            )
     for other, other_colour in others:
         distance = separation(colour, other_colour)
         if distance < MIN_SEPARATION:
-            failures.append(f'{name} {colour} is indistinguishable from {other} {other_colour}: '
-                            f'dE {distance:.3f} < {MIN_SEPARATION}')
+            failures.append(
+                f"{name} {colour} is indistinguishable from {other} {other_colour}: "
+                f"dE {distance:.3f} < {MIN_SEPARATION}"
+            )
         for kind in DICHROMACIES:
-            distance = separation(dichromat(colour, kind), dichromat(other_colour, kind))
+            distance = separation(
+                dichromat(colour, kind), dichromat(other_colour, kind)
+            )
             if distance < CVD_CATASTROPHE_FLOOR:
-                failures.append(f'{kind}: {name} {colour} and {other} {other_colour} are the same '
-                                f'colour — dE {distance:.3f} < {CVD_CATASTROPHE_FLOOR}')
+                failures.append(
+                    f"{kind}: {name} {colour} and {other} {other_colour} are the same "
+                    f"colour — dE {distance:.3f} < {CVD_CATASTROPHE_FLOOR}"
+                )
     return failures
 
 
@@ -221,7 +246,9 @@ def derive_spares(taken):
             candidate = from_oklch(step * SPARE_LIGHTNESS_STEP, SPARE_CHROMA, hue)
             if candidate is None:
                 continue
-            if not gate_failures('candidate', candidate, taken + [(s, s) for s in spares]):
+            if not gate_failures(
+                "candidate", candidate, taken + [(s, s) for s in spares]
+            ):
                 spares.append(candidate)
     return spares
 
@@ -229,9 +256,9 @@ def derive_spares(taken):
 def dichromat(hex_colour, kind):
     """Vienot, Brettel & Mollon 1999, applied in linear RGB."""
     red, green, blue = linear_rgb(hex_colour)
-    if kind == 'protanopia':
+    if kind == "protanopia":
         red = 2.02344 * green - 2.52581 * blue
-    elif kind == 'deuteranopia':
+    elif kind == "deuteranopia":
         green = 0.494207 * red + 1.24827 * blue
     else:
         blue = -0.395913 * red + 0.801109 * green
@@ -248,10 +275,14 @@ def seeded_categories():
     a territorial division is not a dot (#21), so its colour is not this check's
     business — see the module docstring.
     """
-    source = SEED.read_text(encoding='utf-8')
-    taxonomy = source.split('private const TAXONOMY')[1].split('public const DIVISIONS_SLUG')[0]
-    found = re.findall(r"'(\w+)'\s*=>\s*\['label'\s*=>\s*'[^']*',\s*'color'\s*=>\s*'(#[0-9a-fA-F]{6})'",
-                       taxonomy)
+    source = SEED.read_text(encoding="utf-8")
+    taxonomy = source.split("private const TAXONOMY")[1].split(
+        "public const DIVISIONS_SLUG"
+    )[0]
+    found = re.findall(
+        r"'(\w+)'\s*=>\s*\['label'\s*=>\s*'[^']*',\s*'color'\s*=>\s*'(#[0-9a-fA-F]{6})'",
+        taxonomy,
+    )
     return dict(found)
 
 
@@ -263,12 +294,12 @@ def javascript_colours():
     A PHP test asserting byte-inequality passes at dE 0.000001 — which is exactly
     how `#7d7d7d` shipped sitting dE 0.026 from `sin_clasificar`.
     """
-    source = TAXONOMY_JS.read_text(encoding='utf-8')
+    source = TAXONOMY_JS.read_text(encoding="utf-8")
     found = {}
-    for name in ('DEFAULT_SECTOR_COLOUR', 'UNKNOWN_COLOUR'):
+    for name in ("DEFAULT_SECTOR_COLOUR", "UNKNOWN_COLOUR"):
         match = re.search(name + r"\s*=\s*'(#[0-9a-fA-F]{6})'", source)
         if match is None:
-            raise SystemExit(f'{name} not found in {TAXONOMY_JS}')
+            raise SystemExit(f"{name} not found in {TAXONOMY_JS}")
         found[name] = match.group(1)
     return found
 
@@ -285,7 +316,9 @@ def seeded_spares():
     failure rather than a vacuous pass, because an empty list satisfies every
     assertion below and would report OK while gating nothing.
     """
-    block = re.search(r'const SPARES\s*=\s*\[(.*?)\]', SEED.read_text(encoding='utf-8'), re.S)
+    block = re.search(
+        r"const SPARES\s*=\s*\[(.*?)\]", SEED.read_text(encoding="utf-8"), re.DOTALL
+    )
     if block is None:
         return []
     return re.findall(r"'(#[0-9a-fA-F]{6})'", block.group(1))
@@ -298,7 +331,9 @@ def seeded_neutral():
     comparison it feeds is vacuous against a missing value, and a gate that
     cannot fail is worse than no gate.
     """
-    match = re.search(r"const NEUTRAL\s*=\s*'(#[0-9a-fA-F]{6})'", SEED.read_text(encoding='utf-8'))
+    match = re.search(
+        r"const NEUTRAL\s*=\s*'(#[0-9a-fA-F]{6})'", SEED.read_text(encoding="utf-8")
+    )
     return None if match is None else match.group(1)
 
 
@@ -313,12 +348,18 @@ def neutral_failures(neutral, javascript):
     side holds both files open. This does.
     """
     if neutral is None:
-        return ['no NEUTRAL found in the seed — the constant or the regex reading it has drifted']
+        return [
+            "no NEUTRAL found in the seed — the constant or the regex reading it has drifted"
+        ]
 
-    if neutral != javascript['DEFAULT_SECTOR_COLOUR']:
-        return [(f'the seed gives an exhausted-spares Category {neutral} while src/taxonomy.js '
+    if neutral != javascript["DEFAULT_SECTOR_COLOUR"]:
+        return [
+            (
+                f"the seed gives an exhausted-spares Category {neutral} while src/taxonomy.js "
                 f"calls the neutral {javascript['DEFAULT_SECTOR_COLOUR']}: the panel compares "
-                f'against the second, so it would never explain the first (ADR-0017)')]
+                f"against the second, so it would never explain the first (ADR-0017)"
+            )
+        ]
 
     return []
 
@@ -334,7 +375,9 @@ def spare_failures(spares, taken):
     """
     failures = []
     if not spares:
-        failures.append('no spares found in the seed — SPARES or the regex reading it has drifted')
+        failures.append(
+            "no spares found in the seed — SPARES or the regex reading it has drifted"
+        )
 
     # Everything below derives from "the ramp has six hue families and three greys that
     # are not families at all". Both halves are gated here rather than trusted, because
@@ -342,33 +385,44 @@ def spare_failures(spares, taken):
     # would have the derivation quietly recommending colours ADR-0013 never decided on.
     families = hue_families([colour for _, colour in taken])
     if len(families) > RAMP_HUE_FAMILIES:
-        failures.append(f'the palette now has {len(families)} hue families {families} — '
-                        f'ADR-0013 holds the ramp at {RAMP_HUE_FAMILIES} and opens no seventh')
+        failures.append(
+            f"the palette now has {len(families)} hue families {families} — "
+            f"ADR-0013 holds the ramp at {RAMP_HUE_FAMILIES} and opens no seventh"
+        )
     for name, colour in taken:
         if name in NEUTRALS:
             chroma = oklch(colour)[1]
             if chroma >= NEUTRAL_CHROMA:
-                failures.append(f'{name} {colour}: chroma {chroma:.3f} is not neutral '
-                                f'(< {NEUTRAL_CHROMA}) — ADR-0013 keeps these three grey, and a '
-                                'tinted one reads as a hue family the spares get derived inside')
+                failures.append(
+                    f"{name} {colour}: chroma {chroma:.3f} is not neutral "
+                    f"(< {NEUTRAL_CHROMA}) — ADR-0013 keeps these three grey, and a "
+                    "tinted one reads as a hue family the spares get derived inside"
+                )
     for index, spare in enumerate(spares):
-        name = f'spare {index + 1}'
-        others = list(taken) + [(f'spare {other + 1}', colour)
-                                for other, colour in enumerate(spares) if other > index]
+        name = f"spare {index + 1}"
+        others = list(taken) + [
+            (f"spare {other + 1}", colour)
+            for other, colour in enumerate(spares)
+            if other > index
+        ]
         failures += gate_failures(name, spare, others)
 
         _lightness, chroma, hue = oklch(spare)
         if chroma > SPARE_CHROMA + SPARE_CHROMA_TOLERANCE:
-            failures.append(f'{name} {spare}: chroma {chroma:.3f} is above {SPARE_CHROMA} — '
-                            'ADR-0013 forbids raising it to make room')
+            failures.append(
+                f"{name} {spare}: chroma {chroma:.3f} is above {SPARE_CHROMA} — "
+                "ADR-0013 forbids raising it to make room"
+            )
         # What this asserts is narrower than the count check above: the spare sits AT a
         # family hue, within the rounding allowance. A repaint that moves a family by a
         # degree fails here without any seventh family existing, and the remedy is then
         # to re-derive SPARES — so the message says that rather than naming ADR-0013,
         # which only the count check is entitled to name.
         if min(abs(hue - family) for family in families) > SPARE_HUE_TOLERANCE:
-            failures.append(f'{name} {spare}: hue {hue:.0f} is not at a family hue '
-                            f'(families {families}) — re-derive SPARES from the current ramp')
+            failures.append(
+                f"{name} {spare}: hue {hue:.0f} is not at a family hue "
+                f"(families {families}) — re-derive SPARES from the current ramp"
+            )
     return failures
 
 
@@ -380,10 +434,10 @@ def spare_failures(spares, taken):
 # vacuous does not. Re-seed a violation by hand (comment out the $pin-ring
 # declaration, or set a RASTER_SURFACES colour to the ink's own) after touching
 # this block.
-PIN_RING_SOURCE = REPO / 'src' / 'components' / 'TerritorioMap.vue'
-TILE_INKS_SOURCE = REPO / 'src' / 'marks.js'
-RASTER_SURFACES = {'land': '#f2efe9', 'water': '#aad3df', 'green': '#cdebb0'}
-                              # OSM Carto's standard palette, the §2 era
+PIN_RING_SOURCE = REPO / "src" / "components" / "TerritorioMap.vue"
+TILE_INKS_SOURCE = REPO / "src" / "marks.js"
+RASTER_SURFACES = {"land": "#f2efe9", "water": "#aad3df", "green": "#cdebb0"}
+# OSM Carto's standard palette, the §2 era
 
 
 def pin_ring():
@@ -394,10 +448,15 @@ def pin_ring():
     gate measures must be the ring the map draws, not a copy that agrees with this
     file while the component disagreed with both.
     """
-    width = re.search(r'^[ \t]*\$pin-ring:\s*(\d+)px\s+solid\s+var\(--territorio-pin-ring\)',
-                      PIN_RING_SOURCE.read_text(encoding='utf-8'), re.M)
-    ink = re.search(r"'--territorio-pin-ring':\s*'(#[0-9a-fA-F]{6})'",
-                    TILE_INKS_SOURCE.read_text(encoding='utf-8'))
+    width = re.search(
+        r"^[ \t]*\$pin-ring:\s*(\d+)px\s+solid\s+var\(--territorio-pin-ring\)",
+        PIN_RING_SOURCE.read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    ink = re.search(
+        r"'--territorio-pin-ring':\s*'(#[0-9a-fA-F]{6})'",
+        TILE_INKS_SOURCE.read_text(encoding="utf-8"),
+    )
     return None if width is None or ink is None else (int(width.group(1)), ink.group(1))
 
 
@@ -409,7 +468,9 @@ def main():
     # adding a twelfth must not fail lint. Two is the point at which "a ramp"
     # means anything.
     if len(ramp) < 2:
-        failures.append(f'parsed {len(ramp)} Categories out of the seed — the regex has drifted')
+        failures.append(
+            f"parsed {len(ramp)} Categories out of the seed — the regex has drifted"
+        )
 
     # The two loops below are a deliberate duplicate of `gate_failures()`: they keep
     # per-case wording that reads better for the eleven and the two neutrals. The cost
@@ -421,48 +482,71 @@ def main():
     # 1.05/(Y+0.05), so one lightness decision settles both and checking them
     # separately would report one broken colour as two findings.
     for slug, colour in sorted(ramp.items()):
-        for what, against in (('a white glyph and a white page', WHITE), ('the dark theme', DARK_BG)):
+        for what, against in (
+            ("a white glyph and a white page", WHITE),
+            ("the dark theme", DARK_BG),
+        ):
             ratio = contrast(colour, against)
             if ratio < MIN_CONTRAST:
-                failures.append(f'{slug} {colour}: {ratio:.2f}:1 vs {what} — needs {MIN_CONTRAST}:1')
+                failures.append(
+                    f"{slug} {colour}: {ratio:.2f}:1 vs {what} — needs {MIN_CONTRAST}:1"
+                )
 
     # The two frontend colours are held to the same separation bar as a Category,
     # because on screen they are dots exactly like one.
     everything = dict(ramp)
     for name, colour in javascript_colours().items():
-        for what, against in (('a white glyph and a white page', WHITE), ('the dark theme', DARK_BG)):
+        for what, against in (
+            ("a white glyph and a white page", WHITE),
+            ("the dark theme", DARK_BG),
+        ):
             ratio = contrast(colour, against)
             if ratio < MIN_CONTRAST:
-                failures.append(f'{name} {colour}: {ratio:.2f}:1 vs {what} — needs {MIN_CONTRAST}:1')
+                failures.append(
+                    f"{name} {colour}: {ratio:.2f}:1 vs {what} — needs {MIN_CONTRAST}:1"
+                )
         for other, other_colour in sorted(everything.items()):
             distance = separation(colour, other_colour)
             if distance < MIN_SEPARATION:
-                failures.append(f'{name} {colour} is indistinguishable from {other} '
-                                f'{other_colour}: dE {distance:.3f} < {MIN_SEPARATION}')
+                failures.append(
+                    f"{name} {colour} is indistinguishable from {other} "
+                    f"{other_colour}: dE {distance:.3f} < {MIN_SEPARATION}"
+                )
         everything[name] = colour
 
-    pairs = [(a, b) for i, a in enumerate(sorted(ramp)) for b in sorted(ramp)[i + 1:]]
+    pairs = [(a, b) for i, a in enumerate(sorted(ramp)) for b in sorted(ramp)[i + 1 :]]
 
-    collapsed = [(a, b, separation(ramp[a], ramp[b])) for a, b in pairs
-                 if separation(ramp[a], ramp[b]) < MIN_SEPARATION]
+    collapsed = [
+        (a, b, separation(ramp[a], ramp[b]))
+        for a, b in pairs
+        if separation(ramp[a], ramp[b]) < MIN_SEPARATION
+    ]
     for a, b, distance in collapsed:
-        failures.append(f'{a} and {b} collapse: dE {distance:.3f} < {MIN_SEPARATION}')
+        failures.append(f"{a} and {b} collapse: dE {distance:.3f} < {MIN_SEPARATION}")
 
     for kind in DICHROMACIES:
-        distances = sorted((separation(dichromat(ramp[a], kind), dichromat(ramp[b], kind)), a, b)
-                           for a, b in pairs)
+        distances = sorted(
+            (separation(dichromat(ramp[a], kind), dichromat(ramp[b], kind)), a, b)
+            for a, b in pairs
+        )
         collapses = sum(1 for distance, _, _ in distances if distance < MIN_SEPARATION)
         for distance, a, b in distances:
             if distance < CVD_CATASTROPHE_FLOOR:
-                failures.append(f'{kind}: {a} and {b} are the same colour — dE {distance:.3f} '
-                                f'< {CVD_CATASTROPHE_FLOOR}')
+                failures.append(
+                    f"{kind}: {a} and {b} are the same colour — dE {distance:.3f} "
+                    f"< {CVD_CATASTROPHE_FLOOR}"
+                )
         # Reported, not enforced: the glyph carries identity here, not the hue.
-        print(f'  {kind:14} min dE {distances[0][0]:.3f}, {collapses}/{len(pairs)} pairs under '
-              f'{MIN_SEPARATION} (reported, not gated)')
+        print(
+            f"  {kind:14} min dE {distances[0][0]:.3f}, {collapses}/{len(pairs)} pairs under "
+            f"{MIN_SEPARATION} (reported, not gated)"
+        )
 
     distances = sorted(separation(ramp[a], ramp[b]) for a, b in pairs)
-    print(f'  normal vision  {len(collapsed)}/{len(pairs)} collapsed, '
-          f'min dE {distances[0]:.3f}, median {distances[len(distances) // 2]:.3f}')
+    print(
+        f"  normal vision  {len(collapsed)}/{len(pairs)} collapsed, "
+        f"min dE {distances[0]:.3f}, median {distances[len(distances) // 2]:.3f}"
+    )
 
     # The spares a Category added by a clinic can take (ADR-0017). Derived here and
     # shipped as data in the seed, because the alternative is a second implementation
@@ -472,13 +556,17 @@ def main():
     failures += spare_failures(spares, taken)
     failures += neutral_failures(seeded_neutral(), javascript_colours())
     derived = derive_spares(taken)
-    print(f'  spares         {len(spares)} shipped, {len(derived)} derivable: {" ".join(derived)}')
+    print(
+        f"  spares         {len(spares)} shipped, {len(derived)} derivable: {' '.join(derived)}"
+    )
     # Derived and shipped differing is REPORTED, not gated. Fewer shipped than
     # derivable only means a clinic has fewer colours to be given; what must not
     # happen is a shipped spare that no longer clears the gates, and that is what
     # `spare_failures` above fails on.
     if sorted(derived) != sorted(spares):
-        print('                 (shipped and derivable differ — see ADR-0017 before changing either)')
+        print(
+            "                 (shipped and derivable differ — see ADR-0017 before changing either)"
+        )
 
     # The pin ring (map-legibility.md §2.2): one fixed ink worn against the
     # basemap in both themes. The tiles are light in both, so the ink must clear
@@ -486,43 +574,57 @@ def main():
     # carry, or a dot would vanish into its background.
     ring = pin_ring()
     if ring is None:
-        failures.append('no $pin-ring in TerritorioMap.vue or no --territorio-pin-ring in '
-                        'marks.js — a declaration or the regex reading it has drifted')
+        failures.append(
+            "no $pin-ring in TerritorioMap.vue or no --territorio-pin-ring in "
+            "marks.js — a declaration or the regex reading it has drifted"
+        )
     else:
         width, ink = ring
-        surfaces = [(f'raster {name}', colour) for name, colour in RASTER_SURFACES.items()]
+        surfaces = [
+            (f"raster {name}", colour) for name, colour in RASTER_SURFACES.items()
+        ]
         surface_ratios = []
         for name, surface in surfaces:
             ratio = contrast(ink, surface)
             surface_ratios.append((ratio, name))
             if ratio < MIN_CONTRAST:
-                failures.append(f'the pin ring {ink} reads {ratio:.2f}:1 over {name} '
-                                f'{surface} — needs {MIN_CONTRAST}:1 (WCAG 1.4.11)')
-        fills = taken + [(f'spare {index + 1}', colour) for index, colour in enumerate(spares)]
+                failures.append(
+                    f"the pin ring {ink} reads {ratio:.2f}:1 over {name} "
+                    f"{surface} — needs {MIN_CONTRAST}:1 (WCAG 1.4.11)"
+                )
+        fills = taken + [
+            (f"spare {index + 1}", colour) for index, colour in enumerate(spares)
+        ]
         neutral = seeded_neutral()
         if neutral is not None:
-            fills.append(('NEUTRAL', neutral))
+            fills.append(("NEUTRAL", neutral))
         fill_ratios = []
         for name, colour in fills:
             ratio = contrast(ink, colour)
-            fill_ratios.append((ratio, f'{name} {colour}'))
+            fill_ratios.append((ratio, f"{name} {colour}"))
             if ratio < MIN_CONTRAST:
-                failures.append(f'the pin ring {ink} reads {ratio:.2f}:1 over the fill of {name} '
-                                f'{colour} — needs {MIN_CONTRAST}:1')
+                failures.append(
+                    f"the pin ring {ink} reads {ratio:.2f}:1 over the fill of {name} "
+                    f"{colour} — needs {MIN_CONTRAST}:1"
+                )
         surface_floor = min(surface_ratios)
         fill_floor = min(fill_ratios)
-        print(f'  pin ring       {width}px {ink}: surfaces floor {surface_floor[0]:.2f}:1 '
-              f'({surface_floor[1]}), fills floor {fill_floor[0]:.2f}:1 ({fill_floor[1]})')
+        print(
+            f"  pin ring       {width}px {ink}: surfaces floor {surface_floor[0]:.2f}:1 "
+            f"({surface_floor[1]}), fills floor {fill_floor[0]:.2f}:1 ({fill_floor[1]})"
+        )
 
     if failures:
-        print('\nFAIL', file=sys.stderr)
+        print("\nFAIL", file=sys.stderr)
         for failure in failures:
-            print(f'  - {failure}', file=sys.stderr)
+            print(f"  - {failure}", file=sys.stderr)
         return 1
 
-    print(f'\nOK — {len(ramp)} Categories, {len(pairs)} pairs, {len(spares)} spares checked')
+    print(
+        f"\nOK — {len(ramp)} Categories, {len(pairs)} pairs, {len(spares)} spares checked"
+    )
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

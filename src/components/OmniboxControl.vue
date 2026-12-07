@@ -2,13 +2,24 @@
 	<div class="territorio-omnibox" :class="{ 'territorio-omnibox--active': isFocused || query.trim() !== '' }">
 		<div class="territorio-omnibox__bar">
 			<div class="territorio-omnibox__icon" aria-hidden="true">
-				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+				<svg
+					width="20"
+					height="20"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2">
 					<circle cx="11" cy="11" r="8" />
-					<line x1="21" y1="21" x2="16.65" y2="16.65" />
+					<line
+						x1="21"
+						y1="21"
+						x2="16.65"
+						y2="16.65" />
 				</svg>
 			</div>
 
-			<input ref="inputRef"
+			<input
+				ref="inputRef"
 				v-model="query"
 				type="search"
 				class="territorio-omnibox__input"
@@ -26,7 +37,8 @@
 				@keydown.enter.prevent="selectActiveResult"
 				@keydown.esc="clearQuery">
 
-			<NcButton v-if="query.trim() !== ''"
+			<NcButton
+				v-if="query.trim() !== ''"
 				class="territorio-omnibox__clear"
 				variant="tertiary"
 				title="Limpiar búsqueda"
@@ -40,7 +52,8 @@
 
 		<!-- View Switcher Tabs -->
 		<div class="territorio-omnibox__tabs" role="tablist">
-			<NcButton role="tab"
+			<NcButton
+				role="tab"
 				class="territorio-omnibox__tab"
 				:class="{ 'territorio-omnibox__tab--active': pane === 'mapa' }"
 				:variant="pane === 'mapa' ? 'secondary' : 'tertiary'"
@@ -49,7 +62,8 @@
 				@click="$emit('changePane', 'mapa')">
 				Mapa
 			</NcButton>
-			<NcButton role="tab"
+			<NcButton
+				role="tab"
 				class="territorio-omnibox__tab"
 				:class="{ 'territorio-omnibox__tab--active': pane === 'indice' }"
 				:variant="pane === 'indice' ? 'secondary' : 'tertiary'"
@@ -58,7 +72,8 @@
 				@click="$emit('changePane', 'indice')">
 				Índice
 			</NcButton>
-			<NcButton role="tab"
+			<NcButton
+				role="tab"
 				class="territorio-omnibox__tab"
 				:class="{ 'territorio-omnibox__tab--active': pane === 'analisis' }"
 				:variant="pane === 'analisis' ? 'secondary' : 'tertiary'"
@@ -67,7 +82,8 @@
 				@click="$emit('changePane', 'analisis')">
 				Análisis
 			</NcButton>
-			<NcButton role="tab"
+			<NcButton
+				role="tab"
 				class="territorio-omnibox__tab"
 				:class="{ 'territorio-omnibox__tab--active': pane === 'duplicados' }"
 				:variant="pane === 'duplicados' ? 'secondary' : 'tertiary'"
@@ -79,13 +95,21 @@
 		</div>
 
 		<!-- Said when the dropdown has nothing to offer: loading, failed, no streets imported, no such street. -->
-		<p class="territorio-omnibox__status" role="status">{{ status }}</p>
+		<p class="territorio-omnibox__status" role="status">
+			{{ status }}
+		</p>
 
 		<!-- Unified Autocomplete Results Dropdown -->
-		<div v-if="showDropdown" :id="listId" class="territorio-omnibox__dropdown" role="listbox" aria-label="Resultados de búsqueda">
-			<div v-for="(result, index) in results"
-				:key="result.kind + '-' + (result.id ?? result.name) + '-' + index"
+		<div
+			v-if="showDropdown"
+			:id="listId"
+			class="territorio-omnibox__dropdown"
+			role="listbox"
+			aria-label="Resultados de búsqueda">
+			<div
+				v-for="(result, index) in results"
 				:id="`${listId}-option-${index}`"
+				:key="result.kind + '-' + (result.id ?? result.name) + '-' + index"
 				role="option"
 				class="territorio-omnibox__item"
 				:class="{ 'territorio-omnibox__item--highlighted': activeIndex === index }"
@@ -116,7 +140,6 @@
 
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
-
 import { matchOmnibox } from '../assets.js'
 import { hintFor, placeDetail, searchStatus } from '../streets.js'
 
@@ -130,22 +153,27 @@ export default {
 			type: String,
 			default: '',
 		},
+
 		pane: {
 			type: String,
 			default: 'mapa',
 		},
+
 		assets: {
 			type: Array,
 			default: () => [],
 		},
+
 		streets: {
 			type: Array,
 			default: () => [],
 		},
+
 		subcategories: {
 			type: Map,
 			default: () => new Map(),
 		},
+
 		/**
 		 * The comuna's Unidades Vecinales, whatever Capas is hiding: what tells the
 		 * rows of one name apart («Pasaje Dos» is sixteen rows), so it must not
@@ -155,6 +183,7 @@ export default {
 			type: Array,
 			default: () => [],
 		},
+
 		/** Whether the streets are on their way, failed, or have arrived (streets.js, searchStatus). */
 		streetsLoading: { type: Boolean, default: false },
 		streetsFailed: { type: Boolean, default: false },
@@ -177,6 +206,7 @@ export default {
 			get() {
 				return this.modelValue
 			},
+
 			set(val) {
 				this.$emit('update:modelValue', val)
 				this.activeIndex = -1
@@ -233,7 +263,11 @@ export default {
 	},
 
 	methods: {
-		/** «Villa Los Quillayes · 3 tramos»: where a street is and how much of it there is. */
+		/**
+		 * «Villa Los Quillayes · 3 tramos»: where a street is and how much of it there is.
+		 *
+		 * @param street
+		 */
 		streetDetail(street) {
 			return placeDetail(hintFor(street, this.unidades), street.count)
 		},

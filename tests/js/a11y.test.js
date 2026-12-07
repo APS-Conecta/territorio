@@ -15,7 +15,7 @@ import { makeOperable } from '../../src/a11y.js'
  * the outline is visible and that Tab actually lands on the path are the
  * browser gate's job (tools/browser-check.py), which is where they can be seen.
  */
-const fakeElement = () => {
+function fakeElement() {
 	const attributes = {}
 	const listeners = []
 

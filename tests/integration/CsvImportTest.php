@@ -10,9 +10,9 @@ use OCA\Territorio\Db\Feature;
 use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Db\ImportBatch;
 use OCA\Territorio\Db\SubcategoryMapper;
+use OCA\Territorio\Domain\LocationQuality;
 use OCA\Territorio\Exception\InvalidImportException;
 use OCA\Territorio\Service\ImportService;
-use OCA\Territorio\Domain\LocationQuality;
 use OCA\Territorio\Service\RevertService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Server;
@@ -38,7 +38,7 @@ final class CsvImportTest extends IntegrationTestCase {
 	 * — and the classification written the way the Capas panel shows it,
 	 * «Salud» · «CESFAM», because that is what a person copies off the screen.
 	 */
-	private const CSV = "Nombre,Categoría,Subcategoría,Latitud,Longitud,Dirección,Teléfono,"
+	private const CSV = 'Nombre,Categoría,Subcategoría,Latitud,Longitud,Dirección,Teléfono,'
 		. "Correo,Persona de contacto,Cargo,Horario,Notas,Ubicación\n"
 		. 'CESFAM de Prueba,Salud,CESFAM,-33.5211,-70.5991,"Avenida Uno 123, local 4",'
 		. "229112233,cesfam@ejemplo.cl,Marcela Ríos,Directora,Lunes a viernes,Sin novedad,exacta\n";
@@ -64,9 +64,9 @@ final class CsvImportTest extends IntegrationTestCase {
 	 * What Excel in es-CL saves for the same file: `;` between the cells, because
 	 * the comma is this locale's decimal separator.
 	 */
-	private const EXCEL_ES_CL = "Nombre;Categoría;Subcategoría;Latitud;Longitud;Dirección;Teléfono;"
+	private const EXCEL_ES_CL = 'Nombre;Categoría;Subcategoría;Latitud;Longitud;Dirección;Teléfono;'
 		. "Correo;Persona de contacto;Cargo;Horario;Notas;Ubicación\n"
-		. "CESFAM de Prueba;Salud;CESFAM;-33,5211;-70,5991;Avenida Uno 123, local 4;"
+		. 'CESFAM de Prueba;Salud;CESFAM;-33,5211;-70,5991;Avenida Uno 123, local 4;'
 		. "229112233;cesfam@ejemplo.cl;Marcela Ríos;Directora;Lunes a viernes;Sin novedad;exacta\n";
 
 	/**

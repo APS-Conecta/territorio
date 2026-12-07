@@ -1,6 +1,6 @@
+import { babelParse, parse } from '@vue/compiler-sfc'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { babelParse, parse } from '@vue/compiler-sfc'
 import { describe, expect, it } from 'vitest'
 
 /**
@@ -103,8 +103,7 @@ function firedBy(source) {
 
 /** Everything App.vue's template may name: its data, computed, methods and imports. */
 function namesOf(script) {
-	const names = new Set(['$event', '$refs', '$emit', '$slots', '$attrs', '$props', '$el', 'true', 'false', 'null', 'undefined',
-		'this', 'typeof', 'in', 'of', 'new', 'void', 'NaN', 'Infinity', 'Math', 'Number', 'String', 'Boolean', 'Array', 'Object', 'Set', 'Map', 'JSON'])
+	const names = new Set(['$event', '$refs', '$emit', '$slots', '$attrs', '$props', '$el', 'true', 'false', 'null', 'undefined', 'this', 'typeof', 'in', 'of', 'new', 'void', 'NaN', 'Infinity', 'Math', 'Number', 'String', 'Boolean', 'Array', 'Object', 'Set', 'Map', 'JSON'])
 	const program = babelParse(script, { sourceType: 'module' }).program
 	const key = (property) => property.key?.name ?? property.key?.value
 	for (const statement of program.body) {
@@ -262,8 +261,13 @@ describe('App.vue wiring', () => {
 
 	it('actually compared the components, so a parser that stopped matching cannot pass empty', () => {
 		expect([...checked].sort()).toEqual(expect.arrayContaining([
-			'DrawSectorButton.vue', 'FeatureDetail.vue', 'FeatureList.vue', 'LayersDropdownButton.vue',
-			'OmniboxControl.vue', 'TaxonomyDrawer.vue', 'TerritorioMap.vue',
+			'DrawSectorButton.vue',
+			'FeatureDetail.vue',
+			'FeatureList.vue',
+			'LayersDropdownButton.vue',
+			'OmniboxControl.vue',
+			'TaxonomyDrawer.vue',
+			'TerritorioMap.vue',
 		]))
 	})
 

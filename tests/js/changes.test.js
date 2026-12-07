@@ -20,13 +20,15 @@ import { mergeInto } from '../../src/composables/useChanges.js'
 const live = (id, over = {}) => ({ id, name: `Registro ${id}`, retired: false, ...over })
 const retired = (id, over = {}) => ({ id, name: `Registro ${id}`, retired: true, ...over })
 
-const state = (over = {}) => ({
-	features: [live(1), live(2)],
-	retiredFeatures: [retired(3)],
-	selectedId: null,
-	showRetired: false,
-	...over,
-})
+function state(over = {}) {
+	return {
+		features: [live(1), live(2)],
+		retiredFeatures: [retired(3)],
+		selectedId: null,
+		showRetired: false,
+		...over,
+	}
+}
 
 describe('mergeInto', () => {
 	it('replaces a live record, keeping its position', () => {

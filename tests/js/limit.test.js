@@ -388,13 +388,15 @@ describe('the fields a Sector draft carries', () => {
  *
  * History arrives newest first, as `GET /features/{id}/history` returns it.
  */
-const revision = (number, changes, action = 'updated', changedAt = '2026-08-12T09:30:00+00:00') => ({
-	revision: number,
-	action,
-	actor: 'ana',
-	changedAt,
-	changes,
-})
+function revision(number, changes, action = 'updated', changedAt = '2026-08-12T09:30:00+00:00') {
+	return {
+		revision: number,
+		action,
+		actor: 'ana',
+		changedAt,
+		changes,
+	}
+}
 
 const SHAPE = '{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}'
 const STREETS = '[{"featureId":7,"name":"Avenida Vicuña Mackenna"}]'
@@ -616,8 +618,7 @@ describe('provenance', () => {
 	 * defect: nothing said about a record that came from a Dataset names a hand.
 	 */
 	it('never names a hand for a record that came from a Dataset', () => {
-		for (const history of [IMPORTED, IMPORTED_THEN_LIMIT, IMPORTED_THEN_REDRAWN,
-			GENERATED, DRAGGED, DRAGGED_THEN_LIMIT, REGENERATED]) {
+		for (const history of [IMPORTED, IMPORTED_THEN_LIMIT, IMPORTED_THEN_REDRAWN, GENERATED, DRAGGED, DRAGGED_THEN_LIMIT, REGENERATED]) {
 			expect(provenance(history, true)).not.toContain('a mano')
 		}
 	})

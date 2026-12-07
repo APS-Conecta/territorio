@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-	TILE_RETRY_BUDGET,
-	TILE_RETRY_DELAYS_MS,
 	isSpentTile,
 	resetTileRetries,
 	retryTile,
+	TILE_RETRY_BUDGET,
+	TILE_RETRY_DELAYS_MS,
 	tileLayerOptions,
 	tileLoaded,
 } from '../../src/tiles.js'
@@ -36,7 +36,7 @@ import {
  * here, by choice) and because the helper is written to need nothing more: a
  * parent, a `src`, and somewhere to keep its own count.
  */
-const tileStub = (url = 'https://tile.openstreetmap.org/12/1244/2452.png') => {
+function tileStub(url = 'https://tile.openstreetmap.org/12/1244/2452.png') {
 	const writes = []
 	let current = url
 	return {
@@ -95,9 +95,7 @@ describe('retryTile', () => {
 	})
 
 	it('waits longer each time', () => {
-		const climbing = TILE_RETRY_DELAYS_MS.every(
-			(delay, i) => i === 0 || delay > TILE_RETRY_DELAYS_MS[i - 1],
-		)
+		const climbing = TILE_RETRY_DELAYS_MS.every((delay, i) => i === 0 || delay > TILE_RETRY_DELAYS_MS[i - 1])
 
 		expect(climbing).toBe(true)
 		expect(TILE_RETRY_DELAYS_MS[0]).toBeGreaterThan(0)

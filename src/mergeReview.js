@@ -12,7 +12,12 @@ const FIELDS = {
 	sourceRef: 'Fuente',
 }
 
-/** The user chooses the survivor; missing information is proposed, never discarded. */
+/**
+ * The user chooses the survivor; missing information is proposed, never discarded.
+ *
+ * @param survivor
+ * @param other
+ */
 export function mergeReview(survivor, other) {
 	return Object.entries(FIELDS).map(([key, label]) => ({
 		key,

@@ -33,6 +33,8 @@ export const CHILE_BOUNDS = Object.freeze([
  * has area. Anything else is skipped by the caller rather than repaired: a
  * guessed extent opens the map on the wrong place and nobody notices, while a
  * skipped one just falls to the next source.
+ *
+ * @param bounds
  */
 function isUsable(bounds) {
 	if (!Array.isArray(bounds) || bounds.length !== 2) {
@@ -60,6 +62,11 @@ function isUsable(bounds) {
  *
  * Callers always pass an object; `= {}` only covers an omitted argument, so
  * `initialView(null)` throws by design rather than being quietly tolerated.
+ *
+ * @param root0
+ * @param root0.extent
+ * @param root0.unitBounds
+ * @param root0.recordBounds
  */
 export function initialView({ extent, unitBounds, recordBounds } = {}) {
 	if (isUsable(extent)) {

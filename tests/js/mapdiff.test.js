@@ -37,27 +37,31 @@ const TAXONOMY = [
 const subcategories = indexSubcategories(TAXONOMY)
 const context = (over = {}) => ({ selectedId: null, subcategories, ...over })
 
-const point = (over = {}) => ({
-	id: 7,
-	name: 'Consultorio Uno',
-	geometry: { type: 'Point', coordinates: [-70.6, -33.5] },
-	subcategoryId: 1,
-	colour: null,
-	locationQuality: 'exacta',
-	...over,
-})
+function point(over = {}) {
+	return {
+		id: 7,
+		name: 'Consultorio Uno',
+		geometry: { type: 'Point', coordinates: [-70.6, -33.5] },
+		subcategoryId: 1,
+		colour: null,
+		locationQuality: 'exacta',
+		...over,
+	}
+}
 
-const shape = (over = {}) => ({
-	id: 3,
-	name: 'Sector Norte',
-	geometry: {
-		type: 'Polygon',
-		coordinates: [[[-70.6, -33.5], [-70.59, -33.5], [-70.59, -33.49], [-70.6, -33.5]]],
-	},
-	subcategoryId: 1,
-	colour: null,
-	...over,
-})
+function shape(over = {}) {
+	return {
+		id: 3,
+		name: 'Sector Norte',
+		geometry: {
+			type: 'Polygon',
+			coordinates: [[[-70.6, -33.5], [-70.59, -33.5], [-70.59, -33.49], [-70.6, -33.5]]],
+		},
+		subcategoryId: 1,
+		colour: null,
+		...over,
+	}
+}
 
 describe('pointSignature', () => {
 	it('is equal across replaced record objects with the same drawn inputs', () => {

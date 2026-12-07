@@ -139,7 +139,6 @@ class TaxonomyService {
 		return $this->tree();
 	}
 
-
 	/**
 	 * Rename a Subcategory, addressed within its Category.
 	 *

@@ -5,7 +5,7 @@
  * sites already await; farmacia's three that did not gain the await in the
  * same change (entry 8b) — the shared messageFrom is async on every path.
  */
-import { messageFrom, loggers } from './aps/api.js'
+import { loggers, messageFrom } from './aps/api.js'
 
 const { safeError, warnError } = loggers('territorio')
 

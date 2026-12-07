@@ -1,6 +1,7 @@
 <template>
 	<div class="territorio-map" :style="tileInks">
-		<NcNoteCard v-if="basemapUnreachable && !basemapNoticeDismissed"
+		<NcNoteCard
+			v-if="basemapUnreachable && !basemapNoticeDismissed"
 			type="warning"
 			class="territorio-map__notice">
 			No se pudo cargar el fondo de mapa. El mapa sigue disponible; solo falta
@@ -10,7 +11,8 @@
 			</NcButton>
 		</NcNoteCard>
 
-		<NcNoteCard v-if="locateNotice"
+		<NcNoteCard
+			v-if="locateNotice"
 			:type="locateNoticeType"
 			class="territorio-map__notice"
 			data-testid="locate-notice">
@@ -35,9 +37,26 @@
 
 <script>
 import { loadState } from '@nextcloud/initial-state'
+import L from 'leaflet'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import L from 'leaflet'
+import LocateControl from './LocateControl.vue'
+import { makeOperable } from '../a11y.js'
+import { addBasemap, OSM_ATTRIBUTION } from '../basemap.js'
+import { initialView } from '../extent.js'
+import { glyphFor } from '../glyphs.js'
+import { diffLayers, pointSignature, shapeSignature } from '../mapdiff.js'
+import { labelOptions, shapeStyle, showsGroundLabels, TILE_INKS } from '../marks.js'
+import { clusterIcon, isApproximate, pinIcon } from '../pins.js'
+import {
+	boundsOf,
+	boundsOfRecords,
+	colourOf,
+	indexSubcategories,
+	UNIDAD_VECINAL_SLUG,
+	UNKNOWN_COLOUR,
+} from '../taxonomy.js'
+
 import 'leaflet/dist/leaflet.css'
 import 'leaflet.markercluster'
 import 'leaflet.markercluster/dist/MarkerCluster.css'
@@ -49,22 +68,6 @@ import 'leaflet.markercluster/dist/MarkerCluster.css'
 // `MarkerCluster.css` stays: it is the zoom animation, which is not a colour.
 import '@geoman-io/leaflet-geoman-free'
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css'
-import { makeOperable } from '../a11y.js'
-import { addBasemap, OSM_ATTRIBUTION } from '../basemap.js'
-import { glyphFor } from '../glyphs.js'
-import { labelOptions, shapeStyle, showsGroundLabels, TILE_INKS } from '../marks.js'
-import { diffLayers, pointSignature, shapeSignature } from '../mapdiff.js'
-import { clusterIcon, isApproximate, pinIcon } from '../pins.js'
-import LocateControl from './LocateControl.vue'
-import { initialView } from '../extent.js'
-import {
-	boundsOf,
-	boundsOfRecords,
-	colourOf,
-	indexSubcategories,
-	UNIDAD_VECINAL_SLUG,
-	UNKNOWN_COLOUR,
-} from '../taxonomy.js'
 
 /** Between overlayPane (400) and markerPane (600): above shapes, below pins. */
 const PICKABLE_PANE = 'territorio-pickable'
@@ -114,37 +117,6 @@ export default {
 	},
 
 	emits: ['select', 'mapClick', 'draw', 'reshape', 'pick', 'viewChanged', 'drawModeChange'],
-
-	/**
-	 * The Leaflet handles, deliberately NOT in data().
-	 *
-	 * Vue 3 makes everything data() returns deeply reactive, which means every
-	 * Leaflet object put there is handed back as a Proxy — and Leaflet's event
-	 * bus identifies a listener by its context object. A layer registered raw
-	 * and unregistered through a proxy (or the reverse) leaves a handler on the
-	 * map pointing at a layer whose `_map` is already null, and the next zoom
-	 * calls it: "Cannot read properties of null (reading 'latLngToLayerPoint')".
-	 * The map stops drawing from there on.
-	 *
-	 * That error came back four times under three different guesses at its
-	 * cause. This is the cause. Nothing here is ever rendered — the template is
-	 * one div — so none of it needed to be reactive in the first place, and an
-	 * instance property is both the fix and less work than the proxy was.
-	 */
-	created() {
-		this.map = null
-		this.markers = null
-		this.outlines = null
-		// The drawn layers by record id, beside the signature they were drawn
-		// from: what drawMarkers/drawShapes diff against and what they remove
-		// through. Non-reactive for the reason every handle here is — a proxied
-		// Leaflet layer is the original bug this block exists to prevent.
-		this.pointLayers = new Map()
-		this.shapeLayers = new Map()
-		this.draftLayer = null
-		this.pickable = null
-		this.resizeObserver = null
-	},
 
 	data() {
 		return {
@@ -222,10 +194,12 @@ export default {
 			this.drawMarkers()
 			this.drawShapes()
 		},
+
 		selectedId() {
 			this.drawMarkers()
 			this.drawShapes()
 		},
+
 		draftGeometry(geometry) {
 			// Our own reshape, coming back around; skipped once and then forgotten.
 			// Everything else — a draft opened, closed, or reopened later — is a real
@@ -237,24 +211,59 @@ export default {
 			this.drawDraft()
 			this.drawShapes()
 		},
+
 		// Redrawn, never `pm.disable()` on the live layer: disable() fires
 		// pm:update after a drag and would report the cancelled shape onto the
 		// rebuilt draft (see drawDraft's unbind-first note).
 		draftEditable() {
 			this.drawDraft()
 		},
+
 		draftColour() {
 			this.draftLayer?.setStyle(shapeStyle(this.draftSlug, this.draftColour ?? UNKNOWN_COLOUR, true))
 		},
+
 		// Not deep: this array is replaced wholesale by a fetch, never edited in
 		// place, and walking a few thousand geometries on every change to notice
 		// that costs more than the redraw.
 		cadastreLines() {
 			this.drawPickable()
 		},
+
 		pickedIds() {
 			this.drawPickable()
 		},
+	},
+
+	/**
+	 * The Leaflet handles, deliberately NOT in data().
+	 *
+	 * Vue 3 makes everything data() returns deeply reactive, which means every
+	 * Leaflet object put there is handed back as a Proxy — and Leaflet's event
+	 * bus identifies a listener by its context object. A layer registered raw
+	 * and unregistered through a proxy (or the reverse) leaves a handler on the
+	 * map pointing at a layer whose `_map` is already null, and the next zoom
+	 * calls it: "Cannot read properties of null (reading 'latLngToLayerPoint')".
+	 * The map stops drawing from there on.
+	 *
+	 * That error came back four times under three different guesses at its
+	 * cause. This is the cause. Nothing here is ever rendered — the template is
+	 * one div — so none of it needed to be reactive in the first place, and an
+	 * instance property is both the fix and less work than the proxy was.
+	 */
+	created() {
+		this.map = null
+		this.markers = null
+		this.outlines = null
+		// The drawn layers by record id, beside the signature they were drawn
+		// from: what drawMarkers/drawShapes diff against and what they remove
+		// through. Non-reactive for the reason every handle here is — a proxied
+		// Leaflet layer is the original bug this block exists to prevent.
+		this.pointLayers = new Map()
+		this.shapeLayers = new Map()
+		this.draftLayer = null
+		this.pickable = null
+		this.resizeObserver = null
 	},
 
 	mounted() {
@@ -285,7 +294,7 @@ export default {
 		// whole area — and drawShapes() re-adds those on every poll, putting them
 		// back on top. A click meant for a street then hit the Sector, selected it,
 		// and took everything picked so far with it.
-		this.map.createPane(PICKABLE_PANE);
+		this.map.createPane(PICKABLE_PANE)
 		this.map.getPane(PICKABLE_PANE).style.zIndex = 450
 
 		// Open on the Comuna this install serves (ADR-0021): its extent when the CUT is
@@ -385,6 +394,8 @@ export default {
 		 * The registries' signature half, as diffLayers wants it: the rows hold
 		 * the live layer beside the signature it was drawn from, and the diff
 		 * sees only the strings.
+		 *
+		 * @param registry
 		 */
 		signaturesOf(registry) {
 			return new Map([...registry].map(([id, row]) => [id, row.signature]))
@@ -495,7 +506,7 @@ export default {
 				})
 			}
 
-			;[...added, ...changed].forEach(({ id, signature, feature }) => {
+			[...added, ...changed].forEach(({ id, signature, feature }) => {
 				// What a record IS decides how it is drawn: a Unidad Vecinal is read
 				// from the cadastre and never drawn by the clinic, so it is ground
 				// (#21). The Subcategory slug is the stable identifier — ids differ per
@@ -737,7 +748,13 @@ export default {
 			this.draftLayer = layer
 		},
 
-		/** The locate control's notices arrive here; the template above draws them. */
+		/**
+		 * The locate control's notices arrive here; the template above draws them.
+		 *
+		 * @param root0
+		 * @param root0.text
+		 * @param root0.type
+		 */
 		onLocateNotice({ text, type }) {
 			this.locateNotice = text
 			this.locateNoticeType = type
@@ -776,6 +793,8 @@ export default {
 		 * anchor is derived from the size the builder answers, per the
 		 * CLUSTER_DISC lesson below: a mark resized without its anchor draws every
 		 * marker off its coordinate in silence.
+		 *
+		 * @param feature
 		 */
 		iconFor(feature) {
 			const category = this.subcategories.get(feature.subcategoryId)
@@ -814,6 +833,8 @@ export default {
 		 * The colours are escaped for the same reason the pin's is: a Category
 		 * colour is something a person typed into a picker, and this is an HTML
 		 * string, not a DOM node.
+		 *
+		 * @param cluster
 		 */
 		clusterIconFor(cluster) {
 			// Read straight off the marker, with no fallback: `drawMarkers` is the
@@ -843,7 +864,7 @@ export default {
 		 *
 		 * @param {number} lat Latitude
 		 * @param {number} lon Longitude
-		 * @param {number} [zoom=17] Target zoom level
+		 * @param {number} [zoom] Target zoom level
 		 */
 		panToLocation(lat, lon, zoom = 17) {
 			if (this.map === null || lat === undefined || lon === undefined) {
@@ -860,7 +881,7 @@ export default {
 		/**
 		 * Fit the map viewport to a bounding box (e.g. from an OSM street or polygon).
 		 *
-		 * @param {Array|Object} bounds Bounding box representation [[south, west], [north, east]] or Leaflet LatLngBounds
+		 * @param {Array | object} bounds Bounding box representation [[south, west], [north, east]] or Leaflet LatLngBounds
 		 */
 		fitStreetBounds(bounds) {
 			if (this.map === null || !bounds) {

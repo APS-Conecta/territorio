@@ -1,7 +1,8 @@
 <template>
 	<div class="territorio-duplicados">
 		<div class="territorio-duplicados__head">
-			<NcButton class="territorio-duplicados__back-btn"
+			<NcButton
+				class="territorio-duplicados__back-btn"
 				variant="tertiary"
 				title="Volver al mapa"
 				@click="$emit('back')">
@@ -16,11 +17,16 @@
 		<!-- Three states, not two (L1-28): a queue that failed to load is not a
 		     queue with nothing in it — «Nada por revisar» over a network failure
 		     read as the pairs having been resolved. -->
-		<NcEmptyContent v-if="failed && pairs.length === 0"
+		<NcEmptyContent
+			v-if="failed && pairs.length === 0"
 			name="No se pudo cargar la cola"
 			description="Revise la conexión e inténtelo de nuevo.">
 			<template #icon>
-				<svg viewBox="0 0 24 24" width="64" height="64" aria-hidden="true">
+				<svg
+					viewBox="0 0 24 24"
+					width="64"
+					height="64"
+					aria-hidden="true">
 					<path fill="currentColor" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2Z" />
 				</svg>
 			</template>
@@ -31,11 +37,16 @@
 			</template>
 		</NcEmptyContent>
 
-		<NcEmptyContent v-else-if="pairs.length === 0"
+		<NcEmptyContent
+			v-else-if="pairs.length === 0"
 			name="Nada por revisar"
 			description="No hay registros que parezcan ser el mismo lugar.">
 			<template #icon>
-				<svg viewBox="0 0 24 24" width="64" height="64" aria-hidden="true">
+				<svg
+					viewBox="0 0 24 24"
+					width="64"
+					height="64"
+					aria-hidden="true">
 					<path fill="currentColor" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2Z" />
 				</svg>
 			</template>
@@ -47,23 +58,34 @@
 			is the failure nobody notices until they phone the wrong place.
 		-->
 		<section v-for="pair in pairs" :key="pair.id" class="territorio-duplicados__pair">
-			<p class="territorio-duplicados__why">{{ WHY[pair.reason] ?? pair.reason }}</p>
+			<p class="territorio-duplicados__why">
+				{{ WHY[pair.reason] ?? pair.reason }}
+			</p>
 
 			<div class="territorio-duplicados__sides">
-				<article v-for="side in sidesOf(pair)"
+				<article
+					v-for="side in sidesOf(pair)"
 					:key="side.id"
 					class="territorio-duplicados__side">
 					<h3>{{ side.name }}</h3>
-					<p v-if="side.address" class="territorio-duplicados__detail">{{ side.address }}</p>
-					<p v-if="side.phone" class="territorio-duplicados__detail">{{ side.phone }}</p>
-					<p class="territorio-duplicados__detail">{{ labelFor(side) }}</p>
+					<p v-if="side.address" class="territorio-duplicados__detail">
+						{{ side.address }}
+					</p>
+					<p v-if="side.phone" class="territorio-duplicados__detail">
+						{{ side.phone }}
+					</p>
+					<p class="territorio-duplicados__detail">
+						{{ labelFor(side) }}
+					</p>
 
-					<NcButton variant="secondary"
+					<NcButton
+						variant="secondary"
 						:disabled="busy === pair.id"
 						@click="$emit('show', side.id)">
 						Abrir ficha
 					</NcButton>
-					<NcButton variant="primary"
+					<NcButton
+						variant="primary"
 						:disabled="busy === pair.id"
 						@click="startReview(pair, side.id)">
 						Revisar fusión con esta ficha
@@ -83,11 +105,16 @@
 					</select>
 				</label>
 				<p>La otra ficha se retira y conserva su historial. Puede restaurarla desde los registros retirados.</p>
-				<NcButton type="submit" variant="primary" :disabled="busy === pair.id">Confirmar fusión</NcButton>
-				<NcButton type="button" :disabled="busy === pair.id" @click="review = null">Cancelar</NcButton>
+				<NcButton type="submit" variant="primary" :disabled="busy === pair.id">
+					Confirmar fusión
+				</NcButton>
+				<NcButton type="button" :disabled="busy === pair.id" @click="review = null">
+					Cancelar
+				</NcButton>
 			</form>
 
-			<NcButton variant="tertiary"
+			<NcButton
+				variant="tertiary"
 				:disabled="busy === pair.id"
 				@click="$emit('dismiss', pair.id)">
 				No son duplicados
@@ -99,8 +126,8 @@
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
-import { indexSubcategories } from '../taxonomy.js'
 import { mergeReview } from '../mergeReview.js'
+import { indexSubcategories } from '../taxonomy.js'
 
 /** Why a pair is here, said as the question the reviewer is answering. */
 const WHY = {
@@ -151,7 +178,9 @@ export default {
 			const survivor = sides.find((side) => side.id === survivorId)
 			const other = sides.find((side) => side.id !== survivorId)
 			this.review = {
-				pairId: pair.id, survivorId, sides,
+				pairId: pair.id,
+				survivorId,
+				sides,
 				fields: mergeReview(survivor, other),
 				reviewedRevisions: Object.fromEntries(sides.map((side) => [side.id, side.revision])),
 			}
@@ -170,7 +199,9 @@ export default {
 		confirmMerge() {
 			const { pairId, survivorId, reviewedRevisions, fields } = this.review
 			this.$emit('merge', {
-				pairId, survivorId, reviewedRevisions,
+				pairId,
+				survivorId,
+				reviewedRevisions,
 				fieldSources: Object.fromEntries(fields.map((field) => [field.key, field.sourceId])),
 			})
 		},
@@ -181,6 +212,8 @@ export default {
 		 * Filtered rather than assumed: a colleague merging the same pair a second
 		 * before this poll arrived leaves an id here with nothing behind it, and
 		 * rendering a blank card is worse than rendering one side.
+		 *
+		 * @param pair
 		 */
 		sidesOf(pair) {
 			return [pair.firstId, pair.secondId]

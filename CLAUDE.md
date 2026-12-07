@@ -29,9 +29,13 @@ passed. `.claude/skills/slice/SKILL.md` § 7 has the landing sequence.
 
 CI runs on every pull request, with no path filter (`.github/workflows/ci.yml`): the PHP tests
 and lint, the JS lint and tests, the org's shared style check (the `style` job, pinned by commit
-SHA: no literal colour, no font size in px, no plain `<button>`), and one instance job that brings up the throwaway instance and
+SHA; `style-check.yml`'s opening comment in APS-Conecta/.github says what it flags, and it is the
+only theme check), and one instance job that brings up the throwaway instance and
 runs the OpenAPI no-drift check, the integration suite and the browser gate on it. The release
 workflow builds and packs the bundle on every pull request too (`.github/workflows/release.yml`).
+
+Code style is one standard tool per language (rule 13 of «Estándares de código»): the Makefile's
+`lint-js` (JS and Vue) and `style` (PHP, Python, shell) check it, and `format` applies it.
 
 ## Agent skills
 

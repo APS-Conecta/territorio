@@ -77,6 +77,7 @@ jobs:
       - name: Unit tests
         run: make test
 
+      # make lint also checks the PHP, Python and shell code style (its prerequisite, style).
       - name: Lint
         run: make lint
 
@@ -94,9 +95,9 @@ jobs:
 
       - run: npm ci
 
-      # One rule that matters: a name used but never imported. `listFor` was called in
-      # App.vue with no import and took the whole Datos column down, past a green build
-      # and three green suites — none of which loads a component.
+      # Nextcloud's ESLint config over the repository, and a name used but never imported fails:
+      # `listFor` was called in App.vue with no import and took the whole Datos column down, past a
+      # green build and three green suites, none of which loads a component.
       - name: Lint
         run: make lint-js
 
@@ -112,10 +113,10 @@ jobs:
       - name: Every shipped package is attributed
         run: make notices
 
-  # The org's shared style check over the whole app: no literal colour, no font size in px and no
-  # plain <button>. Pinned by commit SHA, as its header asks.
+  # The org's shared style check over the whole app, the only theme check (spec APS-Conecta/ia#110):
+  # style-check.yml's opening comment says what it flags. Pinned by commit SHA, as that comment asks.
   style:
-    uses: APS-Conecta/.github/.github/workflows/style-check.yml@5d3e0c9c180e5204c978e48b92dd3e4908955a0b # 2026-11-26
+    uses: APS-Conecta/.github/.github/workflows/style-check.yml@56370c5112d29bff0127b8edd7c718c6b4aa4daf # 2026-12-07
     permissions:
       contents: read
 

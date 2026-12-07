@@ -30,6 +30,14 @@ The basemap is OpenStreetMap's tile service, used as its Tile Usage Policy asks 
 - CI runs the org's shared style check over the whole app, pinned by commit SHA, so a literal
   colour, a font size in px or a plain `<button>` fails the pull request. The app icon is the
   Material Design Icons `map` glyph, white and black, on MDI's 24-unit grid (#267).
+- Code style is one standard tool per language (rule 13 of «Estándares de código»): Nextcloud's
+  ESLint config for JS and Vue, Nextcloud's coding standard through php-cs-fixer for PHP, ruff for
+  Python and shellcheck for shell, checked in CI's PHP and JS lint steps, and one reformat by
+  those tools. The shared style check runs at the pin that also flags CSS colour names and font
+  families. The bundle: `territorio-main.js` 1789533 → 1794366 bytes and `territorio-admin.js`
+  271165 → 271195 bytes, from the reformatted sources (the styles' inline source maps carry them)
+  and `semver` 7.8.5 → 7.8.6, which the ESLint config's install hoisted for `@nextcloud/event-bus`
+  (#280).
 - **First signed release (0.80.0).** Releases are built and signed by the org's shared
   workflow (instalador #31), called from `.github/workflows/release.yml` pinned by commit
   SHA: a pull request builds the frontend and packs the tarball; a `v*` tag — which must

@@ -1,4 +1,4 @@
-# Local test image: PHP 8.3 CLI + composer, nothing else.
+# Local test image: PHP 8.3 CLI + composer, and rule 13's Python and shell tools.
 #
 # The tested core deliberately depends on no OCP class, so PHPUnit needs no
 # Nextcloud. Anything that must touch IAppConfig, QBMapper or occ runs against
@@ -15,4 +15,7 @@ FROM php:8.3-cli
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/bin/
 RUN install-php-extensions zip intl
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+# Rule 13's Python and shell tools (make style), each pinned to a release and its sha256 digest.
+COPY --from=ghcr.io/astral-sh/ruff:0.17.6@sha256:2671e9bf3e50c24a88e731f209f9bf01c0360da6857ae36bca680b222efc3528 /ruff /usr/local/bin/ruff
+COPY --from=koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 /bin/shellcheck /usr/local/bin/shellcheck
 WORKDIR /app

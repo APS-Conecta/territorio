@@ -23,6 +23,7 @@ dist/
 build/
 coverage/
 .phpunit.cache/
+/.php-cs-fixer.cache
 
 .env
 .env.*

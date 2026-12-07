@@ -132,8 +132,10 @@ comuna's (`occ territorio:import … --boundary`, above) fills this search and t
 
     make test             # PHP unit tests in a bare container — no Nextcloud needed
     make test-js          # the frontend's pure logic (filters, counts) — vitest
-    make lint             # php -l over lib/, tests/ and tools/, plus the Category ramp's contrast and separation
-    make lint-js          # eslint over src/ and tests/js — one rule: nothing undefined
+    make lint             # make style, php -l over lib/, tests/ and tools/, plus the Category ramp's contrast and separation
+    make lint-js          # Nextcloud's ESLint config over the repository; nothing undefined
+    make style            # PHP, Python and shell code style: php-cs-fixer, ruff, shellcheck
+    make format           # apply the code style: eslint --fix, php-cs-fixer, ruff
     make test-browser     # drive the running app with Playwright (needs instance-up + build)
     npm install           # once
     make build            # webpack → js/territorio-{main,admin}.js
@@ -162,8 +164,8 @@ Four suites, on purpose:
   is the failure it is here to catch. Needs `make instance-up` and a current `make build`.
 
 CI (`.github/workflows/ci.yml`) runs the suites and linters above on every pull request, and the org's shared style
-check, its `style` job, pinned by commit SHA: a literal colour, a font size in px or a plain
-`<button>` in the app's styles and templates fails it.
+check, its `style` job, pinned by commit SHA; `style-check.yml`'s opening comment in APS-Conecta/.github says what it
+flags.
 
 ### Two traps worth knowing
 

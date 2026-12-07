@@ -31,6 +31,7 @@
 - /phpunit.xml
 - /phpunit.integration.xml
 - /eslint.config.mjs
+- /ruff.toml
 - /vitest.config.mjs
 - /webpack.config.js
 - /Dockerfile.test

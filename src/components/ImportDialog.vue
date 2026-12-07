@@ -242,7 +242,9 @@ export default {
 		 */
 		summary() {
 			const r = this.result
-			if (r.reviewed) return `${r.created} creados, ${r.updated} actualizados, ${r.skipped} omitidos por selección. Puede deshacer el lote desde Importaciones recientes.`
+			if (r.reviewed) {
+				return `${r.created} creados, ${r.updated} actualizados, ${r.skipped} omitidos por selección. Puede deshacer el lote desde Importaciones recientes.`
+			}
 			return `${r.created} creados, ${r.updated} actualizados, ${r.unchanged} sin cambios, `
 				+ `${r.skipped} omitidos por edición local, ${r.duplicates} duplicados en el archivo, `
 				+ `${r.unsupported} con geometría no soportada.`

@@ -145,7 +145,9 @@ export default {
 	methods: {
 		startReview(pair, survivorId) {
 			const sides = this.sidesOf(pair)
-			if (sides.length !== 2) return
+			if (sides.length !== 2) {
+				return
+			}
 			const survivor = sides.find((side) => side.id === survivorId)
 			const other = sides.find((side) => side.id !== survivorId)
 			this.review = {
@@ -156,8 +158,12 @@ export default {
 		},
 
 		fieldValue(side, key) {
-			if (key === 'subcategoryId') return this.labelFor(side)
-			if (key === 'geometry') return side.geometry ? JSON.stringify(side.geometry.coordinates) : 'Sin ubicación'
+			if (key === 'subcategoryId') {
+				return this.labelFor(side)
+			}
+			if (key === 'geometry') {
+				return side.geometry ? JSON.stringify(side.geometry.coordinates) : 'Sin ubicación'
+			}
 			return side[key] || 'Sin información'
 		},
 

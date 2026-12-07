@@ -55,7 +55,11 @@ export function blockOsm(target) {
 		Object.defineProperty(HTMLImageElement.prototype, 'src', {
 			...src,
 			set(value) {
-				return isOsm(value) ? refuse(value) : src.set.call(this, value)
+				if (isOsm(value)) {
+					refuse(value)
+				} else {
+					src.set.call(this, value)
+				}
 			},
 		})
 	}

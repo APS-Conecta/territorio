@@ -124,6 +124,8 @@ describe('CHILE_BOUNDS', () => {
 		expect(Object.isFrozen(CHILE_BOUNDS)).toBe(true)
 		expect(Object.isFrozen(CHILE_BOUNDS[0])).toBe(true)
 		expect(Object.isFrozen(CHILE_BOUNDS[1])).toBe(true)
-		expect(() => { CHILE_BOUNDS[0][0] = 0 }).toThrow(TypeError)
+		expect(() => {
+			CHILE_BOUNDS[0][0] = 0
+		}).toThrow(TypeError)
 	})
 })

@@ -257,7 +257,7 @@ function wrote(entry, field) {
  * no date in it is better than one with a wrong date.
  */
 function said(changedAt) {
-	if (changedAt == null) {
+	if (changedAt === null || changedAt === undefined) {
 		return ''
 	}
 

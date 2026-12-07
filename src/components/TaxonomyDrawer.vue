@@ -19,15 +19,15 @@
 					:filter="filter"
 					:error="error"
 					:notice="notice"
-					@clear-taxonomy-message="$emit('clear-taxonomy-message')"
-					@toggle-category="$emit('toggle-category', $event)"
-					@toggle-subcategory="$emit('toggle-subcategory', $event)"
+					@clear-taxonomy-message="$emit('clearTaxonomyMessage')"
+					@toggle-category="$emit('toggleCategory', $event)"
+					@toggle-subcategory="$emit('toggleSubcategory', $event)"
 					@reset="$emit('reset')"
 					@rename="$emit('rename', $event)"
-					@add-category="$emit('add-category', $event)"
-					@add-subcategory="$emit('add-subcategory', $event)"
+					@add-category="$emit('addCategory', $event)"
+					@add-subcategory="$emit('addSubcategory', $event)"
 					@remove="$emit('remove', $event)"
-					@choose-glyph="$emit('choose-glyph', $event)" />
+					@choose-glyph="$emit('chooseGlyph', $event)" />
 			</div>
 		</div>
 	</div>
@@ -51,15 +51,15 @@ export default {
 
 	emits: [
 		'close',
-		'clear-taxonomy-message',
-		'toggle-category',
-		'toggle-subcategory',
+		'clearTaxonomyMessage',
+		'toggleCategory',
+		'toggleSubcategory',
 		'reset',
 		'rename',
-		'add-category',
-		'add-subcategory',
+		'addCategory',
+		'addSubcategory',
 		'remove',
-		'choose-glyph',
+		'chooseGlyph',
 	],
 }
 </script>

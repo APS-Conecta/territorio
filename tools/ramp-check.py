@@ -86,7 +86,7 @@ def _to_hex(linear):
         channel = max(0.0, min(1.0, channel))
         srgb = 12.92 * channel if channel <= 0.0031308 else 1.055 * channel ** (1 / 2.4) - 0.055
         return round(max(0.0, min(1.0, srgb)) * 255)
-    return '#%02x%02x%02x' % tuple(encode(c) for c in linear)
+    return '#{:02x}{:02x}{:02x}'.format(*tuple(encode(c) for c in linear))
 
 
 def relative_luminance(hex_colour):
@@ -316,9 +316,9 @@ def neutral_failures(neutral, javascript):
         return ['no NEUTRAL found in the seed — the constant or the regex reading it has drifted']
 
     if neutral != javascript['DEFAULT_SECTOR_COLOUR']:
-        return [f'the seed gives an exhausted-spares Category {neutral} while src/taxonomy.js '
+        return [(f'the seed gives an exhausted-spares Category {neutral} while src/taxonomy.js '
                 f"calls the neutral {javascript['DEFAULT_SECTOR_COLOUR']}: the panel compares "
-                f'against the second, so it would never explain the first (ADR-0017)']
+                f'against the second, so it would never explain the first (ADR-0017)')]
 
     return []
 
@@ -357,7 +357,7 @@ def spare_failures(spares, taken):
                                 for other, colour in enumerate(spares) if other > index]
         failures += gate_failures(name, spare, others)
 
-        lightness, chroma, hue = oklch(spare)
+        _lightness, chroma, hue = oklch(spare)
         if chroma > SPARE_CHROMA + SPARE_CHROMA_TOLERANCE:
             failures.append(f'{name} {spare}: chroma {chroma:.3f} is above {SPARE_CHROMA} — '
                             'ADR-0013 forbids raising it to make room')

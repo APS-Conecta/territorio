@@ -34,7 +34,7 @@ export function filterInventory(inventory, filter) {
 		&& (!filter.subcategoryId || String(feature.subcategoryId) === String(filter.subcategoryId))
 		&& (!filter.kind || feature.kind === filter.kind)
 		&& (!filter.location || (filter.location === 'located'
-			? feature.geometry != null
+			? feature.geometry !== null && feature.geometry !== undefined
 			: locationOf(feature, inventory) === filter.location))
 		&& selectedAreas.every(area => area && intersectsArea(feature.geometry, area.geometry)))
 }
@@ -43,8 +43,12 @@ export function analysisSummary(inventory, features) {
 	const locations = { located: 0, missing: 0, outside: 0, unassessed: 0 }
 	for (const feature of features) {
 		const status = locationOf(feature, inventory)
-		if (status !== 'missing') locations.located++
-		if (status in locations) locations[status]++
+		if (status !== 'missing') {
+			locations.located++
+		}
+		if (status in locations) {
+			locations[status]++
+		}
 	}
 	return {
 		...countsFor(features, inventory.categories),
@@ -88,8 +92,12 @@ export function analysisChips(inventory, filter) {
 }
 
 function locationOf(feature, inventory) {
-	if (feature.geometry == null) return 'missing'
-	const sectors = inventory.sectors.filter(sector => sector.geometry != null)
-	if (sectors.length === 0) return 'unassessed'
+	if (feature.geometry === null || feature.geometry === undefined) {
+		return 'missing'
+	}
+	const sectors = inventory.sectors.filter(sector => sector.geometry !== null && sector.geometry !== undefined)
+	if (sectors.length === 0) {
+		return 'unassessed'
+	}
 	return sectors.some(sector => intersectsArea(feature.geometry, sector.geometry)) ? 'inside' : 'outside'
 }

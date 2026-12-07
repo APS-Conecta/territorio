@@ -82,7 +82,7 @@
 				<NcCheckboxRadioSwitch v-for="division in divisions"
 					:key="division.id"
 					:model-value="isVisible(division.id)"
-					@update:model-value="$emit('toggle-subcategory', division.id)">
+					@update:model-value="$emit('toggleSubcategory', division.id)">
 					{{ division.label }}
 				</NcCheckboxRadioSwitch>
 				<!--
@@ -115,7 +115,7 @@
 					<span class="territorio-capas__check" @click.stop>
 						<NcCheckboxRadioSwitch :model-value="stateOf(category) !== 'none'"
 							:indeterminate="stateOf(category) === 'some'"
-							@update:model-value="$emit('toggle-category', category)" />
+							@update:model-value="$emit('toggleCategory', category)" />
 					</span>
 					<!--
 						The swatch IS the control while the tree edits (#46). A clinic
@@ -268,7 +268,7 @@
 							@blur="cancel">
 						<template v-else>
 							<NcCheckboxRadioSwitch :model-value="isVisible(subcategory.id)"
-								@update:model-value="$emit('toggle-subcategory', subcategory.id)">
+								@update:model-value="$emit('toggleSubcategory', subcategory.id)">
 								{{ subcategory.label }}
 							</NcCheckboxRadioSwitch>
 							<NcButton v-if="crud" class="territorio-capas__rename"
@@ -473,15 +473,15 @@ export default {
 	},
 
 	emits: [
-		'toggle-category',
-		'toggle-subcategory',
+		'toggleCategory',
+		'toggleSubcategory',
 		'reset',
 		'rename',
-		'add-category',
-		'add-subcategory',
+		'addCategory',
+		'addSubcategory',
 		'remove',
-		'choose-glyph',
-		'clear-taxonomy-message',
+		'chooseGlyph',
+		'clearTaxonomyMessage',
 	],
 
 	data() {
@@ -619,7 +619,7 @@ export default {
 		 * says.
 		 */
 		async startPicking(category) {
-			this.$emit('clear-taxonomy-message')
+			this.$emit('clearTaxonomyMessage')
 			if (category !== null) {
 				this.editing = null
 			}
@@ -665,7 +665,7 @@ export default {
 
 				return
 			}
-			this.$emit('choose-glyph', { categorySlug: target.slug, glyph })
+			this.$emit('chooseGlyph', { categorySlug: target.slug, glyph })
 		},
 
 		/**
@@ -695,7 +695,7 @@ export default {
 		 * it on success.
 		 */
 		open(key, label) {
-			this.$emit('clear-taxonomy-message')
+			this.$emit('clearTaxonomyMessage')
 			this.confirming = null
 			this.picking = null
 			// With `picking`, and here rather than in `startAddCategory()`: a
@@ -751,14 +751,14 @@ export default {
 			this.editing = null
 			this.picking = null
 			this.draftGlyph = null
-			this.$emit('add-category', { label, glyph })
+			this.$emit('addCategory', { label, glyph })
 		},
 
 		/** Only the name goes up; the server derives the slug (#40). */
 		commitAdd(category) {
 			const label = this.draftLabel
 			this.editing = null
-			this.$emit('add-subcategory', { categorySlug: category.slug, label })
+			this.$emit('addSubcategory', { categorySlug: category.slug, label })
 		},
 
 		/**
@@ -771,7 +771,7 @@ export default {
 		 * something else reads as a refusal of this.
 		 */
 		startRemove(category, subcategory = null) {
-			this.$emit('clear-taxonomy-message')
+			this.$emit('clearTaxonomyMessage')
 			this.editing = null
 			this.confirming = this.keyOf(category, subcategory)
 		},
@@ -785,7 +785,7 @@ export default {
 		},
 
 		cancelRemove() {
-			this.$emit('clear-taxonomy-message')
+			this.$emit('clearTaxonomyMessage')
 			this.confirming = null
 		},
 
@@ -807,7 +807,7 @@ export default {
 		},
 
 		cancel() {
-			this.$emit('clear-taxonomy-message')
+			this.$emit('clearTaxonomyMessage')
 			this.editing = null
 			// The grid is only ever open beside a field when the two are halves of
 			// one answer, so abandoning the field abandons the mark with it.

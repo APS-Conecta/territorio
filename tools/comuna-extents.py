@@ -56,10 +56,10 @@ POLYGON = 5  # shapefile shape type
 # row cannot fix it. A place must be inside its part: boundaries are drawn at the
 # waterline, so take the point a little inland and check it with contains().
 EXTRA_PLACES = {
-    '10210': ('Achao, the capital, is on the largest island, but the register puts 2 of 10 posts on a smaller one; '
-              'with Achao the two tie and the larger wins', [(-73.4936, -42.4719)]),
-    '12201': ('Puerto Williams is on Navarino and the register has no post in the comuna, so Hoste would win; '
-              'the point is 700 m inland of the town', [(-67.6167, -54.9400)]),
+    '10210': (('Achao, the capital, is on the largest island, but the register puts 2 of 10 posts on a smaller one; '
+              'with Achao the two tie and the larger wins'), [(-73.4936, -42.4719)]),
+    '12201': (('Puerto Williams is on Navarino and the register has no post in the comuna, so Hoste would win; '
+              'the point is 700 m inland of the town'), [(-67.6167, -54.9400)]),
 }
 
 
@@ -75,7 +75,7 @@ def read_boundary_zip(path, expected=ZIP_SHA256):
         data = f.read()
     actual = hashlib.sha256(data).hexdigest()
     if actual != expected:
-        raise Refused('%s is not the pinned file: sha256 %s, expected %s' % (path, actual, expected))
+        raise Refused('{} is not the pinned file: sha256 {}, expected {}'.format(path, actual, expected))
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         return z.read(SHP_MEMBER), z.read(DBF_MEMBER)
 
@@ -115,9 +115,9 @@ def read_shp(data):
         if struct.unpack('<i', body[:4])[0] != POLYGON:
             raise Refused('a record is not a polygon')
         n_parts, n_points = struct.unpack('<2i', body[36:44])
-        starts = struct.unpack('<%di' % n_parts, body[44:44 + 4 * n_parts])
+        starts = struct.unpack(f'<{n_parts}i', body[44:44 + 4 * n_parts])
         at = 44 + 4 * n_parts
-        flat = struct.unpack('<%dd' % (2 * n_points), body[at:at + 16 * n_points])
+        flat = struct.unpack(f'<{2 * n_points}d', body[at:at + 16 * n_points])
         ends = starts[1:] + (n_points,)
         records.append([list(zip(flat[2 * a:2 * b:2], flat[2 * a + 1:2 * b:2])) for a, b in zip(starts, ends)])
     return records
@@ -184,34 +184,35 @@ def build_table(shp, dbf, cuts, points_by_cut, extra=EXTRA_PLACES):
     """CUT -> name, box of the chosen part, box of the plain largest part."""
     names, records = read_dbf(dbf), read_shp(shp)
     if len(names) != len(records):
-        raise Refused('%d attribute rows for %d shapes' % (len(names), len(records)))
+        raise Refused(f'{len(names)} attribute rows for {len(records)} shapes')
     table = {}
     for row, rings in zip(names, records):
         cut = row['CUT_COM']
         if cut in table:
-            raise Refused('comuna %s appears twice' % cut)
+            raise Refused('comuna {} appears twice'.format(cut))
         parts = outer_rings(rings)
         if not parts:
-            raise Refused('comuna %s has no outer ring' % cut)
+            raise Refused('comuna {} has no outer ring'.format(cut))
         table[cut] = {
             'name': row['COMUNA'],
             'box': outward_box(choose_part(parts, points_by_cut.get(cut, []) + extra.get(cut, ('', []))[1])),
             'largest_box': outward_box(max(parts, key=lambda r: abs(signed_area(r)))),
         }
     if sorted(table) != sorted(cuts):
-        raise Refused('the boundary file and the CUT list differ: only in the file %s, only in the list %s'
-                      % (sorted(set(table) - set(cuts)), sorted(set(cuts) - set(table))))
+        raise Refused('the boundary file and the CUT list differ: only in the file {}, only in the list {}'.format(sorted(set(table) - set(cuts)), sorted(set(cuts) - set(table))))
     return table
 
 
 # ---- writing the table ----------------------------------------------------
 
 def render(table, register_sha, register_count, extra=EXTRA_PLACES):
-    rows = ''.join('\t\t%r => [%s], // %s\n' % (cut, ', '.join(table[cut]['box']), table[cut]['name'])
+    rows = ''.join('\t\t{!r} => [{}], // {}\n'.format(cut, ', '.join(table[cut]['box']), table[cut]['name'])
                    for cut in sorted(table))
-    placed = ''.join(' *           %s %s: %s\n' % (cut, table[cut]['name'], extra[cut][0])
+    placed = ''.join(' *           {} {}: {}\n'.format(cut, table[cut]['name'], extra[cut][0])
                      for cut in sorted(extra) if cut in table)
-    return '''<?php
+    # The template is PHP source, whose every brace a format string would double: hence the % and its noqa.
+    return (
+        '''<?php
 
 declare(strict_types=1);
 
@@ -250,8 +251,10 @@ final class ComunaExtentTable {
 \tpublic const BY_CUT = [
 %(rows)s\t];
 }
-''' % {'id': ZIP_ID, 'origin': ZIP_ORIGIN, 'sha': ZIP_SHA256, 'n': len(table),
-       'rsha': register_sha, 'rn': register_count, 'rows': rows, 'placed': placed}
+'''  # noqa: UP031
+        % {'id': ZIP_ID, 'origin': ZIP_ORIGIN, 'sha': ZIP_SHA256, 'n': len(table),
+           'rsha': register_sha, 'rn': register_count, 'rows': rows, 'placed': placed}
+    )
 
 
 # ---- the self-test --------------------------------------------------------
@@ -274,7 +277,7 @@ def _shp(records):
             at += len(ring)
         xs, ys = [p[0] for p in points], [p[1] for p in points]
         content = (struct.pack('<i4d2i', 5, min(xs), min(ys), max(xs), max(ys), len(rings), len(points))
-                   + struct.pack('<%di' % len(rings), *starts)
+                   + struct.pack(f'<{len(rings)}i', *starts)
                    + b''.join(struct.pack('<2d', *p) for p in points))
         body += struct.pack('>2i', number, len(content) // 2) + content
     head = struct.pack('>7i', 9994, 0, 0, 0, 0, 0, (100 + len(body)) // 2) + struct.pack('<2i', 1000, 5)
@@ -406,16 +409,16 @@ def main():
 
     if args.check:
         if Path(args.out).read_text(encoding='utf-8') != text:
-            print('%s is out of date: regenerate it' % args.out, file=sys.stderr)
+            print('{} is out of date: regenerate it'.format(args.out), file=sys.stderr)
             return 1
-        print('%s is up to date (%d comunas)' % (args.out, len(table)))
+        print(f'{args.out} is up to date ({len(table)} comunas)')
         return 0
     Path(args.out).write_text(text, encoding='utf-8', newline='\n')
-    print('wrote %s: %d comunas' % (args.out, len(table)))
+    print(f'wrote {args.out}: {len(table)} comunas')
     for cut in sorted(table):
         row = table[cut]
         if row['box'] != row['largest_box']:
-            print('not the largest part: %s %s %s -> %s' % (cut, row['name'], row['largest_box'], row['box']))
+            print('not the largest part: {} {} {} -> {}'.format(cut, row['name'], row['largest_box'], row['box']))
     return 0
 
 
@@ -423,5 +426,5 @@ if __name__ == '__main__':
     try:
         sys.exit(main())
     except (Refused, OSError) as e:
-        print('refused: %s' % e, file=sys.stderr)
+        print('refused: {}'.format(e), file=sys.stderr)
         sys.exit(1)

@@ -9,7 +9,7 @@
 			<div class="territorio-analisis__actions">
 				<NcButton @click="$emit('back')">Volver al mapa</NcButton>
 				<NcButton :disabled="summary.total === 0" @click="$emit('export')">Exportar resultados</NcButton>
-				<NcButton variant="primary" :disabled="summary.total === 0" @click="$emit('show-map')">Ver en el mapa</NcButton>
+				<NcButton variant="primary" :disabled="summary.total === 0" @click="$emit('showMap')">Ver en el mapa</NcButton>
 			</div>
 		</header>
 
@@ -167,7 +167,7 @@ export default {
 		summary: { type: Object, required: true },
 		filter: { type: Object, required: true },
 	},
-	emits: ['update:filter', 'back', 'show-map', 'export'],
+	emits: ['update:filter', 'back', 'showMap', 'export'],
 	computed: {
 		kinds() { return ANALYSIS_KINDS },
 		locations() { return ANALYSIS_LOCATIONS },
@@ -183,7 +183,9 @@ export default {
 	methods: {
 		update(key, value) {
 			const filter = { ...this.filter, [key]: value }
-			if (key === 'categoryId') filter.subcategoryId = ''
+			if (key === 'categoryId') {
+				filter.subcategoryId = ''
+			}
 			this.$emit('update:filter', filter)
 		},
 		selectSubcategory(categoryId, subcategoryId) {

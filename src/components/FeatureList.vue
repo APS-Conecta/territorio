@@ -56,7 +56,7 @@
 			</label>
 			<label v-if="sectors.length > 0" class="territorio-list__sort-label">
 				<span>Sector:</span>
-				<select :value="sectorId" @change="$emit('update:sector-id', $event.target.value)" class="territorio-list__select">
+				<select :value="sectorId" @change="$emit('update:sectorId', $event.target.value)" class="territorio-list__select">
 					<option value="">Todos</option>
 					<option v-for="sec in sectors" :key="sec.id" :value="sec.id">
 						{{ sec.name }}
@@ -164,7 +164,7 @@ export default {
 		sectorId: { type: [String, Number], default: '' },
 	},
 
-	emits: ['select', 'create', 'import', 'export', 'retry', 'update:showRetired', 'update:query', 'update:sector-id'],
+	emits: ['select', 'create', 'import', 'export', 'retry', 'update:showRetired', 'update:query', 'update:sectorId'],
 
 	data() {
 		return {

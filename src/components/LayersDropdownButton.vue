@@ -25,13 +25,13 @@
 					<NcButton class="territorio-layers-panel__action"
 						variant="tertiary"
 						size="small"
-						@click="$emit('select-all')">
+						@click="$emit('selectAll')">
 						Todas
 					</NcButton>
 					<NcButton class="territorio-layers-panel__action"
 						variant="tertiary"
 						size="small"
-						@click="$emit('clear-all')">
+						@click="$emit('clearAll')">
 						Limpiar
 					</NcButton>
 				</div>
@@ -64,7 +64,7 @@
 					<input type="checkbox"
 						class="territorio-layers-item__checkbox"
 						:checked="!filter.hidden.has(division.id)"
-						@change="$emit('toggle-division', division.id)">
+						@change="$emit('toggleDivision', division.id)">
 					<span class="territorio-layers-item__label">{{ division.label }}</span>
 				</label>
 			</div>
@@ -104,7 +104,7 @@ export default {
 		},
 	},
 
-	emits: ['toggle-category', 'toggle-division', 'select-all', 'clear-all', 'open-taxonomy-drawer'],
+	emits: ['toggleCategory', 'toggleDivision', 'selectAll', 'clearAll', 'openTaxonomyDrawer'],
 
 	data() {
 		return {
@@ -152,7 +152,7 @@ export default {
 		},
 
 		onToggleCategory(cat, event) {
-			this.$emit('toggle-category', cat)
+			this.$emit('toggleCategory', cat)
 			// A partly hidden category shows ticked and a click reveals the rest, so
 			// the box ends where it started and Vue sees no change to patch: put the
 			// DOM back to what the filter says once it has caught up.
@@ -163,7 +163,7 @@ export default {
 
 		openManager() {
 			this.isOpen = false
-			this.$emit('open-taxonomy-drawer')
+			this.$emit('openTaxonomyDrawer')
 		},
 	},
 }

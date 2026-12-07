@@ -46,7 +46,7 @@
 				:variant="pane === 'mapa' ? 'secondary' : 'tertiary'"
 				size="small"
 				:aria-selected="pane === 'mapa' ? 'true' : 'false'"
-				@click="$emit('change-pane', 'mapa')">
+				@click="$emit('changePane', 'mapa')">
 				Mapa
 			</NcButton>
 			<NcButton role="tab"
@@ -55,7 +55,7 @@
 				:variant="pane === 'indice' ? 'secondary' : 'tertiary'"
 				size="small"
 				:aria-selected="pane === 'indice' ? 'true' : 'false'"
-				@click="$emit('change-pane', 'indice')">
+				@click="$emit('changePane', 'indice')">
 				Índice
 			</NcButton>
 			<NcButton role="tab"
@@ -64,7 +64,7 @@
 				:variant="pane === 'analisis' ? 'secondary' : 'tertiary'"
 				size="small"
 				:aria-selected="pane === 'analisis' ? 'true' : 'false'"
-				@click="$emit('change-pane', 'analisis')">
+				@click="$emit('changePane', 'analisis')">
 				Análisis
 			</NcButton>
 			<NcButton role="tab"
@@ -73,7 +73,7 @@
 				:variant="pane === 'duplicados' ? 'secondary' : 'tertiary'"
 				size="small"
 				:aria-selected="pane === 'duplicados' ? 'true' : 'false'"
-				@click="$emit('change-pane', 'duplicados')">
+				@click="$emit('changePane', 'duplicados')">
 				Posibles duplicados
 			</NcButton>
 		</div>
@@ -161,7 +161,7 @@ export default {
 		streetsLoaded: { type: Boolean, default: false },
 	},
 
-	emits: ['update:modelValue', 'change-pane', 'select-asset', 'select-street', 'clear'],
+	emits: ['update:modelValue', 'changePane', 'selectAsset', 'selectStreet', 'clear'],
 
 	data() {
 		return {
@@ -276,9 +276,9 @@ export default {
 		chooseResult(result) {
 			this.isFocused = false
 			if (result.kind === 'asset') {
-				this.$emit('select-asset', result)
+				this.$emit('selectAsset', result)
 			} else {
-				this.$emit('select-street', result)
+				this.$emit('selectStreet', result)
 			}
 		},
 	},

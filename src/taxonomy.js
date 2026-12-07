@@ -167,31 +167,6 @@ export function boundsOfRecords(features) {
 	return boundsWhere(features, () => true)
 }
 
-function boundsWhere(features, keep) {
-	const extent = new Extent()
-
-	features.forEach((feature) => {
-		if (feature.geometry && keep(feature)) {
-			extent.stretch(feature.geometry.coordinates)
-		}
-	})
-
-	return extent.bounds()
-}
-
-/**
- * The extent of one record's geometry, `[[south, west], [north, east]]`, or null
- * when it has no positions to measure (no geometry, or a `coordinates: null`).
- * A Point answers with a zero-size box, so the caller decides whether that is a
- * place to pan to or an area to fit.
- */
-export function boundsOfGeometry(geometry) {
-	const extent = new Extent()
-	extent.stretch(geometry?.coordinates)
-
-	return extent.bounds()
-}
-
 class Extent {
 	constructor() {
 		this.south = Infinity
@@ -226,6 +201,31 @@ class Extent {
 	bounds() {
 		return this.south === Infinity ? null : [[this.south, this.west], [this.north, this.east]]
 	}
+}
+
+function boundsWhere(features, keep) {
+	const extent = new Extent()
+
+	features.forEach((feature) => {
+		if (feature.geometry && keep(feature)) {
+			extent.stretch(feature.geometry.coordinates)
+		}
+	})
+
+	return extent.bounds()
+}
+
+/**
+ * The extent of one record's geometry, `[[south, west], [north, east]]`, or null
+ * when it has no positions to measure (no geometry, or a `coordinates: null`).
+ * A Point answers with a zero-size box, so the caller decides whether that is a
+ * place to pan to or an area to fit.
+ */
+export function boundsOfGeometry(geometry) {
+	const extent = new Extent()
+	extent.stretch(geometry?.coordinates)
+
+	return extent.bounds()
 }
 
 /**

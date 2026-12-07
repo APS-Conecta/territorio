@@ -113,7 +113,7 @@ export default {
 		placing: { type: Boolean, default: false },
 	},
 
-	emits: ['select', 'map-click', 'draw', 'reshape', 'pick', 'view-changed', 'draw-mode-change'],
+	emits: ['select', 'mapClick', 'draw', 'reshape', 'pick', 'viewChanged', 'drawModeChange'],
 
 	/**
 	 * The Leaflet handles, deliberately NOT in data().
@@ -378,7 +378,7 @@ export default {
 				return
 			}
 
-			this.$emit('map-click', { lat, lon })
+			this.$emit('mapClick', { lat, lon })
 		},
 
 		/**
@@ -589,10 +589,10 @@ export default {
 			// instead of two layers to keep in step — and if the parent refuses the
 			// draft, nothing is left stranded on the map.
 			this.map.on('pm:drawstart', () => {
-				this.$emit('draw-mode-change', true)
+				this.$emit('drawModeChange', true)
 			})
 			this.map.on('pm:drawend', () => {
-				this.$emit('draw-mode-change', false)
+				this.$emit('drawModeChange', false)
 			})
 			this.map.on('pm:create', ({ layer }) => {
 				const geometry = layer.toGeoJSON().geometry
@@ -605,7 +605,7 @@ export default {
 		announceView() {
 			const bounds = this.map.getBounds()
 
-			this.$emit('view-changed', {
+			this.$emit('viewChanged', {
 				south: bounds.getSouth(),
 				west: bounds.getWest(),
 				north: bounds.getNorth(),

@@ -120,6 +120,7 @@ licence() {
 		printf 'NOT RESOLVED HERE — inlined only, licence read from the package itself'
 		return
 	}
+	# shellcheck disable=SC2010 # a package directory's names are plain, and ls sorts them before head takes the first
 	file=$(ls -1 "$dir" | grep -iE '^(mit-)?(licen[sc]e|copying)' | head -1 || true)
 	[ -n "$file" ] || {
 		printf 'MANIFEST-ONLY — no licence file; package.json says %s' \
@@ -127,6 +128,7 @@ licence() {
 		return
 	}
 	# REUSE-style LICENSES/ directory: the file names are the SPDX identifiers.
+	# shellcheck disable=SC2012 # the names are printed, not read back
 	[ -d "$dir/$file" ] && { printf '%s/ — %s' "$file" "$(ls -1 "$dir/$file" | tr '\n' ' ')"; return; }
 	printf '%s — %s' "$file" "$(grep -m1 -v '^[[:space:]]*$' "$dir/$file" | sed 's/^[[:space:]]*//' | cut -c1-60)"
 }
@@ -149,6 +151,7 @@ echo "No module of its own — found by a literal-byte probe:"
 : > "$work/probe-failed"
 printf '%s\n' "$PROBES" | while read -r pkg file; do
 	[ -n "$pkg" ] || continue
+	# shellcheck disable=SC2062 # the patterns come from stdin (-f -); js/*.js are the files searched
 	if probe_forms "$file" | grep -q -F -f - js/*.js; then
 		printf '  %-34s %s\n' "$pkg" "$(licence "$pkg")"
 		printf '%s\n' "$pkg" >> "$work/probed"
@@ -176,6 +179,7 @@ ship_count=$(wc -l < "$work/ship")
 # packages too — the sentence about geoman's inlined seven names exactly the seven that reach
 # the bundle only through the inlined path, the ones nothing else can see — so a plain
 # `grep -F` for the name still passes with all seven rows deleted. Parse the Component column.
+# shellcheck disable=SC2016 # the backticks are Markdown code spans, not a command substitution
 sed -n 's/^| [^|]* | `\([^`]*\)` |.*/\1/p' "$NOTICES" | sort -u > "$work/attributed"
 comm -23 "$work/ship" "$work/attributed" > "$work/missing"
 named=$((ship_count - $(wc -l < "$work/missing")))

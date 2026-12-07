@@ -37,7 +37,9 @@ function pathsOf(geometry) {
 function pathsIntersect(left, right) {
 	for (let a = 1; a < left.length; a++) {
 		for (let b = 1; b < right.length; b++) {
-			if (segmentsIntersect(left[a - 1], left[a], right[b - 1], right[b])) return true
+			if (segmentsIntersect(left[a - 1], left[a], right[b - 1], right[b])) {
+				return true
+			}
 		}
 	}
 	return false

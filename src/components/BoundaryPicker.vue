@@ -26,7 +26,7 @@
 			<li v-for="group in suggestions" :key="group.name">
 				<NcButton variant="tertiary"
 					:pressed="isPicked(group)"
-					@click="$emit('toggle-group', group.ids)">
+					@click="$emit('toggleGroup', group.ids)">
 					{{ group.name }}
 					<span class="territorio-picker__count">{{ group.ids.length }}</span>
 				</NcButton>
@@ -86,7 +86,7 @@
 				</span>
 				<NcButton variant="tertiary"
 					:aria-label="`Quitar ${row.name} del límite`"
-					@click="$emit('remove-part', row)">
+					@click="$emit('removePart', row)">
 					Quitar
 				</NcButton>
 			</li>
@@ -173,7 +173,7 @@ export default {
 		failed: { type: Boolean, default: false },
 	},
 
-	emits: ['add-note', 'generate', 'remove-part', 'retry', 'toggle-group', 'update:query'],
+	emits: ['addNote', 'generate', 'removePart', 'retry', 'toggleGroup', 'update:query'],
 
 	data() {
 		return { note: '' }
@@ -181,7 +181,7 @@ export default {
 
 	methods: {
 		addNote() {
-			this.$emit('add-note', this.note)
+			this.$emit('addNote', this.note)
 			this.note = ''
 		},
 

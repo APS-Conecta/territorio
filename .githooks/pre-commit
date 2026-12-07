@@ -8,6 +8,7 @@ staged="$(git diff --cached --name-only)"
 blocked="$(printf '%s\n' "$staged" | grep -E '(^|/)(\.env(\..+)?|CREDENTIALS\.local\.md)$|\.(pem|key|p12)$|(^|/)id_rsa' | grep -v -E '(^|/)\.env\.example$' || true)"
 if [ -n "$blocked" ]; then
   echo "pre-commit: refusing to commit secret/ignored file(s):" >&2
+  # shellcheck disable=SC2086 # $blocked splits on purpose: one path per line
   printf '  %s\n' $blocked >&2
   echo "Remove them from the commit (they belong in your gitignored .env / local files)." >&2
   exit 1

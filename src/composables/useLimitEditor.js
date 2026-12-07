@@ -106,7 +106,7 @@ export function keepPickedGeometry(draft, onScreen, ids) {
 		// empty or corrupt arrives decoded to null, and once this runs on
 		// every settle rather than once per pick, writing that would overwrite
 		// a shape already held with nothing.
-		if (geometry != null) {
+		if (geometry !== null && geometry !== undefined) {
 			kept[id] = geometry
 		}
 	})

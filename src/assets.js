@@ -30,7 +30,7 @@ const ALIKE_THRESHOLD = 0.85
  * @return {number} Distance in metres, or Infinity if coordinates are invalid.
  */
 export function metresBetween(lat1, lon1, lat2, lon2) {
-	if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) {
+	if ([lat1, lon1, lat2, lon2].some((value) => value === null || value === undefined)) {
 		return Infinity
 	}
 	// A draft's coordinates are text, and payload() accepts «-33,4489» there.
@@ -58,7 +58,7 @@ export function metresBetween(lat1, lon1, lat2, lon2) {
  * @return {string}
  */
 export function normalizeName(value) {
-	if (value == null) {
+	if (value === null || value === undefined) {
 		return ''
 	}
 	return fold(value)
@@ -148,7 +148,7 @@ function extractCoordinates(item) {
 		return { lat: null, lon: null }
 	}
 	// A draft's coordinates are text fields, and '' is a record that has none.
-	if (item.lat != null && item.lon != null && item.lat !== '' && item.lon !== '') {
+	if (item.lat !== null && item.lat !== undefined && item.lon !== null && item.lon !== undefined && item.lat !== '' && item.lon !== '') {
 		return { lat: item.lat, lon: item.lon }
 	}
 	if (item.geometry?.type === 'Point' && Array.isArray(item.geometry.coordinates)) {
@@ -170,7 +170,7 @@ export function findDuplicateCandidate(draft, existingFeatures = [], options = {
 	const sameBlock = options.sameBlock ?? SAME_BLOCK_METRES
 
 	const draftCoords = extractCoordinates(draft)
-	if (draftCoords.lat == null || draftCoords.lon == null) {
+	if (draftCoords.lat === null || draftCoords.lat === undefined || draftCoords.lon === null || draftCoords.lon === undefined) {
 		return null
 	}
 
@@ -178,7 +178,7 @@ export function findDuplicateCandidate(draft, existingFeatures = [], options = {
 
 	for (const feature of existingFeatures) {
 		// Ignore self comparison when editing
-		if (draft.id != null && feature.id === draft.id) {
+		if (draft.id !== null && draft.id !== undefined && feature.id === draft.id) {
 			continue
 		}
 		// Ignore retired records
@@ -187,7 +187,7 @@ export function findDuplicateCandidate(draft, existingFeatures = [], options = {
 		}
 
 		const featCoords = extractCoordinates(feature)
-		if (featCoords.lat == null || featCoords.lon == null) {
+		if (featCoords.lat === null || featCoords.lat === undefined || featCoords.lon === null || featCoords.lon === undefined) {
 			continue
 		}
 

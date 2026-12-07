@@ -145,7 +145,7 @@ def dismiss_first_run_wizard():
     for args in (["app:disable", "firstrunwizard"],
                  ["user:setting", USER, "firstrunwizard", "show", "0"]):
         try:
-            subprocess.run([*container, *args], capture_output=True, timeout=120)
+            subprocess.run([*container, *args], capture_output=True, timeout=120, check=False)
         except (subprocess.SubprocessError, OSError):
             return
 
@@ -3305,7 +3305,7 @@ def import_dataset(geojson, dataset, boundary):
                  "-u", "www-data", "nextcloud"]
     written = subprocess.run(
         [*container, "sh", "-c", f"cat > /tmp/{dataset}.geojson"],
-        input=geojson.encode(), capture_output=True, timeout=120,
+        input=geojson.encode(), capture_output=True, timeout=120, check=False,
     )
     if written.returncode != 0:
         return False
@@ -3313,7 +3313,7 @@ def import_dataset(geojson, dataset, boundary):
     done = subprocess.run(
         [*container, "php", "occ", "territorio:import", f"/tmp/{dataset}.geojson",
          f"--dataset={dataset}", *(["--boundary"] if boundary else [])],
-        capture_output=True, timeout=300,
+        capture_output=True, timeout=300, check=False,
     )
 
     return done.returncode == 0
@@ -4538,7 +4538,7 @@ def occ_import_names_the_formats_it_takes(failures):
     printed = subprocess.run(
         ["docker", "compose", "-f", "compose.dev.yaml", "exec", "-T", "-u", "www-data",
          "nextcloud", "php", "occ", "territorio:import", "--help"],
-        capture_output=True, timeout=120,
+        capture_output=True, timeout=120, check=False,
     )
     if printed.returncode != 0:
         skip("occ territorio:import --help did not run, so the formats it names are unchecked")
@@ -6559,7 +6559,7 @@ def the_centre_button_brings_the_record_into_view(page, failures):
             to_list(page)
             page.locator(SEARCH).fill(name)
             rows = page.locator(ROWS)
-            if not settles(page, lambda: rows.count() > 0 and name in rows.first.inner_text()):
+            if not settles(page, lambda rows=rows, name=name: rows.count() > 0 and name in rows.first.inner_text()):
                 failures.append(f"{name}: not in the list, so «Centrar» was not checked on it")
                 continue
 
@@ -6568,12 +6568,12 @@ def the_centre_button_brings_the_record_into_view(page, failures):
             before = len(views())
             rows.first.click()
             centre = page.get_by_role("button", name="Centrar", exact=True)
-            if not settles(page, lambda: centre.count() > 0 and centre.first.is_visible(), timeout=5_000):
+            if not settles(page, lambda centre=centre: centre.count() > 0 and centre.first.is_visible(), timeout=5_000):
                 failures.append(f"{name}: the record card shows no «Centrar»")
                 continue
             # Opening the record moves the map too. Let it land: a drag cuts the
             # flight short, and its moveend never comes.
-            settles(page, lambda: len(views()) > before, timeout=5_000)
+            settles(page, lambda before=before: len(views()) > before, timeout=5_000)
 
             # Pressed right of the record, which opens centred, and of the docked
             # panel, which is on the left; dragged left, so the record leaves west.
@@ -6588,7 +6588,7 @@ def the_centre_button_brings_the_record_into_view(page, failures):
                 # Leaflet's inertia flings the map on, for seconds, past the 400 px.
                 page.wait_for_timeout(150)
                 page.mouse.up()
-                settles(page, lambda: len(views()) > count, timeout=5_000)
+                settles(page, lambda count=count: len(views()) > count, timeout=5_000)
                 view = last_view()
                 if view is not None and not _overlaps(view, box):
                     break
@@ -6598,7 +6598,7 @@ def the_centre_button_brings_the_record_into_view(page, failures):
 
             # Only a move made after this click can bring the record back.
             centre.first.click()
-            if not settles(page, lambda: landed(last_view()), timeout=5_000):
+            if not settles(page, lambda landed=landed: landed(last_view()), timeout=5_000):
                 failures.append(f"{name}: «Centrar» left the map on {last_view()}, the record is at {box} (#199)")
     finally:
         retire_the_runs_record(page, sector)
@@ -6784,7 +6784,7 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
             page.wait_for_timeout(1200)
 
             control = page.get_by_role("button", name="Retirar del mapa")
-            if not settles(page, lambda: control.count() > 0, timeout=5_000):
+            if not settles(page, lambda control=control: control.count() > 0, timeout=5_000):
                 failures.append(f"{name!r} offers no way to retire it at {width}x{height} (#35)")
                 dismiss(page)
                 continue

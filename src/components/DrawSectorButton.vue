@@ -35,20 +35,22 @@ export default {
 		},
 	},
 
-	emits: ['draw-sector', 'draw-area', 'cancel-draw'],
+	emits: ['drawSector', 'drawArea', 'cancelDraw'],
 
 	methods: {
 		drawCustomArea() {
 			this.$refs.drawingOptions.open = false
-			this.$emit('draw-area')
+			this.$emit('drawArea')
 		},
 
 		toggleDrawing() {
-			if (this.$refs.drawingOptions) this.$refs.drawingOptions.open = false
+			if (this.$refs.drawingOptions) {
+				this.$refs.drawingOptions.open = false
+			}
 			if (this.isDrawing) {
-				this.$emit('cancel-draw')
+				this.$emit('cancelDraw')
 			} else {
-				this.$emit('draw-sector')
+				this.$emit('drawSector')
 			}
 		},
 	},

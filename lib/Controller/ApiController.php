@@ -45,6 +45,7 @@ class ApiController extends OCSController {
 	 * How many records the Registry holds, and where they are filed
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{total: int, unknownSubcategory: int, categories: array<string, array{label: string, total: int, subcategories: array<string, int>}>, bySector: array<string, int>, byUnidadVecinal: array<string, int>}, array{}>
+	 *
 	 * 200: Counts by Category and Subcategory (slug-keyed), plus stored Sector/Unidad Vecinal assignments (boundary-id-keyed — JSON object keys are strings)
 	 */
 	#[NoAdminRequired]
@@ -59,6 +60,7 @@ class ApiController extends OCSController {
 	 *
 	 * @param int $id the record's id
 	 * @return DataResponse<Http::STATUS_OK|Http::STATUS_NOT_FOUND, array<string, mixed>, array{}>
+	 *
 	 * 200: One record as a caller wants it: slugs, not ids
 	 * 404: No such record in the Registry — retired records answer 404, the honest answer to "show me this"
 	 */
@@ -82,6 +84,7 @@ class ApiController extends OCSController {
 	 * @param string $category a Category slug, the stable name
 	 * @param string $subcategory a Subcategory slug within it
 	 * @return DataResponse<Http::STATUS_OK|Http::STATUS_NOT_FOUND, list<array<string, mixed>>, array{}>
+	 *
 	 * 200: Every record filed under the pair ([] = understood, nothing filed under it)
 	 * 404: No such pair — distinct from empty, per both siblings' unknown-address discipline
 	 */

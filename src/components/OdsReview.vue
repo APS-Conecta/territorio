@@ -24,7 +24,7 @@
 						<option value="">Elegir categoría y subcategoría</option>
 						<option v-for="choice in preview.classifications" :key="choice.id" :value="choice.id">{{ choice.label }}</option>
 					</select>
-					<NcButton :disabled="disabled || !corrections[row.row]" @click="$emit('correct-classification', { row: row.row, subcategoryId: Number(corrections[row.row]) })">Aplicar clasificación</NcButton>
+					<NcButton :disabled="disabled || !corrections[row.row]" @click="$emit('correctClassification', { row: row.row, subcategoryId: Number(corrections[row.row]) })">Aplicar clasificación</NcButton>
 				</div>
 				<div v-if="row.candidates.length" class="territorio-ods-review__warning">
 					<strong>Posibles duplicados — compruebe antes de importar</strong>
@@ -70,13 +70,15 @@ export default {
 		modelValue: { type: Array, required: true },
 		disabled: { type: Boolean, default: false },
 	},
-	emits: ['update:modelValue', 'correct-classification'],
+	emits: ['update:modelValue', 'correctClassification'],
 	data() { return { corrections: {} } },
 	computed: {
 		totals() {
 			return this.preview.rows.reduce((counts, row) => {
 				counts[row.status]++
-				if (row.candidates.length) counts.candidates++
+				if (row.candidates.length) {
+					counts.candidates++
+				}
 				return counts
 			}, { new: 0, update: 0, invalid: 0, candidates: 0 })
 		},
@@ -109,8 +111,12 @@ export default {
 		fieldLabel(field) { return LABELS[field] || field },
 		statusLabel(status) { return { new: 'Nuevo', update: 'Actualización', invalid: 'Requiere corrección' }[status] },
 		display(value) {
-			if (value === null || value === '') return 'Sin información'
-			if (typeof value === 'object') return value.coordinates?.join(', ') || JSON.stringify(value)
+			if (value === null || value === '') {
+				return 'Sin información'
+			}
+			if (typeof value === 'object') {
+				return value.coordinates?.join(', ') || JSON.stringify(value)
+			}
 			return value
 		},
 	},

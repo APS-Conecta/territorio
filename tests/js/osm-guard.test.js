@@ -41,7 +41,13 @@ describe('the OpenStreetMap guard', () => {
 
 	it('blocks XMLHttpRequest.open', () => {
 		const opened = []
-		const target = { XMLHttpRequest: class { open(method, url) { opened.push(url) } } }
+		const target = {
+			XMLHttpRequest: class {
+				open(method, url) {
+					opened.push(url)
+				}
+			},
+		}
 		blockOsm(target)
 		const xhr = new target.XMLHttpRequest()
 
@@ -60,7 +66,9 @@ describe('the OpenStreetMap guard', () => {
 		blockOsm(target)
 		const img = new target.HTMLImageElement()
 
-		expect(() => { img.src = OSM_TILE }).toThrow(/openstreetmap\.org/)
+		expect(() => {
+			img.src = OSM_TILE
+		}).toThrow(/openstreetmap\.org/)
 		img.src = 'https://example.org/a.png'
 		expect(assigned).toEqual(['https://example.org/a.png'])
 	})

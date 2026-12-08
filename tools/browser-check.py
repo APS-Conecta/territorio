@@ -113,6 +113,11 @@ SEARCH = ".territorio-list__search input"
 # The docked panel covers the map's left 408px and the topbar its top ~110px, so
 # a click placed there lands on them. Canvas positions below start clear of both.
 MAP_CLEAR = {"x": 480, "y": 160}
+# Geoman's snapDistance (TerritorioMap.vue's setUpDrawing): a click this close to a
+# pin or a cluster bubble puts the vertex on it, not where the click was.
+SNAP_DISTANCE = 20
+# A drawn Sector's corners, as offsets from its first one in canvas pixels.
+DRAW_CORNERS = ((0, 0), (110, 0), (110, 90), (0, 90))
 
 # The Índice (#105): the fourth pane, and its own table. Addressed by
 # `data-key` rather than by column position, because the whole point of the pane
@@ -1327,22 +1332,91 @@ def draw_a_sector(page, name, failures, colour="#16a34a", save_it=True):
         show_divisions(page, hidden)
 
 
+def clear_ground(page, canvas):
+    """Where the ring's first corner goes: the first spot, from NUDGE's, with every corner clear.
+
+    The run's own pins sit at NUDGE-derived coordinates too, so a ring at a fixed
+    offset from NUDGE can put a corner on their cluster bubble, and a click on a
+    cluster bubble zooms the map instead of placing a vertex (#294). A corner is
+    clear when it is more than SNAP_DISTANCE from every pin, cluster bubble and
+    map control. Spots further right, then further down, are tried in 30 px
+    steps; with none clear, the NUDGE spot is returned.
+    """
+    box = canvas.bounding_box()
+    blockers = page.locator(f"{MARKERS}, .leaflet-control").evaluate_all(
+        "els => els.map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom] })",
+    )
+
+    def clear(x, y):
+        x, y = box["x"] + x, box["y"] + y
+        return all(
+            x < left - SNAP_DISTANCE
+            or x > right + SNAP_DISTANCE
+            or y < top - SNAP_DISTANCE
+            or y > bottom + SNAP_DISTANCE
+            for left, top, right, bottom in blockers
+        )
+
+    start = (MAP_CLEAR["x"] + NUDGE, MAP_CLEAR["y"] + (NUDGE % 60))
+    width, height = max(dx for dx, _ in DRAW_CORNERS), max(dy for _, dy in DRAW_CORNERS)
+    spots = (
+        (left, top)
+        for top in range(start[1], int(box["height"]) - height, 30)
+        for left in range(start[0], int(box["width"]) - width, 30)
+    )
+    return next(
+        (
+            (left, top)
+            for left, top in spots
+            if all(clear(left + dx, top + dy) for dx, dy in DRAW_CORNERS)
+        ),
+        start,
+    )
+
+
+def clear_ground_returns_the_nudge_spot_when_no_spot_is_clear(page, failures):
+    """With no clear spot on the scanned grid, clear_ground() returns the NUDGE spot.
+
+    A fixed `.leaflet-control` over the whole map canvas puts every corner of
+    every scanned spot inside a blocker.
+    """
+    canvas = page.locator('[data-testid="map-canvas"]')
+    cover = page.evaluate_handle(
+        """(box) => {
+            const cover = document.createElement('div')
+            cover.className = 'leaflet-control'
+            cover.style.position = 'fixed'
+            cover.style.left = `${box.x}px`
+            cover.style.top = `${box.y}px`
+            cover.style.width = `${box.width}px`
+            cover.style.height = `${box.height}px`
+            return document.body.appendChild(cover)
+        }""",
+        canvas.bounding_box(),
+    )
+    try:
+        spot = clear_ground(page, canvas)
+    finally:
+        cover.evaluate("(cover) => cover.remove()")
+    nudge_spot = (MAP_CLEAR["x"] + NUDGE, MAP_CLEAR["y"] + (NUDGE % 60))
+    if spot != nudge_spot:
+        failures.append(
+            f"with a .leaflet-control over the whole map canvas, clear_ground() returned "
+            f"{spot}, not the NUDGE spot {nudge_spot}",
+        )
+
+
 def _draw(page, name, failures, colour, save_it):
     """The draw itself, with the boundaries already off the map."""
+    canvas = page.locator('[data-testid="map-canvas"]')
+    # Read before the draw is armed: Geoman's cursor icon matches MARKERS too.
+    left, top = clear_ground(page, canvas)
     page.locator(".territorio-draw-sector__button").click()
 
-    canvas = page.locator('[data-testid="map-canvas"]')
-    left, top = MAP_CLEAR["x"] + NUDGE, MAP_CLEAR["y"] + (NUDGE % 60)
     # The first vertex again closes the ring: with no Geoman toolbar there is no
     # Finalizar. The same pixel hits the same marker, so it is no coin toss.
-    for x, y in [
-        (left, top),
-        (left + 110, top),
-        (left + 110, top + 90),
-        (left, top + 90),
-        (left, top),
-    ]:
-        canvas.click(position={"x": x, "y": y})
+    for dx, dy in DRAW_CORNERS + DRAW_CORNERS[:1]:
+        canvas.click(position={"x": left + dx, "y": top + dy})
 
     # The sidebar for a Sector carries a colour input and no coordinate fields.
     # Waiting for it here turns "the polygon never became a draft" into a sentence
@@ -10760,6 +10834,7 @@ def main():
         run(the_app_icon_is_legible_in_both_themes, page, failures)
 
         run(create_a_place, page, f"Plaza del Navegador {RUN}", failures)
+        run(clear_ground_returns_the_nudge_spot_when_no_spot_is_clear, page, failures)
         run(draw_a_sector, page, f"Sector Navegador {RUN}", failures)
 
         # Reload rather than trust the screen: a record that only exists in the

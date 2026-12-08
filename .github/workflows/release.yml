@@ -1,6 +1,7 @@
 # The app's release: build and pack on every pull request, sign and publish on a v* tag.
 #
-# The work itself lives in the org's shared workflow (instalador #31), pinned by commit
+# The work itself lives in the org's shared workflow (APS-Conecta/.github
+# .github/workflows/app-release.yml; its header at the pin documents it), pinned by commit
 # SHA, so the signing and packing rules are written once for every app. A pull request
 # only builds the frontend and packs the tarball — that is the PR build check. A v* tag
 # must equal v + the version in appinfo/info.xml, and then, inside this repo's `release`

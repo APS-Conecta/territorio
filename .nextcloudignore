@@ -1,6 +1,7 @@
 # The runtime exclude list — what the release tarball carries and what stays out.
 #
-# pack-app.sh (the org's shared app-release workflow, instalador #31) reads this file
+# pack-app.sh (run by the org's shared app-release workflow, APS-Conecta/.github
+# .github/workflows/app-release.yml, the file release.yml pins) reads this file
 # with rsync rules anchored at the app root, and it REPLACES the packer's defaults, so
 # it must list every development path itself; '!' re-include lines are refused. The
 # tarball carries appinfo/, js/ (built by the release), lib/, templates/, img/,

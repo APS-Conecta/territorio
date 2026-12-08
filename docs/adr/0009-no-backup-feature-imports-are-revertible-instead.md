@@ -13,7 +13,7 @@ as a batch spanning a range of revisions, and reverting the batch retires what i
 restores what it overwrote, touching nothing else.
 
 Catastrophic loss — disk failure, dropped tables — is handled by the Postgres backup in the
-`gestion` deployment, which is the correct layer for it and which Territorio must not duplicate.
+`APS-Conecta/gestion-aio` deployment, which is the correct layer for it and which Territorio must not duplicate.
 The GeoJSON export already gives anyone who wants an off-system copy a lossless one.
 
 ## Consequences

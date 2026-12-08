@@ -18,7 +18,7 @@ use OCP\Server;
  * `Server::get()` is what an app's container does when it autowires a
  * constructor argument, so resolving the class this way — from outside
  * Territorio's own controllers, with nothing registered by hand — is the same
- * question as "can the gestion app inject it".
+ * question as "can an APS Conecta Gestión app inject it".
  */
 final class RegistryServiceIntegrationTest extends IntegrationTestCase {
 	public function testAnotherAppCanResolveItAndAskForCounts(): void {

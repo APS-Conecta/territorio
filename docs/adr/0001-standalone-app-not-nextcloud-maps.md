@@ -17,5 +17,5 @@ merging a third-party app on every Nextcloud upgrade.
 ## Consequences
 
 - Removing `maps` deletes users' favorites, tracks and geolocated-photo indexes. The removal is
-  a `gestion/` deployment change, not a Territorio change.
+  an `APS-Conecta/gestion-aio` deployment change, not a Territorio change.
 - Territorio owns its own storage; it must not depend on `maps` tables or its OCS API.

@@ -5,7 +5,7 @@ the same fact, the one named here as its authority wins and the other should lin
 
 | Document | Mode | Reader | It is the authority for |
 |---|---|---|---|
-| [`README.md`](../README.md) | how-to + reference | developer, operator | What this app is, its status, how to run it, install it and configure it |
+| [`README.md`](../README.md) | how-to + reference | developer, operator | The repository's Spanish landing: what the app does, its structure and requirements, how to install it, develop it and cut a release |
 | [`CONTEXT.md`](../CONTEXT.md) | reference | everyone | **The vocabulary.** Comuna, Territorio, Sector, Feature, Limit, Dataset, and the words to avoid |
 | [`adr/`](adr/) | explanation | developer | Decisions, and the reasoning that was live when each was taken |
 | [`threat-model.md`](threat-model.md) | reference | developer | What an attacker wants, the entry points and their guards |
@@ -20,13 +20,15 @@ the same fact, the one named here as its authority wins and the other should lin
 | [`../CHANGELOG.md`](../CHANGELOG.md) | history | developer, operator | What changed, slice by slice |
 | [`../THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOTICES.md) | reference | operator | Every third-party component in the shipped bundles, and its licence |
 | [`../LICENSE`](../LICENSE) | reference | everyone | AGPL-3.0-or-later, the whole text |
-| GitHub issues | status | everyone | What is left. The README's Status section only points here; it lists nothing itself |
+| GitHub issues | status | everyone | What is left |
 
 > **Note:** The organisation's contributing doctrine and security policy are not here: they are
 > served to every repository from
 > [`APS-Conecta/.github`](https://github.com/APS-Conecta/.github), and a local copy would be a
-> second owner of the same facts. Org-wide decisions — the licence, the trunk, the release model —
-> live in the suite repository, [`APS-Conecta/instalador`](https://github.com/APS-Conecta/instalador/tree/main/docs/adr).
+> second owner of the same facts. Org-wide decisions live as ADRs in the suite repository,
+> [`APS-Conecta/gestion-aio`](https://github.com/APS-Conecta/gestion-aio/tree/main/docs/adr), and the
+> licence on the documentation site's
+> [«Licencias»](https://aps-conecta.github.io/documentation/desarrollo/licencias.html) page.
 
 > **Note:** ADR numbers are never reused and never renumbered. `0001` is the oldest decision here
 > and one of its premises turned out to be wrong rather than superseded: it claimed a REST surface

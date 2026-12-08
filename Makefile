@@ -3,7 +3,8 @@
 # Two harnesses, on purpose:
 #   `make test`       — the deterministic core in a bare PHP container, no Nextcloud. Fast, the default.
 #   `make instance-*` — a throwaway Nextcloud 34 + PG 18 instance (compose.dev.yaml) for the parts the
-#                       bare container cannot run: settings pages, IAppConfig, occ. Not the gestion stack.
+#                       bare container cannot run: settings pages, IAppConfig,
+#                       occ. NOT the suite's (gestion-aio) stack — none of its .env or data.
 
 IMG := territorio-test
 # aps-common is consumed as a path repository (../aps-common); the test

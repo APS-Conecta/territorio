@@ -21,7 +21,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
  *
  * There is no snapshot and no backup feature; this is the answer to "restore
  * from backup", and catastrophic loss belongs to the Postgres backup in the
- * `gestion` deployment.
+ * `APS-Conecta/gestion-aio` deployment.
  *
  * A revert is the inverse of each action the batch recorded, applied newest
  * first. Expressing it that way — rather than as a special "undo import"

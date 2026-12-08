@@ -9,8 +9,7 @@ A maintainer runs this, never the app (ADR-0021). The app reads only the
 committed table. Standard library only, because the machines this runs on have
 no ogr2ogr, pyshp or shapely.
 
-The ZIP is the Geoportal's DPA 2023 comuna boundaries, pinned by sha256 below
-and in gestion's provisioning/data/packages.json (id geoportal-dpa-comunas-2023).
+The ZIP is the Geoportal's DPA 2023 comuna boundaries, pinned by sha256 below.
 It is checked before a byte of it is read, and read in memory: nothing is
 extracted, nothing from it is run.
 
@@ -40,8 +39,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "lib" / "Domain" / "ComunaExtentTable.php"
-# comunas-deis.csv (gestion) minus 12202 Antartica and the 99999 sentinel, which
-# the boundary file does not have. Committed here so no cross-repo path exists.
+# Each Comuna's CUT code minus 12202 Antartica, which the boundary file does not
+# have. Committed here so no cross-repo path exists.
 CUTS = REPO / "tests" / "fixtures" / "comuna-cuts.txt"
 
 ZIP_ID = "geoportal-dpa-comunas-2023"

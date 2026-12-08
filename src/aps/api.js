@@ -21,6 +21,11 @@
  * src/api.js and re-exports — call sites never see the factory.
  */
 
+/**
+ *
+ * @param exception
+ * @param fallback
+ */
 export async function messageFrom(exception, fallback) {
 	const data = exception?.response?.data
 
@@ -35,6 +40,10 @@ export async function messageFrom(exception, fallback) {
 	return data?.message ?? fallback
 }
 
+/**
+ *
+ * @param prefix
+ */
 export function loggers(prefix) {
 	const line = (label, exception) => {
 		const status = exception?.response?.status

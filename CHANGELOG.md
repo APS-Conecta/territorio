@@ -5,17 +5,7 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ## [Unreleased]
 
-### Community asset inventory (0.81.0)
-
-- Territorio and its import/export dialogs use the light theme independently of the surrounding Nextcloud appearance.
-
-- Independent Analytics filters show registered community assets rather than territorial boundaries. Explicit drilldown transfers an Analytics selection to the map; map movement and map filters never change Analytics. Missing locations remain visible in inventory totals (#250).
-- Named custom areas can overlap without replacing clinical Sector assignments. Geographic filters use intersections and overall counts remain unique (#251; ADR-0023).
-- Point asset entry prioritizes a map pin and automatic coordinate capture. Manual address, contact details, hours, notes and source remain optional, with no external geocoding (#253).
-- Duplicate review compares field values and preserves chosen complementary information before a reversible merge. A changed record invalidates a stale review instead of overwriting a colleague's edits (#253).
-- ODS templates and selected exports carry stable identity for edited round trips. Import previews validate and flag possible duplicates before selected rows are committed; blanks preserve optional values, missing rows never delete records, and batches remain reversible (#252).
-
-The basemap is OpenStreetMap's tile service, used as its Tile Usage Policy asks (ADR-0021).
+## [0.82.0] — 2026-12-08
 
 ### Changed
 
@@ -38,6 +28,39 @@ The basemap is OpenStreetMap's tile service, used as its Tile Usage Policy asks 
   271165 → 271195 bytes, from the reformatted sources (the styles' inline source maps carry them)
   and `semver` 7.8.5 → 7.8.6, which the ESLint config's install hoisted for `@nextcloud/event-bus`
   (#280).
+- Runtime dependencies `@nextcloud/vue` 9.14.0 → 9.14.1, `vue` 3.5.44 → 3.5.46 and
+  `@geoman-io/leaflet-geoman-free` 2.20.4 → 2.20.8; development dependencies `@babel/core`
+  8.0.9 → 8.1.3, ESLint 10.13.0 → 10.15.0, `eslint-plugin-vue` 10.12.0 → 10.12.1, Sass
+  1.106.1 → 1.108.2, `sass-loader` 17.1.0 → 17.1.1, Vitest 5.0.5 → 5.1.1 and webpack
+  5.112.2 → 5.113.0. `node-polyfill-webpack-plugin` 4.0.0 and `webpack-cli` 6.0.1 stay at the
+  releases `@nextcloud/webpack-vue-config` names as its peers (#275).
+- The aps-common copy in `src/aps/` follows aps-common's code-style reformat: JSDoc blocks on
+  `messageFrom` and `loggers`, and `fold` written as a function declaration (#286).
+- `.git-blame-ignore-revs` names the one reformat commit (#285).
+- Documentation, CI and test-only changes: the release workflow pins the shared workflow that
+  reads gestion-aio's `apps.pub` (#263), and comments in `release.yml` and `.nextcloudignore`
+  name that workflow's file (#290); CI runs the integration and browser suites on every pull
+  request (#271); CLAUDE.md links «Estándares de código» and names the seams (#272); the README
+  is territorio's Spanish landing page (#288); comments name the suite as gestion-aio (#292) and
+  a test docblock names `comuna-cuts.txt` (#293); the browser check's Sector draw clicks only on
+  clear map ground (#295).
+
+## [0.81.0] — 2026-11-01
+
+### Community asset inventory (0.81.0)
+
+- Territorio and its import/export dialogs use the light theme independently of the surrounding Nextcloud appearance.
+
+- Independent Analytics filters show registered community assets rather than territorial boundaries. Explicit drilldown transfers an Analytics selection to the map; map movement and map filters never change Analytics. Missing locations remain visible in inventory totals (#250).
+- Named custom areas can overlap without replacing clinical Sector assignments. Geographic filters use intersections and overall counts remain unique (#251; ADR-0023).
+- Point asset entry prioritizes a map pin and automatic coordinate capture. Manual address, contact details, hours, notes and source remain optional, with no external geocoding (#253).
+- Duplicate review compares field values and preserves chosen complementary information before a reversible merge. A changed record invalidates a stale review instead of overwriting a colleague's edits (#253).
+- ODS templates and selected exports carry stable identity for edited round trips. Import previews validate and flag possible duplicates before selected rows are committed; blanks preserve optional values, missing rows never delete records, and batches remain reversible (#252).
+
+The basemap is OpenStreetMap's tile service, used as its Tile Usage Policy asks (ADR-0021).
+
+### Changed
+
 - **First signed release (0.80.0).** Releases are built and signed by the org's shared
   workflow (instalador #31), called from `.github/workflows/release.yml` pinned by commit
   SHA: a pull request builds the frontend and packs the tarball; a `v*` tag — which must

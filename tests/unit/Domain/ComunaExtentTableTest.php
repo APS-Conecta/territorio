@@ -44,7 +44,7 @@ final class ComunaExtentTableTest extends TestCase {
 		}
 	}
 
-	/** Exactly the 345 comunas of comunas-deis.csv, minus Antártica (12202) and the 99999 sentinel. */
+	/** Exactly the 345 CUT codes of comuna-cuts.txt: each Comuna's CUT code minus Antártica (12202). */
 	public function testItCoversEveryComunaAndNothingElse(): void {
 		$expected = file(self::CUTS, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
 

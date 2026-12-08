@@ -695,8 +695,8 @@ file, which is how it travels anyway.
 `@nextcloud/vue` is AGPL-3.0-or-later and is compiled into the bundles under `js/`.
 The Nextcloud packages under GPL-3.0-or-later are likewise linked into them. This is why
 this app is AGPL-3.0-or-later and could not be licensed otherwise: the obligation is
-inherited from what it links, not chosen — see
-[ADR-0006 in the suite repository](https://github.com/APS-Conecta/instalador/blob/main/docs/adr/0006-agpl-across-the-org.md).
+inherited from what it links, not chosen — see the documentation site's
+[«Licencias»](https://aps-conecta.github.io/documentation/desarrollo/licencias.html) page.
 
 ## †  No licence file in the published package
 

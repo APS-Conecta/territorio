@@ -152,7 +152,7 @@ clean:
 # First run pulls images and installs Nextcloud; a couple of minutes. After that, seconds.
 # http://localhost:8083 — admin / dev.
 # The restart after the setting is not optional, for two reasons: APCu is
-# per-process (README, "Two traps"), so a value written by occ is invisible to
+# per-process, so a value written by occ is invisible to
 # the web process until it restarts; and `up --wait` warms the web workers via
 # status.php BEFORE `app:enable`, so on a FRESH instance they hold a route
 # collection and an enabled-apps state without this app for an hour (CachingRouter,

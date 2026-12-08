@@ -753,7 +753,7 @@ def the_map_opens_on_the_comuna_extent(page, tiles, failures):
 
     The comuna is chosen the way an administrator chooses it, through the settings
     endpoint, because that write lands in the web process itself. `occ config:app:set`
-    would not: APCu is per-process (README, "Two traps"), so the page would keep
+    would not: APCu is per-process, so the page would keep
     serving the old value. Nothing can unchoose a Comuna, so this is last in the full run
     and the next run must start from a clean instance, which
     `the_instance_starts_without_a_comuna` insists on.

@@ -244,7 +244,7 @@ class TaxonomyService {
 				$clean,
 				fn (): Category => $this->categories->findBySlug($slug),
 				'Ya existe una categoría con ese nombre.',
-				'Ese nombre está reservado por la categoría «%s». Elija otro nombre.',
+				'Ese nombre está reservado por la categoría «%s». Elige otro nombre.',
 			);
 		}
 	}
@@ -304,7 +304,7 @@ class TaxonomyService {
 				$clean,
 				fn (): Subcategory => $this->subcategories->findBySlug((int)$category->getId(), $slug),
 				'Ya existe una subcategoría con ese nombre en esta categoría.',
-				'Ese nombre está reservado por la subcategoría «%s» de esta categoría. Elija otro nombre.',
+				'Ese nombre está reservado por la subcategoría «%s» de esta categoría. Elige otro nombre.',
 			);
 		}
 
@@ -426,8 +426,8 @@ class TaxonomyService {
 		if (count($this->subcategoriesOf((int)$category->getId())) === 1) {
 			throw new InvalidTaxonomyException(sprintf(
 				'No se puede quitar «%s»: es la única subcategoría de «%s», y una categoría '
-				. 'sin subcategorías no sirve para clasificar nada. Quite la categoría entera '
-				. 'si ya no la usa.',
+				. 'sin subcategorías no sirve para clasificar nada. Quita la categoría entera '
+				. 'si ya no la usas.',
 				$subcategory->getLabel(),
 				$category->getLabel(),
 			));
@@ -551,8 +551,8 @@ class TaxonomyService {
 
 		throw new InvalidTaxonomyException(sprintf(
 			'No se puede quitar «%s»: hay %d %s ahí, incluidos los retirados. Para verlos, '
-			. 'deje visible solo «%s» en Capas y revise «Ver retirados» en Datos. '
-			. 'Reclasifíquelos y vuelva a intentarlo.',
+			. 'deja visible solo «%s» en Capas y revisa «Ver retirados» en Datos. '
+			. 'Reclasifícalos y vuelve a intentarlo.',
 			$label,
 			$count,
 			$count === 1 ? 'registro clasificado' : 'registros clasificados',

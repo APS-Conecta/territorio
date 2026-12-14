@@ -93,7 +93,7 @@ class ImportFiles {
 				->getUserFolder((string)$this->userSession->getUser()?->getUID())
 				->get($path);
 		} catch (NotFoundException|NotPermittedException) {
-			throw new InvalidImportException('No se encontró ese archivo en sus archivos de Nextcloud.');
+			throw new InvalidImportException('No se encontró ese archivo en tus archivos de Nextcloud.');
 		}
 
 		if (!$node instanceof File) {

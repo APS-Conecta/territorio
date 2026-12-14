@@ -52,7 +52,7 @@
 			<!-- The catalogue chunk failed to arrive; the swatches are live again
 			     and the next click asks for it afresh (L2-04). -->
 			<NcNoteCard v-if="glyphsFailed" type="error">
-				No se pudo cargar el catálogo de pictogramas. Inténtelo de nuevo.
+				No se pudo cargar el catálogo de pictogramas. Inténtalo de nuevo.
 			</NcNoteCard>
 
 			<!--

@@ -45,11 +45,11 @@ class OdsImportService {
 	/** Reads and validates; no Dataset, batch or candidate pair is written here. */
 	public function preview(string $bytes, string $dataset, array $corrections = []): array {
 		if (trim($dataset) === '' || mb_strlen($dataset) > 64) {
-			throw new InvalidImportException('Indique un conjunto de datos de hasta 64 caracteres.');
+			throw new InvalidImportException('Indica un conjunto de datos de hasta 64 caracteres.');
 		}
 		try {
 			if ($this->datasets->findBySlug($dataset)->getBoundary()) {
-				throw new InvalidImportException('Elija un conjunto de activos, no uno de fronteras.');
+				throw new InvalidImportException('Elige un conjunto de activos, no uno de fronteras.');
 			}
 		} catch (DoesNotExistException) {
 			// A new collection is created only when the reviewed selection commits.
@@ -63,7 +63,7 @@ class OdsImportService {
 		foreach ($corrections as $number => $id) {
 			if (!is_int($number) || !isset($present[$number]) || !is_int($id) || !isset($taxonomy[$id])
 				|| $taxonomy[$id]['category'] === 'division_territorial') {
-				throw new InvalidImportException('La corrección de clasificación no es válida. Elija una opción de la lista.');
+				throw new InvalidImportException('La corrección de clasificación no es válida. Elige una opción de la lista.');
 			}
 		}
 		foreach ($source as $row) {
@@ -101,7 +101,7 @@ class OdsImportService {
 			if (count($indexes) > 1) {
 				foreach ($indexes as $index) {
 					$rows[$index]['status'] = 'invalid';
-					$rows[$index]['errors'][] = 'El ID aparece más de una vez. Conserve una sola fila por activo.';
+					$rows[$index]['errors'][] = 'El ID aparece más de una vez. Conserva una sola fila por activo.';
 				}
 			}
 		}
@@ -121,11 +121,11 @@ class OdsImportService {
 		$this->db->beginTransaction();
 		try {
 			if ($this->revisions->lockCurrent() !== $revision) {
-				throw new InvalidImportException('El inventario cambió. Vuelva a revisar la planilla antes de importar.');
+				throw new InvalidImportException('El inventario cambió. Vuelve a revisar la planilla antes de importar.');
 			}
 			$preview = $this->preview($bytes, $dataset, $corrections);
 			if (!hash_equals($preview['taxonomySignature'], $taxonomySignature)) {
-				throw new InvalidImportException('La clasificación cambió. Vuelva a revisar la planilla antes de importar.');
+				throw new InvalidImportException('La clasificación cambió. Vuelve a revisar la planilla antes de importar.');
 			}
 			$byRow = array_column($preview['rows'], null, 'row');
 			$selected = [];
@@ -136,10 +136,10 @@ class OdsImportService {
 				}
 				$row = $byRow[$number];
 				if ($row['status'] === 'invalid') {
-					throw new InvalidImportException('Corrija los errores de la fila ' . $number . ' antes de importarla.');
+					throw new InvalidImportException('Corrige los errores de la fila ' . $number . ' antes de importarla.');
 				}
 				if ($row['candidates'] !== [] && ($decision['confirmDuplicates'] ?? false) !== true) {
-					throw new InvalidImportException('Revise los posibles duplicados de la fila ' . $number . '.');
+					throw new InvalidImportException('Revisa los posibles duplicados de la fila ' . $number . '.');
 				}
 				$clear = $decision['clear'] ?? [];
 				if (!is_array($clear)) {
@@ -154,7 +154,7 @@ class OdsImportService {
 				$selected[$number] = $row;
 			}
 			if ($selected === []) {
-				throw new InvalidImportException('Seleccione al menos una fila válida.');
+				throw new InvalidImportException('Selecciona al menos una fila válida.');
 			}
 			$collection = $this->datasets->findOrCreate($dataset, $dataset);
 			$batch = new ImportBatch();
@@ -198,7 +198,7 @@ class OdsImportService {
 			$prefix = $this->config->getSystemValueString('instanceid') . ':';
 			$number = str_starts_with($givenId, $prefix) ? substr($givenId, strlen($prefix)) : '';
 			if (!ctype_digit($number) || (int)$number < 1 || (string)(int)$number !== $number) {
-				throw new InvalidImportException('El ID no pertenece a esta instalación. Exporte de nuevo el activo.');
+				throw new InvalidImportException('El ID no pertenece a esta instalación. Exporta de nuevo el activo.');
 			}
 			$id = (int)$number;
 			try {
@@ -207,13 +207,13 @@ class OdsImportService {
 				throw new InvalidImportException('El ID no corresponde a un activo existente.');
 			}
 			if ($current->getRetired()) {
-				throw new InvalidImportException('El activo está retirado. Revíselo en el mapa antes de actualizarlo.');
+				throw new InvalidImportException('El activo está retirado. Revísalo en el mapa antes de actualizarlo.');
 			}
 			if ($current->getKind() !== 'place') {
 				throw new InvalidImportException('ODS actualiza solo activos puntuales.');
 			}
 			if (($values['revision'] ?? '') !== (string)$current->getRevision()) {
-				throw new InvalidImportException('El activo cambió desde la exportación. Exporte una copia actualizada.');
+				throw new InvalidImportException('El activo cambió desde la exportación. Exporta una copia actualizada.');
 			}
 		} elseif (($values['revision'] ?? '') !== '') {
 			throw new InvalidImportException('Una fila nueva debe dejar ID y Revisión vacíos.');
@@ -230,7 +230,7 @@ class OdsImportService {
 			}
 		}
 		if ($subcategoryId === null) {
-			throw new InvalidImportException('Categoría o subcategoría no reconocida. Consulte la hoja Clasificación.');
+			throw new InvalidImportException('Categoría o subcategoría no reconocida. Consulta la hoja Clasificación.');
 		}
 		$input = ['name' => $values['name'], 'subcategoryId' => $subcategoryId];
 		foreach (OdsAssets::OPTIONAL as $key) {
@@ -242,7 +242,7 @@ class OdsImportService {
 		$lon = $values['lon'] ?? '';
 		if ($lat !== '' || $lon !== '') {
 			if (!is_numeric($lat) || !is_numeric($lon)) {
-				throw new InvalidImportException('Complete Latitud y Longitud con dos números válidos (punto decimal).');
+				throw new InvalidImportException('Completa Latitud y Longitud con dos números válidos (punto decimal).');
 			}
 			$input['geometry'] = json_decode(Geometry::fromArray(['type' => 'Point', 'coordinates' => [(float)$lon, (float)$lat]])->toJson(), true);
 		} elseif ($id === null) {
@@ -257,7 +257,7 @@ class OdsImportService {
 			}
 			$input['locationQuality'] = $quality;
 		} elseif ($quality !== '' && $quality !== 'sin_coordenada') {
-			throw new InvalidImportException('El activo no tiene coordenadas: deje Ubicación vacía o use sin_coordenada.');
+			throw new InvalidImportException('El activo no tiene coordenadas: deja Ubicación vacía o usa sin_coordenada.');
 		}
 		$this->writes->checkNameAndText($input);
 		return [$id, $input, $current];

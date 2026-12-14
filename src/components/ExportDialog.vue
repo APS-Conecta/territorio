@@ -36,12 +36,12 @@
 			Un archivo {{ format.toUpperCase() }} lleva solamente el nombre y la
 			ubicación. No lleva teléfono, correo, persona de contacto, cargo,
 			dirección, horario, notas, fuente, categoría, sector ni unidad
-			vecinal, ni el límite de un sector. Para un archivo completo, use
+			vecinal, ni el límite de un sector. Para un archivo completo, usa
 			GeoJSON.
 		</NcNoteCard>
 
 		<NcNoteCard v-if="format === 'ods'" type="info">
-			ODS conserva los ID para actualizar activos. Solo admite lugares puntuales, incluidos los que aún no tienen ubicación. Para áreas, use GeoJSON.
+			ODS conserva los ID para actualizar activos. Solo admite lugares puntuales, incluidos los que aún no tienen ubicación. Para áreas, usa GeoJSON.
 		</NcNoteCard>
 
 		<NcCheckboxRadioSwitch
@@ -59,8 +59,8 @@
 			Nextcloud's own, it is asked for THIS export, and the export is recorded.
 		-->
 		<NcNoteCard v-if="contacts && !kmlFamily" type="info">
-			Este archivo lleva nombres, teléfonos y correos de personas. Se le pedirá
-			su contraseña y quedará registrado quién exportó, cuándo y cuántos
+			Este archivo lleva nombres, teléfonos y correos de personas. Se te pedirá
+			tu contraseña y quedará registrado quién exportó, cuándo y cuántos
 			registros.
 		</NcNoteCard>
 
@@ -190,7 +190,7 @@ export default {
 				// exported as a constant, so this is checked against the installed
 				// version and pinned by the test below it in tests/js.
 				if (exception?.message !== 'Dialog closed') {
-					this.error = await messageFrom(exception, 'No se pudo exportar. Inténtelo de nuevo.')
+					this.error = await messageFrom(exception, 'No se pudo exportar. Inténtalo de nuevo.')
 				}
 				return false
 			} finally {

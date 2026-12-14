@@ -23,7 +23,7 @@ final class OdsAssets {
 	/** @param list<array<string,mixed>> $rows @param array<int,array<string,mixed>> $taxonomy */
 	public static function write(array $rows, array $taxonomy, bool $contacts): string {
 		if (count($rows) >= OdsWorkbook::MAX_ROWS) {
-			throw new \OCA\Territorio\Exception\InvalidFeatureException('Exporte hasta 5000 activos por planilla.');
+			throw new \OCA\Territorio\Exception\InvalidFeatureException('Exporta hasta 5000 activos por planilla.');
 		}
 		$table = [array_values(self::COLUMNS)];
 		foreach ($rows as $row) {
@@ -51,13 +51,13 @@ final class OdsAssets {
 			'Instrucciones' => [
 				['Plantilla de activos comunitarios'],
 				['Una fila por activo puntual. Hasta 5000 activos por archivo. Las áreas se dibujan en el mapa.'],
-				['Nombre, Categoría y Subcategoría son obligatorios. Use los códigos o nombres de la hoja Clasificación.'],
-				['Conserve ID y Revisión al actualizar. Para un activo nuevo, deje ambas celdas vacías.'],
+				['Nombre, Categoría y Subcategoría son obligatorios. Usa los códigos o nombres de la hoja Clasificación.'],
+				['Conserva ID y Revisión al actualizar. Para un activo nuevo, deja ambas celdas vacías.'],
 				['Latitud y Longitud son opcionales, pero deben completarse juntas. No se busca una ubicación desde la dirección.'],
 				['Teléfono, Correo, Persona de contacto, Cargo, Horario, Notas, Fuente y Dirección son opcionales.'],
-				['Las celdas opcionales vacías conservan la información existente. Para borrarla, marque los campos durante la revisión.'],
+				['Las celdas opcionales vacías conservan la información existente. Para borrarla, marca los campos durante la revisión.'],
 				['Ubicación: exacta o aproximada cuando hay coordenadas; sin_coordenada cuando no hay ubicación.'],
-				['No incluya fórmulas: pegue solo valores. Subir el archivo muestra una revisión antes de guardar.'],
+				['No incluyas fórmulas: pega solo valores. Subir el archivo muestra una revisión antes de guardar.'],
 				['Los ID solo sirven en la instalación de Territorio que exportó el archivo.'],
 			],
 			'Clasificación' => $reference,
@@ -84,7 +84,7 @@ final class OdsAssets {
 		}
 		foreach (['name', 'category', 'subcategory'] as $required) {
 			if (!in_array($required, $columns, true)) {
-				throw new InvalidImportException('Falta la columna ' . self::COLUMNS[$required] . '. Use la plantilla ODS.');
+				throw new InvalidImportException('Falta la columna ' . self::COLUMNS[$required] . '. Usa la plantilla ODS.');
 			}
 		}
 		$rows = [];

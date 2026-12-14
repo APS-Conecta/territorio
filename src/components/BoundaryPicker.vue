@@ -3,8 +3,8 @@
 		<h4>Límite</h4>
 
 		<p class="territorio-picker__hint">
-			Diga por dónde va el límite: haga clic en las calles, canales o vías del
-			mapa, o búsquelas por nombre. Se puede ajustar a mano después.
+			Di por dónde va el límite: haz clic en las calles, canales o vías del
+			mapa, o búscalas por nombre. Se puede ajustar a mano después.
 		</p>
 
 		<NcTextField
@@ -36,7 +36,7 @@
 		</ul>
 
 		<p v-else-if="query !== ''" class="territorio-picker__hint">
-			Nada con ese nombre en lo que se ve. Mueva el mapa para cargar otra zona.
+			Nada con ese nombre en lo que se ve. Mueve el mapa para cargar otra zona.
 		</p>
 
 		<!-- Three states, not two (L1-28): a catastro that failed to load is not
@@ -136,7 +136,7 @@
 			:pressed="seeding"
 			:disabled="!canGenerate"
 			@click="$emit('generate')">
-			{{ seeding ? 'Haga clic dentro del sector…' : 'Generar el polígono' }}
+			{{ seeding ? 'Haz clic dentro del sector…' : 'Generar el polígono' }}
 		</NcButton>
 
 		<!--
@@ -145,9 +145,9 @@
 			this one un-greys itself as the map loads the lines.
 		-->
 		<p v-if="pickedIds.length > 0 && !canGenerate" class="territorio-picker__hint">
-			Acerque el mapa a las calles del límite para poder generar: de un sector
+			Acerca el mapa a las calles del límite para poder generar: de un sector
 			reabierto se guardan sus nombres, y el trazado se carga al verlas. Si
-			alguna ya no está en el mapa, dibuje el sector a mano.
+			alguna ya no está en el mapa, dibuja el sector a mano.
 		</p>
 
 		<!-- One hint or the other, never both: the greyed-out button already has

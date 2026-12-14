@@ -134,7 +134,7 @@ class ImportService {
 		// empty slug is refused, with the sentence the browser door always used —
 		// and the L0-05 OCS route, when it exists, inherits it for free.
 		if (trim($datasetSlug) === '') {
-			throw new InvalidImportException('Indique a qué conjunto de datos importar.');
+			throw new InvalidImportException('Indica a qué conjunto de datos importar.');
 		}
 		// Measured raw, because findOrCreate() stores it raw.
 		if (mb_strlen($datasetSlug) > self::DATASET_SLUG_LENGTH) {
@@ -264,7 +264,7 @@ class ImportService {
 			if ($says !== '' && $says !== $comuna->cut) {
 				throw new InvalidImportException(sprintf(
 					'El archivo es de la comuna %s y esta instalación es la %s%s. '
-					. 'Corte el archivo para su comuna antes de importarlo.',
+					. 'Corta el archivo para tu comuna antes de importarlo.',
 					$says,
 					$comuna->cut,
 					$comuna->name === '' ? '' : ' (' . $comuna->name . ')',

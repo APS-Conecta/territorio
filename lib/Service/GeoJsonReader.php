@@ -45,8 +45,8 @@ class GeoJsonReader {
 	 * one with contact details, which is confirmed and recorded like any other.
 	 */
 	private const REFUSE_PARTIAL = 'El archivo se exportó sin datos de contacto y volver a importarlo '
-		. 'borraría los teléfonos y correos que ya están guardados. Exporte de nuevo '
-		. 'marcando "Incluir datos de contacto" si quiere volver a importarlo.';
+		. 'borraría los teléfonos y correos que ya están guardados. Exporta de nuevo '
+		. 'marcando "Incluir datos de contacto" si quieres volver a importarlo.';
 
 	/**
 	 * @return list<array<string, mixed>>

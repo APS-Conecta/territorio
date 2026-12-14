@@ -630,7 +630,7 @@ class FeatureMapper extends QBMapper {
 			$survivorId = $entity->getMergedInto();
 			if ($this->lockedRow((int)$survivorId)->getRetired()) {
 				throw new InvalidFeatureException(
-					'El registro que se conserva está retirado; restáurelo antes de fusionar.',
+					'El registro que se conserva está retirado; restáuralo antes de fusionar.',
 				);
 			}
 		}

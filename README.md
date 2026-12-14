@@ -58,13 +58,13 @@ territorio/
 
 ### En la suite
 
-La suite APS Conecta Gestión instala Territorio desde su versión firmada; vea [gestion-aio](https://github.com/APS-Conecta/gestion-aio).
+La suite APS Conecta Gestión instala Territorio desde su versión firmada; consulta [gestion-aio](https://github.com/APS-Conecta/gestion-aio).
 
 ### En un Nextcloud 34 existente
 
 En Debian o Ubuntu, con Nextcloud instalado en `/var/www/nextcloud`:
 
-1. Descargar la versión firmada y la clave pública de la suite, y verificarlas:
+1. Descarga la versión firmada y la clave pública de la suite, y verifícalas:
 
    ```bash
    sudo apt-get update && sudo apt-get install -y signify-openbsd
@@ -75,7 +75,7 @@ En Debian o Ubuntu, con Nextcloud instalado en `/var/www/nextcloud`:
    sha256sum -c SHA256SUMS
    ```
 
-2. Copiar la aplicación y habilitarla:
+2. Copia la aplicación y habilítala:
 
    ```bash
    sudo tar -xzf territorio.tar.gz -C /var/www/nextcloud/apps
@@ -83,22 +83,22 @@ En Debian o Ubuntu, con Nextcloud instalado en `/var/www/nextcloud`:
    sudo -u www-data php /var/www/nextcloud/occ app:enable territorio
    ```
 
-3. <a name="configuration"></a>Elegir la comuna del establecimiento en **Configuraciones de administración → Territorio**.
+3. <a name="configuration"></a>Elige la comuna del establecimiento en **Configuraciones de administración → Territorio**.
 
 <a name="working-on-it"></a>
 
 ## Inicio rápido de desarrollo
 
-1. Clonar el repositorio y, a su lado, aps-common: `git clone https://github.com/APS-Conecta/territorio.git && git clone https://github.com/APS-Conecta/aps-common.git && cd territorio`.
-2. Ejecutar las pruebas de PHP en un contenedor, sin Nextcloud: `make test`.
-3. Revisar el estilo de PHP, Python y shell, la sintaxis de PHP y la paleta de las categorías: `make lint`.
-4. Instalar las dependencias de JavaScript: `npm ci`.
-5. Revisar JavaScript y Vue, y ejecutar sus pruebas: `make lint-js && make test-js`.
-6. Compilar la interfaz y comprobar que `THIRD-PARTY-NOTICES.md` nombra cada paquete incluido: `make notices`.
-7. Levantar la instancia desechable en `http://localhost:8083`, con el usuario `admin` y la contraseña `dev`: `make instance-up`.
-8. Ejecutar las pruebas de integración contra la base de datos de la instancia: `make test-integration`.
-9. Ejecutar la puerta del navegador sobre la interfaz compilada: `make test-browser`.
-10. Eliminar la instancia y sus volúmenes: `make instance-clean`.
+1. Clona el repositorio y, a su lado, aps-common: `git clone https://github.com/APS-Conecta/territorio.git && git clone https://github.com/APS-Conecta/aps-common.git && cd territorio`.
+2. Ejecuta las pruebas de PHP en un contenedor, sin Nextcloud: `make test`.
+3. Revisa el estilo de PHP, Python y shell, la sintaxis de PHP y la paleta de las categorías: `make lint`.
+4. Instala las dependencias de JavaScript: `npm ci`.
+5. Revisa JavaScript y Vue, y ejecuta sus pruebas: `make lint-js && make test-js`.
+6. Compila la interfaz y comprueba que `THIRD-PARTY-NOTICES.md` nombra cada paquete incluido: `make notices`.
+7. Levanta la instancia desechable en `http://localhost:8083`, con el usuario `admin` y la contraseña `dev`: `make instance-up`.
+8. Ejecuta las pruebas de integración contra la base de datos de la instancia: `make test-integration`.
+9. Ejecuta la puerta del navegador sobre la interfaz compilada: `make test-browser`.
+10. Elimina la instancia y sus volúmenes: `make instance-clean`.
 
 CI ejecuta además, en `.github/workflows/ci.yml`, la comprobación de estilo compartida de la organización (job `style`) y la comparación de `openapi.json` con las rutas (job `instance`), en `.github/workflows/aps-agent-rules.yml`, la comprobación de las reglas de agentes de la organización, y en `.github/workflows/aps-voice-check.yml`, la comprobación de voz de la organización (job `voice`).
 
@@ -106,7 +106,7 @@ CI ejecuta además, en `.github/workflows/ci.yml`, la comprobación de estilo co
 
 Una versión es una etiqueta `v` más la versión de `appinfo/info.xml`; `.github/workflows/release.yml` la compila, la empaqueta, la firma y la publica.
 
-1. Fijar la versión nueva (aquí, 0.82.0) en `appinfo/info.xml` y regenerar en una instancia nueva `openapi.json`, que la repite; `make test` falla si las dos versiones difieren:
+1. Fija la versión nueva (aquí, 0.82.0) en `appinfo/info.xml` y regenera en una instancia nueva `openapi.json`, que la repite; `make test` falla si las dos versiones difieren:
 
    ```bash
    make instance-clean
@@ -117,8 +117,8 @@ Una versión es una etiqueta `v` más la versión de `appinfo/info.xml`; `.githu
    make test
    ```
 
-2. Registrar los cambios de la versión en `CHANGELOG.md` y fusionar el pull request en `main`.
-3. Crear y publicar la etiqueta desde `main`; solo un administrador de la organización puede crear una etiqueta `v*` (conjunto de reglas `v-tags-owner-only`):
+2. Registra los cambios de la versión en `CHANGELOG.md` y fusiona el pull request en `main`.
+3. Crea y publica la etiqueta desde `main`; solo un administrador de la organización puede crear una etiqueta `v*` (conjunto de reglas `v-tags-owner-only`):
 
    ```bash
    git switch main
@@ -127,7 +127,7 @@ Una versión es una etiqueta `v` más la versión de `appinfo/info.xml`; `.githu
    git push origin v0.82.0
    ```
 
-4. Aprobar la ejecución como revisor obligatorio del entorno `release`: el flujo comprueba que la etiqueta coincida con `appinfo/info.xml` y que las copias de aps-common coincidan con aps-common, firma `SHA256SUMS` con la clave de aplicaciones, la comprueba contra `apps.pub` de la suite y publica `territorio.tar.gz`, `info.xml`, `SHA256SUMS` y `SHA256SUMS.minisig`.
+4. Aprueba la ejecución como revisor obligatorio del entorno `release`: el flujo comprueba que la etiqueta coincida con `appinfo/info.xml` y que las copias de aps-common coincidan con aps-common, firma `SHA256SUMS` con la clave de aplicaciones, la comprueba contra `apps.pub` de la suite y publica `territorio.tar.gz`, `info.xml`, `SHA256SUMS` y `SHA256SUMS.minisig`.
 
 ## Documentación
 

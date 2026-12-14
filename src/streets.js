@@ -88,7 +88,7 @@ export function searchStatus({ loading, failed, places, query, matches }) {
 	}
 
 	if (failed) {
-		return 'No se pudieron cargar las calles. Escriba de nuevo para volver a intentarlo.'
+		return 'No se pudieron cargar las calles. Escribe de nuevo para volver a intentarlo.'
 	}
 
 	if (places !== null && places.length === 0) {

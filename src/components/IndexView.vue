@@ -51,7 +51,7 @@
 			:name="filtered ? 'Nada coincide con los filtros' : 'Todavía no hay registros'"
 			:description="filtered
 				? 'Ningún registro coincide con las capas activas ni con la búsqueda.'
-				: 'Agregue el primer lugar del territorio desde la lista de Datos.'">
+				: 'Agrega el primer lugar del territorio desde la lista de Datos.'">
 			<template #icon>
 				<svg
 					viewBox="0 0 24 24"

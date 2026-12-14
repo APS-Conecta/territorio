@@ -180,7 +180,7 @@ export default {
 				type: 'warning',
 				text: trustworthy
 					? ''
-					: `Su ubicación es aproximada (${accuracyLabel(accuracy)}). Puede no coincidir con el sector que se muestra.`,
+					: `Tu ubicación es aproximada (${accuracyLabel(accuracy)}). Puede no coincidir con el sector que se muestra.`,
 			})
 		},
 

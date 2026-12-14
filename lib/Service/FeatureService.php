@@ -168,7 +168,7 @@ class FeatureService {
 		$survivor = $this->features->find($survivorId);
 		if ($survivor->getRetired()) {
 			throw new InvalidFeatureException(
-				'El registro que se conserva está retirado; restáurelo antes de fusionar.',
+				'El registro que se conserva está retirado; restáuralo antes de fusionar.',
 			);
 		}
 
@@ -254,7 +254,7 @@ class FeatureService {
 		}
 		$survivor = $this->features->find($survivorId);
 		if ($survivor->getRetired() || $survivor->getRevision() !== ($snapshot['revision'] ?? null)) {
-			return 'Se restauró la ficha. La ficha conservada cambió después de la fusión; sus datos actuales se mantuvieron. Revise ambas fichas.';
+			return 'Se restauró la ficha. La ficha conservada cambió después de la fusión; sus datos actuales se mantuvieron. Revisa ambas fichas.';
 		}
 
 		// Undo must restore cadastral stewardship too, rather than create a new Local override.
@@ -308,7 +308,7 @@ class FeatureService {
 		// open when a colleague retired it. Restoring first makes the edit land
 		// somewhere people can see.
 		if ($feature->getRetired()) {
-			throw new InvalidFeatureException('El registro está retirado. Restáurelo antes de editarlo.');
+			throw new InvalidFeatureException('El registro está retirado. Restáuralo antes de editarlo.');
 		}
 
 		return $this->write($feature, $input, $provenance, markOverride: $provenance === null);
@@ -538,7 +538,7 @@ class FeatureService {
 			&& $feature->getGeometry() !== $before) {
 			throw new InvalidFeatureException(
 				'La forma de una Unidad Vecinal viene del catastro y no se puede redibujar aquí. '
-				. 'Corrija el dato en el catastro y vuelva a importarlo.',
+				. 'Corrige el dato en el catastro y vuelve a importarlo.',
 			);
 		}
 
@@ -813,7 +813,7 @@ class FeatureService {
 		$dangling = array_values(array_diff($ids, $this->features->findLiveAmong($ids)));
 		if ($dangling !== []) {
 			throw new InvalidFeatureException(sprintf(
-				'El límite nombra %d frontera%s que ya no %s en el mapa; quite esas partes.',
+				'El límite nombra %d frontera%s que ya no %s en el mapa; quita esas partes.',
 				count($dangling),
 				count($dangling) === 1 ? '' : 's',
 				count($dangling) === 1 ? 'está' : 'están',
@@ -852,7 +852,7 @@ class FeatureService {
 		}
 
 		if (preg_match('/^#[0-9a-f]{6}$/', $colour) !== 1) {
-			throw new InvalidFeatureException(sprintf('Color inválido: "%s". Use #rrggbb.', $colour));
+			throw new InvalidFeatureException(sprintf('Color inválido: "%s". Usa #rrggbb.', $colour));
 		}
 
 		return $colour;

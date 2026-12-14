@@ -1,6 +1,9 @@
-# Triage labels
+<!-- SPDX-FileCopyrightText: 2026 APS Conecta -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 
-The skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repo's issue tracker.
+# Triage Labels
+
+The skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repo's issue tracker (GitHub Issues on `APS-Conecta/territorio`).
 
 | Label in mattpocock/skills | Label in our tracker | Meaning                                  |
 | -------------------------- | -------------------- | ---------------------------------------- |

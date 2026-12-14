@@ -21,7 +21,7 @@ Cartografía territorial y asignación de sectores (OpenStreetMap) — app Nextc
 ```text
 territorio/
 ├── .githooks/             hook de pre-commit que bloquea archivos secretos
-├── .github/               flujos de CI, de publicación y de la comprobación de las reglas de agentes, y la configuración de Dependabot
+├── .github/               flujos de CI, de publicación y de las comprobaciones de las reglas de agentes y de la voz, y la configuración de Dependabot
 ├── LICENSES/              texto de la licencia GPL-3.0-or-later de paquetes que se compilan en la interfaz
 ├── appinfo/               manifiesto de la aplicación (info.xml) y rutas
 ├── docs/                  ADR, modelo de amenazas, notas de diseño e índice, en inglés
@@ -100,7 +100,7 @@ En Debian o Ubuntu, con Nextcloud instalado en `/var/www/nextcloud`:
 9. Ejecutar la puerta del navegador sobre la interfaz compilada: `make test-browser`.
 10. Eliminar la instancia y sus volúmenes: `make instance-clean`.
 
-CI ejecuta además, en `.github/workflows/ci.yml`, la comprobación de estilo compartida de la organización (job `style`) y la comparación de `openapi.json` con las rutas (job `instance`), y en `.github/workflows/aps-agent-rules.yml`, la comprobación de las reglas de agentes de la organización.
+CI ejecuta además, en `.github/workflows/ci.yml`, la comprobación de estilo compartida de la organización (job `style`) y la comparación de `openapi.json` con las rutas (job `instance`), en `.github/workflows/aps-agent-rules.yml`, la comprobación de las reglas de agentes de la organización, y en `.github/workflows/aps-voice-check.yml`, la comprobación de voz de la organización (job `voice`).
 
 ## Publicación de versiones
 

@@ -44,7 +44,7 @@ final class DuplicateControllerTest extends TestCase {
 		$response = $this->controller->merge('5');
 
 		self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $response->getStatus());
-		self::assertSame('Indique cuál registro sobrevive.', $response->getData()['message']);
+		self::assertSame('Indica cuál registro sobrevive.', $response->getData()['message']);
 	}
 
 	/**

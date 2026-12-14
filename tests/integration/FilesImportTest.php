@@ -97,7 +97,7 @@ final class FilesImportTest extends IntegrationTestCase {
 
 		self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $response->getStatus());
 		self::assertSame(
-			'No se encontró ese archivo en sus archivos de Nextcloud.',
+			'No se encontró ese archivo en tus archivos de Nextcloud.',
 			$response->getData()['message'],
 		);
 	}

@@ -78,7 +78,7 @@ describe('what it says when there is no list', () => {
 	/** L1-28: a list that failed to load is not a map with no streets. */
 	it('says the load failed, and how to try again', () => {
 		expect(searchStatus(state({ failed: true, places: null })))
-			.toBe('No se pudieron cargar las calles. Escriba de nuevo para volver a intentarlo.')
+			.toBe('No se pudieron cargar las calles. Escribe de nuevo para volver a intentarlo.')
 	})
 
 	/** Production today: no Cadastral Dataset. Said as soon as it is known, before anything is typed. */

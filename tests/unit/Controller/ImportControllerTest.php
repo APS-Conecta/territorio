@@ -174,7 +174,7 @@ final class ImportControllerTest extends TestCase {
 
 		self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $response->getStatus());
 		self::assertSame(
-			'No se encontró ese archivo en sus archivos de Nextcloud.',
+			'No se encontró ese archivo en tus archivos de Nextcloud.',
 			$response->getData()['message'],
 		);
 	}
@@ -217,13 +217,13 @@ final class ImportControllerTest extends TestCase {
 		$this->params = ['path' => '/catastro.geojson'];
 		$this->home->method('get')->willReturn($this->node(512, 'catastro.geojson', '{}'));
 		$this->import->method('importFile')
-			->willThrowException(new InvalidImportException('Indique a qué conjunto de datos importar.'));
+			->willThrowException(new InvalidImportException('Indica a qué conjunto de datos importar.'));
 
 		$response = $this->controller->upload();
 
 		self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $response->getStatus());
 		self::assertSame(
-			'Indique a qué conjunto de datos importar.',
+			'Indica a qué conjunto de datos importar.',
 			$response->getData()['message'],
 		);
 	}
@@ -301,13 +301,13 @@ final class ImportControllerTest extends TestCase {
 				'',
 				self::UID,
 			)
-			->willThrowException(new InvalidImportException('Indique a qué conjunto de datos importar.'));
+			->willThrowException(new InvalidImportException('Indica a qué conjunto de datos importar.'));
 
 		$response = $this->controller->upload();
 
 		self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $response->getStatus());
 		self::assertSame(
-			'Indique a qué conjunto de datos importar.',
+			'Indica a qué conjunto de datos importar.',
 			$response->getData()['message'],
 		);
 		unlink($tmp);

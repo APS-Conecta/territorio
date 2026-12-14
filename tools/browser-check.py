@@ -1107,7 +1107,8 @@ def create_a_place(page, name, failures, lat=None, lon=None):
     """The #2 criterion nobody ever exercised: create a record end to end.
 
     The coordinate is typed, not clicked. The form offers both — "Haz clic en el
-    mapa para situar el registro, o escribe las coordenadas" — and typing is the
+    mapa para colocar el pin." and the fields under "Coordenadas y exactitud
+    (opcional)" — and typing is the
     half that does not depend on what happens to be drawn under the cursor. What
     a click does is checked on its own in clicking_places_the_coordinate(), where
     it is the subject rather than a step on the way to something else.
@@ -2483,7 +2484,7 @@ def a_pin_opens_a_record_while_the_retired_list_is_shown(page, failures):
         # draft for any record whose retired flag differed from the toggle — which
         # was every live one, once this fix made a live one reachable. `save()`
         # then read `picked` off a null draft, so a save that had ALREADY succeeded
-        # reported "revise la conexión" and took the sidebar with it.
+        # reported "revisa la conexión" and took the sidebar with it.
         edit(page)
         page.get_by_role("button", name="Guardar").click()
         page.wait_for_timeout(1500)

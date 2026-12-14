@@ -43,7 +43,7 @@
 					</NcButton>
 				</div>
 				<div v-if="row.candidates.length" class="territorio-ods-review__warning">
-					<strong>Posibles duplicados — compruebe antes de importar</strong>
+					<strong>Posibles duplicados — comprueba antes de importar</strong>
 					<ul>
 						<li v-for="candidate in row.candidates" :key="candidate">
 							{{ candidate }}

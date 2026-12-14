@@ -51,7 +51,7 @@ final class OdsWorkbook {
 		}
 		$xml .= '</office:spreadsheet></office:body></office:document-content>';
 		if (strlen($xml) > self::MAX_BYTES) {
-			throw new \OCA\Territorio\Exception\InvalidFeatureException('La planilla supera los 8 MB. Exporte una selección más pequeña.');
+			throw new \OCA\Territorio\Exception\InvalidFeatureException('La planilla supera los 8 MB. Exporta una selección más pequeña.');
 		}
 		$path = tempnam(sys_get_temp_dir(), 'territorio-ods-');
 		if ($path === false) {
@@ -133,7 +133,7 @@ final class OdsWorkbook {
 		$xpath->registerNamespace('office', self::OFFICE);
 		$tables = $xpath->query('/office:document-content/office:body/office:spreadsheet/table:table[@table:name="Activos"]');
 		if ($tables->length !== 1) {
-			throw new InvalidImportException('Use la hoja «Activos» de la plantilla descargable.');
+			throw new InvalidImportException('Usa la hoja «Activos» de la plantilla descargable.');
 		}
 		$rows = [];
 		$blankRows = 0;
@@ -151,7 +151,7 @@ final class OdsWorkbook {
 				throw new InvalidImportException('Los valores de la planilla superan los 8 MB al expandirse.');
 			}
 			if ($repeat + count($rows) + $blankRows > self::MAX_ROWS) {
-				throw new InvalidImportException('Importe hasta 5000 activos por planilla.');
+				throw new InvalidImportException('Importa hasta 5000 activos por planilla.');
 			}
 			for ($i = 0; $i < $blankRows; $i++) {
 				$rows[] = [];
@@ -174,7 +174,7 @@ final class OdsWorkbook {
 				continue;
 			}
 			if ($cell->hasAttributeNS(self::TABLE, 'formula')) {
-				throw new InvalidImportException('La hoja Activos contiene fórmulas. Pegue solo valores antes de importar.');
+				throw new InvalidImportException('La hoja Activos contiene fórmulas. Pega solo valores antes de importar.');
 			}
 			$expanded = 0;
 			foreach (['s' => ' ', 'tab' => "\t", 'line-break' => "\n"] as $tag => $text) {

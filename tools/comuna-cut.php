@@ -167,7 +167,7 @@ function convert(string $shapefile, string $cut): string {
 		throw new RuntimeException(
 			'ogr2ogr no devolvió nada. ¿Está GDAL instalado? '
 			. 'En Debian/Ubuntu: sudo apt install gdal-bin. '
-			. 'También puede convertir el archivo aparte y pasar el .geojson resultante.'
+			. 'También puedes convertir el archivo aparte y pasar el .geojson resultante.'
 			. ($said === '' ? '' : PHP_EOL . 'ogr2ogr dijo: ' . $said),
 		);
 	}

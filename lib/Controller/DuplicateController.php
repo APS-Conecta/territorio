@@ -53,13 +53,13 @@ class DuplicateController extends Controller {
 		// old answer pretended they had named one that was not part of the pair.
 		$survivorId = $this->request->getParam('survivorId');
 		if ($survivorId === null) {
-			return $this->refuse('Indique cuál registro sobrevive.');
+			return $this->refuse('Indica cuál registro sobrevive.');
 		}
 
 		$fieldSources = $this->request->getParam('fieldSources', []);
 		$reviewedRevisions = $this->request->getParam('reviewedRevisions', []);
 		if (!is_array($fieldSources) || !is_array($reviewedRevisions)) {
-			return $this->refuse('Revise la selección de información antes de fusionar.');
+			return $this->refuse('Revisa la selección de información antes de fusionar.');
 		}
 
 		return $this->attempt(fn (): array => $this->duplicates->merge(

@@ -146,7 +146,7 @@
 
 		<div v-if="summary.total === 0" class="territorio-analisis__empty">
 			<h3>{{ inventory.assets.length ? 'Ningún activo coincide' : 'Todavía no hay activos registrados' }}</h3>
-			<p>{{ inventory.assets.length ? 'Cambie o limpie los filtros para ampliar los resultados.' : 'Agregue activos desde el mapa o importe la planilla del centro.' }}</p>
+			<p>{{ inventory.assets.length ? 'Cambia o limpia los filtros para ampliar los resultados.' : 'Agrega activos desde el mapa o importa la planilla del centro.' }}</p>
 			<NcButton v-if="chips.length" variant="tertiary" @click="clear">
 				Limpiar filtros
 			</NcButton>
@@ -157,7 +157,7 @@
 					Por categoría
 				</h3>
 				<p class="territorio-analisis__muted">
-					Seleccione una barra para filtrar.
+					Selecciona una barra para filtrar.
 				</p>
 				<div v-for="category in shownCategories" :key="category.id" class="territorio-analisis__category">
 					<NcButton
@@ -216,7 +216,7 @@
 					</span>
 				</NcButton>
 				<p v-if="!summary.sectors.length" class="territorio-analisis__muted">
-					Dibuje los sectores del centro para comparar su inventario.
+					Dibuja los sectores del centro para comparar su inventario.
 				</p>
 				<p v-else class="territorio-analisis__footnote">
 					Un activo puede coincidir con varios sectores superpuestos. El total de activos lo cuenta una sola vez.

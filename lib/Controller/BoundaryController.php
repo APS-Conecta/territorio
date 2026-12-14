@@ -49,7 +49,7 @@ class BoundaryController extends Controller {
 	): JSONResponse {
 		foreach ([$south, $west, $north, $east] as $ordinate) {
 			if (!is_numeric($ordinate)) {
-				return $this->refuse('Indique el área con south, west, north y east.');
+				return $this->refuse('Indica el área con south, west, north y east.');
 			}
 		}
 

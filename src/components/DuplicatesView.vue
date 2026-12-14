@@ -20,7 +20,7 @@
 		<NcEmptyContent
 			v-if="failed && pairs.length === 0"
 			name="No se pudo cargar la cola"
-			description="Revise la conexión e inténtelo de nuevo.">
+			description="Revisa la conexión e inténtalo de nuevo.">
 			<template #icon>
 				<svg
 					viewBox="0 0 24 24"
@@ -95,7 +95,7 @@
 
 			<form v-if="review?.pairId === pair.id" class="territorio-duplicados__review" @submit.prevent="confirmMerge">
 				<h3>Información que se conservará</h3>
-				<p>Se proponen los datos que faltan. Revise las diferencias antes de confirmar.</p>
+				<p>Se proponen los datos que faltan. Revisa las diferencias antes de confirmar.</p>
 				<label v-for="field in review.fields" :key="field.key" class="territorio-duplicados__choice">
 					<span>{{ field.label }}</span>
 					<select v-model="field.sourceId" :disabled="busy === pair.id">
@@ -104,7 +104,7 @@
 						</option>
 					</select>
 				</label>
-				<p>La otra ficha se retira y conserva su historial. Puede restaurarla desde los registros retirados.</p>
+				<p>La otra ficha se retira y conserva su historial. Puedes restaurarla desde los registros retirados.</p>
 				<NcButton type="submit" variant="primary" :disabled="busy === pair.id">
 					Confirmar fusión
 				</NcButton>

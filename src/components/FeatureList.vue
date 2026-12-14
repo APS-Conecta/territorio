@@ -75,7 +75,7 @@
 		<NcEmptyContent
 			v-if="features.length === 0 && query !== ''"
 			name="Nada coincide con la búsqueda"
-			:description="`Ningún registro contiene «${query}». Pruebe con menos palabras, o limpie la búsqueda.`">
+			:description="`Ningún registro contiene «${query}». Prueba con menos palabras, o limpia la búsqueda.`">
 			<template #icon>
 				<svg
 					viewBox="0 0 24 24"
@@ -97,7 +97,7 @@
 		<NcEmptyContent
 			v-else-if="retiredFailed && showRetired && features.length === 0"
 			name="No se pudo cargar los registros retirados"
-			description="Revise la conexión e inténtelo de nuevo.">
+			description="Revisa la conexión e inténtalo de nuevo.">
 			<template #icon>
 				<svg
 					viewBox="0 0 24 24"
@@ -121,7 +121,7 @@
 			:name="showRetired ? 'No hay registros retirados' : 'Todavía no hay registros'"
 			:description="showRetired
 				? 'Lo que se retira del mapa aparece aquí y se puede restaurar.'
-				: 'Agregue el primer lugar del territorio: un colegio, una plaza, una junta de vecinos.'">
+				: 'Agrega el primer lugar del territorio: un colegio, una plaza, una junta de vecinos.'">
 			<template #icon>
 				<svg
 					viewBox="0 0 24 24"

@@ -27,7 +27,7 @@ class KmlWriter {
 	private const CANNOT_CARRY = 'Este archivo KML lleva solamente el nombre y la ubicación de cada '
 		. 'registro. No lleva teléfono, correo, persona de contacto, cargo, dirección, horario, '
 		. 'notas, fuente, categoría, sector ni unidad vecinal, ni el límite de un sector. '
-		. 'Para un archivo completo, exporte en formato GeoJSON.';
+		. 'Para un archivo completo, exporta en formato GeoJSON.';
 
 	/** @param list<array<string, mixed>> $rows */
 	public function write(array $rows): string {

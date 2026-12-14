@@ -1,7 +1,7 @@
 <template>
 	<section class="territorio-ods-review" aria-label="Revisión de planilla ODS">
 		<h3>Revisar antes de importar</h3>
-		<p>No se ha guardado nada. Seleccione las filas que desea importar. Las celdas opcionales vacías conservan los datos existentes.</p>
+		<p>No se ha guardado nada. Selecciona las filas que quieres importar. Las celdas opcionales vacías conservan los datos existentes.</p>
 		<div class="territorio-ods-review__summary" aria-live="polite">
 			<span>{{ totals.new }} nuevos</span><span>{{ totals.update }} actualizaciones</span>
 			<span>{{ totals.invalid }} con errores</span><span>{{ totals.candidates }} posibles duplicados</span>
@@ -84,7 +84,7 @@
 			<strong>{{ selectedCounts.new }} por añadir · {{ selectedCounts.update }} por actualizar · {{ preview.rows.length - modelValue.length }} por omitir</strong>
 		</p>
 		<p v-if="needsReview" class="territorio-ods-review__warning">
-			Confirme la revisión de los posibles duplicados seleccionados antes de importar.
+			Confirma la revisión de los posibles duplicados seleccionados antes de importar.
 		</p>
 	</section>
 </template>

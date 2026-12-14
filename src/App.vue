@@ -979,7 +979,7 @@ export default {
 			this.stopSeeding()
 			const subcategoryId = customAreaSubcategoryId(this.taxonomy)
 			if (subcategoryId === null) {
-				this.error = 'Falta la subcategoría Área personalizada. Actualice la app e inténtelo de nuevo.'
+				this.error = 'Falta la subcategoría Área personalizada. Actualiza la app e inténtalo de nuevo.'
 				return
 			}
 			this.selectedId = null
@@ -1109,7 +1109,7 @@ export default {
 				await Promise.all([this.poll(), this.loadDuplicates()])
 				this.error = ''
 			} catch (exception) {
-				this.error = await messageFrom(exception, 'No se pudo resolver el par. Inténtelo de nuevo.')
+				this.error = await messageFrom(exception, 'No se pudo resolver el par. Inténtalo de nuevo.')
 			} finally {
 				this.resolving = null
 			}
@@ -1164,7 +1164,7 @@ export default {
 				'put',
 				categoryUrl(categorySlug, subcategorySlug),
 				{ label },
-				'No se pudo renombrar. Revise la conexión e inténtelo de nuevo.',
+				'No se pudo renombrar. Revisa la conexión e inténtalo de nuevo.',
 			)
 		},
 
@@ -1224,7 +1224,7 @@ export default {
 				'put',
 				categoryUrl(categorySlug),
 				{ glyph },
-				'No se pudo cambiar el pictograma. Revise la conexión e inténtelo de nuevo.',
+				'No se pudo cambiar el pictograma. Revisa la conexión e inténtalo de nuevo.',
 			)
 		},
 
@@ -1269,7 +1269,7 @@ export default {
 				'post',
 				'/apps/territorio/categories',
 				{ label, glyph },
-				'No se pudo agregar la categoría. Revise la conexión e inténtelo de nuevo.',
+				'No se pudo agregar la categoría. Revisa la conexión e inténtalo de nuevo.',
 			)
 			if (data === null) {
 				return
@@ -1324,7 +1324,7 @@ export default {
 				'delete',
 				categoryUrl(categorySlug, subcategorySlug),
 				undefined,
-				'No se pudo quitar. Revise la conexión e inténtelo de nuevo.',
+				'No se pudo quitar. Revisa la conexión e inténtalo de nuevo.',
 			)
 			if (data !== null) {
 				this.filter = forgetRemoved(this.filter, data)
@@ -1383,7 +1383,7 @@ export default {
 				'post',
 				`${categoryUrl(categorySlug)}/subcategories`,
 				{ label },
-				'No se pudo agregar la subcategoría. Revise la conexión e inténtelo de nuevo.',
+				'No se pudo agregar la subcategoría. Revisa la conexión e inténtalo de nuevo.',
 			)
 		},
 
@@ -1421,7 +1421,7 @@ export default {
 				// The seed that files sectores runs on install and on every upgrade,
 				// so this means the install is broken, not that the user did anything
 				// wrong. Saying so beats a 422 about a subcategory id of null.
-				this.error = 'Falta la subcategoría "Sector". Actualice la app e inténtelo de nuevo.'
+				this.error = 'Falta la subcategoría "Sector". Actualiza la app e inténtalo de nuevo.'
 				return
 			}
 
@@ -1611,7 +1611,7 @@ export default {
 			// picking more, and shapes this draft never held is not.
 			if (!canPolygonize(this.draft.picked, this.draft.pickedGeometry)) {
 				this.error = 'Todavía no se conoce el trazado de todas las calles del límite. '
-					+ 'Acerque el mapa a esas calles para cargarlas, o dibuje el sector a mano.'
+					+ 'Acerca el mapa a esas calles para cargarlas, o dibuja el sector a mano.'
 				return
 			}
 
@@ -1624,7 +1624,7 @@ export default {
 
 			if (face === null) {
 				this.error = 'Las calles elegidas no cierran alrededor de ese punto. '
-					+ 'Elija más tramos, haga clic en otro lugar, o dibuje el sector a mano.'
+					+ 'Elige más tramos, haz clic en otro lugar, o dibuja el sector a mano.'
 				return
 			}
 
@@ -1751,7 +1751,7 @@ export default {
 				this.loadHistory(data.id)
 			} catch (exception) {
 				// 422 carries a message naming what to fix; anything else does not.
-				this.error = await messageFrom(exception, 'No se pudo guardar. Revise la conexión e inténtelo de nuevo.')
+				this.error = await messageFrom(exception, 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.')
 				safeError('could not save the feature', exception)
 			} finally {
 				this.saving = false

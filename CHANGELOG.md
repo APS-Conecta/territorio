@@ -5,6 +5,12 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ## [Unreleased]
 
+### Fixed
+
+- The texts a person reads speak in «tú» (es-CL): the refusals the server sends, the map's hints
+  and notices, the ODS template's instructions and the README's steps. CI runs the org's voice
+  check, pinned by commit SHA, over the paths that hold that text (#299).
+
 ## [0.82.0] — 2026-12-08
 
 ### Changed

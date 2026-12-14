@@ -87,7 +87,7 @@ class ExportService {
 		// export log claiming contact data left the building when none did.
 		if (($format === 'kml' || $format === 'kmz') && $contacts) {
 			throw new InvalidFeatureException(
-				'Un archivo KML no lleva datos de contacto; expórtelo sin marcarlos.',
+				'Un archivo KML no lleva datos de contacto; expórtalo sin marcarlos.',
 			);
 		}
 
@@ -96,7 +96,7 @@ class ExportService {
 		if ($format === 'ods') {
 			foreach ($rows as $row) {
 				if (($row['geometry']['type'] ?? 'Point') !== 'Point' || $row['categorySlug'] === 'division_territorial') {
-					throw new InvalidFeatureException('ODS admite solo activos puntuales. Filtre por Lugares antes de exportar; use GeoJSON para áreas.');
+					throw new InvalidFeatureException('ODS admite solo activos puntuales. Filtra por Lugares antes de exportar; usa GeoJSON para áreas.');
 				}
 			}
 		}

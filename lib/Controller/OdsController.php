@@ -56,7 +56,7 @@ class OdsController extends Controller {
 			$row = $this->request->getParam('row');
 			$subcategory = $this->request->getParam('subcategoryId');
 			if (!is_int($row) || !is_int($subcategory)) {
-				throw new InvalidImportException('Elija una clasificación para la fila indicada.');
+				throw new InvalidImportException('Elige una clasificación para la fila indicada.');
 			}
 			$stored['corrections'][$row] = $subcategory;
 			$preview = $this->ods->preview($stored['bytes'], $stored['dataset'], $stored['corrections']);
@@ -82,12 +82,12 @@ class OdsController extends Controller {
 	private function storedPreview(): array {
 		$preview = $this->session->get(self::PREVIEW);
 		if (!is_array($preview) || !hash_equals($preview['token'], $this->textParam('token')) || $preview['expires'] < time()) {
-			throw new InvalidImportException('La revisión expiró o cambió. Vuelva a revisar la planilla.');
+			throw new InvalidImportException('La revisión expiró o cambió. Vuelve a revisar la planilla.');
 		}
 		// Nextcloud encrypts a JSON session; raw ZIP bytes are not valid UTF-8.
 		$preview['bytes'] = base64_decode($preview['bytes'], true);
 		if ($preview['bytes'] === false) {
-			throw new InvalidImportException('Vuelva a subir la planilla para revisarla.');
+			throw new InvalidImportException('Vuelve a subir la planilla para revisarla.');
 		}
 		return $preview;
 	}

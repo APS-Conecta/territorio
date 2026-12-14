@@ -158,7 +158,7 @@ export default {
 			} catch (error) {
 				// A 422 names the typo; anything else does not, and silence would
 				// leave the page looking exactly as if nobody pressed the button.
-				this.comunaFailed = await messageFrom(error, 'No se pudo guardar. Revise la conexión e inténtelo de nuevo.')
+				this.comunaFailed = await messageFrom(error, 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.')
 			} finally {
 				this.savingComuna = false
 			}

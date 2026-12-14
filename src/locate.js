@@ -68,8 +68,8 @@ export function accuracyLabel(accuracyMetres) {
  * refused permission it says "User denied Geolocation", which is true and
  * useless: the switch is in the address bar, not in this app.
  *
- * Written in USTED, like every other sentence this app shows a person
- * («Haga clic dentro del sector…»). Chile does not use voseo, and a first draft
+ * Written in «tú», like every other sentence this app shows a person
+ * («Haz clic dentro del sector…»). Chile does not use voseo, and a first draft
  * of these four lines did.
  *
  * Codes are `GeolocationPositionError`: 1 PERMISSION_DENIED, 2
@@ -80,12 +80,12 @@ export function accuracyLabel(accuracyMetres) {
 export function locateErrorMessage(code) {
 	switch (code) {
 		case 1:
-			return 'No tenemos permiso para usar su ubicación. Puede activarlo en el candado de la barra de direcciones y volver a intentar.'
+			return 'No tenemos permiso para usar tu ubicación. Puedes activarlo en el candado de la barra de direcciones y volver a intentar.'
 		case 2:
-			return 'Su dispositivo no pudo determinar dónde está. Suele ocurrir bajo techo: pruebe cerca de una ventana o al aire libre.'
+			return 'Tu dispositivo no pudo determinar dónde está. Suele ocurrir bajo techo: prueba cerca de una ventana o al aire libre.'
 		case 3:
-			return 'La ubicación tardó demasiado en llegar. Vuelva a intentar.'
+			return 'La ubicación tardó demasiado en llegar. Vuelve a intentar.'
 		default:
-			return 'No pudimos obtener su ubicación.'
+			return 'No pudimos obtener tu ubicación.'
 	}
 }

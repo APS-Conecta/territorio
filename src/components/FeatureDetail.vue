@@ -175,7 +175,7 @@
 			</label>
 
 			<p v-if="hasShape" class="territorio-detail__field territorio-detail__hint">
-				El límite se dibuja en el mapa. Arrastre los vértices para ajustarlo;
+				El límite se dibuja en el mapa. Arrastra los vértices para ajustarlo;
 				se pegan a los bordes ya dibujados.
 			</p>
 
@@ -194,11 +194,11 @@
 			<fieldset v-if="!hasShape" class="territorio-detail__field territorio-detail__coords">
 				<legend>Ubicación</legend>
 				<p class="territorio-detail__hint">
-					Haga clic en el mapa para colocar el pin. Las coordenadas se guardan automáticamente.
+					Haz clic en el mapa para colocar el pin. Las coordenadas se guardan automáticamente.
 					Un registro sin coordenadas es válido: aparece en la lista y no en el mapa.
 				</p>
 				<p class="territorio-detail__hint" role="status">
-					{{ hasCoordinates ? 'Pin colocado en el mapa.' : 'Sin ubicación: puede agregarla más adelante.' }}
+					{{ hasCoordinates ? 'Pin colocado en el mapa.' : 'Sin ubicación: puedes agregarla más adelante.' }}
 				</p>
 				<details class="territorio-detail__section">
 					<summary>Coordenadas y exactitud (opcional)</summary>
@@ -233,7 +233,7 @@
 				<span>Sector: <strong>{{ sectorName }}</strong></span>
 				<span>Unidad Vecinal: <strong>{{ unidadVecinalName }}</strong></span>
 				<span class="territorio-detail__hint">
-					Se deducen de la ubicación. Para corregirlos, corrija el límite.
+					Se deducen de la ubicación. Para corregirlos, corrige el límite.
 				</span>
 			</p>
 

@@ -16,7 +16,7 @@
 			</NcNoteCard>
 
 			<p v-else class="territorio-import__hint">
-				ODS permite revisar y elegir filas antes de guardar. También puede importar
+				ODS permite revisar y elegir filas antes de guardar. También puedes importar
 				GeoJSON, KML, KMZ o CSV; en esos formatos una fila inválida impide importar el archivo.
 			</p>
 
@@ -50,14 +50,14 @@
 				Notas, Fuente y Ubicación; las demás se ignoran.
 				<strong>El CSV que exporta esta aplicación no vuelve a entrar</strong>: es
 				para leer, ordenar e imprimir. Para volver a importar lo que salió de aquí,
-				exporte ODS para activos puntuales o GeoJSON para otras geometrías.
+				exporta ODS para activos puntuales o GeoJSON para otras geometrías.
 			</NcNoteCard>
 
 			<NcButton :disabled="working" @click="downloadTemplate">
 				Descargar plantilla ODS
 			</NcButton>
 			<p class="territorio-import__hint">
-				Para completar o editar activos en una planilla, use ODS. Dirección, contacto, horario y notas son opcionales. Sin búsqueda automática de coordenadas.
+				Para completar o editar activos en una planilla, usa ODS. Dirección, contacto, horario y notas son opcionales. Sin búsqueda automática de coordenadas.
 			</p>
 
 			<NcTextField
@@ -92,7 +92,7 @@
 			</NcButton>
 
 			<p v-if="path" class="territorio-import__hint">
-				{{ path }} · ya está en sus archivos de Nextcloud
+				{{ path }} · ya está en tus archivos de Nextcloud
 			</p>
 
 			<p v-else-if="file" class="territorio-import__hint">
@@ -252,7 +252,7 @@ export default {
 		summary() {
 			const r = this.result
 			if (r.reviewed) {
-				return `${r.created} creados, ${r.updated} actualizados, ${r.skipped} omitidos por selección. Puede deshacer el lote desde Importaciones recientes.`
+				return `${r.created} creados, ${r.updated} actualizados, ${r.skipped} omitidos por selección. Puedes deshacer el lote desde Importaciones recientes.`
 			}
 			return `${r.created} creados, ${r.updated} actualizados, ${r.unchanged} sin cambios, `
 				+ `${r.skipped} omitidos por edición local, ${r.duplicates} duplicados en el archivo, `
@@ -402,7 +402,7 @@ export default {
 				await this.loadBatches()
 				this.$emit('imported')
 			} catch (exception) {
-				this.error = await messageFrom(exception, 'No se pudo importar la selección. Vuelva a revisar el archivo.')
+				this.error = await messageFrom(exception, 'No se pudo importar la selección. Vuelve a revisar el archivo.')
 			} finally {
 				this.working = false
 			}

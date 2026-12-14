@@ -203,7 +203,7 @@ def main():
         values[2] = updated_name
         preview(page, dataset, with_rows(template, [headers, values]))
         expect(
-            page.get_by_text("Posibles duplicados — compruebe antes de importar")
+            page.get_by_text("Posibles duplicados — comprueba antes de importar")
         ).to_be_visible()
         expect(
             page.get_by_role("button", name="Confirmar importación", exact=True)

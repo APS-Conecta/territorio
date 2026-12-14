@@ -21,3 +21,4 @@ jobs:
         src/draft.js src/extent.js src/filters.js src/glyphs.js src/indice.js src/lightTheme.css
         src/limit.js src/locate.js src/main.js src/mapdiff.js src/marks.js src/mergeReview.js
         src/odsReview.js src/pins.js src/sectors.js src/streets.js src/taxonomy.js src/tiles.js src/when.js
+        tools/boundary-features.php tools/comuna-cut.php

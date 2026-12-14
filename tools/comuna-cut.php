@@ -58,7 +58,7 @@ function cutComuna(array $national, string $cut): array {
 	if (($national['type'] ?? null) !== 'FeatureCollection') {
 		throw new InvalidArgumentException(
 			'El archivo nacional debe ser un FeatureCollection de GeoJSON. '
-			. 'Si es un .shp, conviértalo primero con ogr2ogr.',
+			. 'Si es un .shp, conviértelo primero con ogr2ogr.',
 		);
 	}
 

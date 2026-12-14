@@ -7,8 +7,6 @@ export default [
 		ignores: [
 			// aps-common's synced copy (the Makefile's aps-sync): the drift check compares it with aps-common's main.
 			'src/aps/',
-			// Workflow scripts export their meta and end in a top-level return, a pair no sourceType of ESLint's parser accepts.
-			'.claude/workflows/',
 		],
 	},
 	...recommendedJavascript,

@@ -7071,7 +7071,7 @@ def every_category_reaches_the_browser_with_its_colour(page, failures):
     proved by tests/integration/RampRepaintTest.php. Neither is this check's job
     any more, and saying so is the point of the slice.
 
-    Asserts on what the Registry served, per SKILL.md § 5: these colours come out
+    Asserts on what the Registry served: these colours come out
     of the database, through initial state, into Vue. Nothing else here reads
     that path end to end.
     """
@@ -7805,7 +7805,7 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
 
             # The picture the criterion is judged on, taken where it is hardest:
             # the tall sidebar, on the smallest screen, with the control in it.
-            # Saved for whoever lands this to look at, per SKILL.md § 5.
+            # Saved for whoever lands this to look at.
             if (width, height) == (1362, 620) and name.startswith("Sector "):
                 page.screenshot(
                     path=str(SHOTS / "retire-above-the-fold.png"), full_page=False
@@ -8070,7 +8070,7 @@ def a_category_can_be_renamed_without_a_reload(page, errors, failures):
     Análisis all moved without the page being loaded again. So nothing here
     reloads — if a reload turned out to be needed, these assertions fail.
 
-    What was WRITTEN is still asserted against the Registry, per SKILL.md § 5:
+    What was WRITTEN is still asserted against the Registry:
     served_taxonomy() re-reads the app's initial state, which is the read a
     second browser does, and the slugs are checked there rather than the labels
     on screen — a rename that moved a slug would take every Feature filed under
@@ -8228,7 +8228,7 @@ def a_subcategory_can_be_added_without_a_reload(page, errors, failures):
     integration suite proves the write, the derived slug and the unique index
     against the real schema; it cannot prove that a person sees any of it.
 
-    What was written is still asserted against the Registry per SKILL.md § 5:
+    What was written is still asserted against the Registry:
     `served_taxonomy()` is the read a second browser does, and the slug is
     checked there, since no screen shows one and the slug is the thing every
     record filed under this Subcategory will be keyed on.
@@ -8277,8 +8277,7 @@ def a_subcategory_can_be_added_without_a_reload(page, errors, failures):
             )
 
         # The assertions above are the gate; this is so a person can see what
-        # the gate approved, which is the habit SKILL.md § 5 asks for on any
-        # criterion about something appearing. Scrolled to first: the panel is
+        # the gate approved. Scrolled to first: the panel is
         # a scrolling column and an element screenshot of it captures what is
         # in view, so without this the picture shows the branch and not the row
         # it is supposed to be evidence of.
@@ -8407,7 +8406,7 @@ def a_category_can_be_added_without_a_reload(page, errors, failures):
     `a_category_can_be_given_a_pictogram` (see the note below), so a run spends
     one spare and returns it rather than holding every spare before long.
 
-    What was written is asserted against the Registry per SKILL.md § 5, through
+    What was written is asserted against the Registry, through
     `served_taxonomy()` — the read a second browser does. The colour is pinned to
     the exact one the app OWED, which is the whole of ADR-0017's rule: an
     assertion that merely checked "some spare" would pass against an
@@ -8644,7 +8643,7 @@ def a_pictogram_can_be_picked_while_a_category_is_named(page, failures):
     # per-cell `@mousedown.prevent` protects, so a check that only clicks a cell
     # passes over the cell-only version of this guard — which is how the first
     # cut of #46 shipped with the title, the padding and the 4px gaps live.
-    # Clicking the title is the seeded violation SKILL.md § 6 asks for.
+    # Clicking the title is the seeded violation.
     page.locator(".territorio-capas__picker-title").click()
     page.wait_for_timeout(200)
     surviving = page.locator(CAPAS_INPUT)
@@ -8702,7 +8701,7 @@ def a_category_can_be_given_a_pictogram(page, failures):
     neither check leaves anything behind.
 
     What was chosen is asserted against the REGISTRY through `served_taxonomy()`,
-    per SKILL.md § 5, before anything is said about the screen: a mark that is
+    before anything is said about the screen: a mark that is
     only painted looks exactly like one that was stored.
 
     The preview is measured, not looked at. ADR-0017 asks for it «at the size the
@@ -9290,7 +9289,7 @@ def a_category_can_be_removed_without_a_reload(page, errors, failures):
     reload; and that it leaves the Subcategoría picker with it, which is the
     surface that would otherwise let somebody file a record under a Subcategory
     id nothing answers to. Each is also checked against the Registry through
-    `served_taxonomy()` per SKILL.md § 5, because a row that merely left the
+    `served_taxonomy()`, because a row that merely left the
     screen looks identical to one that was never written.
 
     **Análisis is deliberately not asserted here, and the criterion naming it is

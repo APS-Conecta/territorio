@@ -12,7 +12,7 @@
 # tracks under it (aps/common/src — .gitignore keeps composer's installed extras out),
 # and nothing in the release runs composer.
 # /.* covers every dotfile and dot directory at the root, this file included:
-# .github, .claude, .githooks, .gitignore.
+# .git-blame-ignore-revs, .githooks, .github, .gitignore, .php-cs-fixer.dist.php.
 - /.*
 - /src
 - /tests
@@ -22,7 +22,6 @@
 - /CHANGELOG.md
 - /openapi.json
 - /AGENTS.md
-- /CLAUDE.md
 - /CONTEXT.md
 - /Makefile
 - /package.json

@@ -159,8 +159,7 @@ the case that tests this and does not break it: it reuses the Sector default `#9
 already what a whole Category nobody could give a hue to is painted. Deliberately not
 `UNKNOWN_COLOUR`, which means a *broken* reference.
 
-> This document is a design reference, not a decision record. `.claude/skills/slice/SKILL.md` says
-> the issue and the CHANGELOG are the record and that binding decisions belong in an ADR.
+> This document is a design reference, not a decision record: binding decisions belong in an ADR.
 >
 > One decision here meets all three ADR tests — hard to reverse, surprising without context, and the
 > result of a real trade-off — and has its own:

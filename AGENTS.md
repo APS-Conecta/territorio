@@ -23,6 +23,8 @@ These shared rules are written once in APS-Conecta/.github. The rules of this re
 
 ## This repo
 
-# AGENTS.md — Territorio
-
-Full project guidance — the code standards and test seams, skills, the review loop and CI — lives in [`CLAUDE.md`](CLAUDE.md); read it first.
+- Gate before opening a PR, what `ci.yml`, `release.yml` and `aps-agent-rules.yml` run, with aps-common cloned beside this repo (`../aps-common`): `make aps-drift`; `make test`; `make lint`; `npm ci`; `make lint-js`; `make test-js`; `make notices`, which builds `js/` first; the org's shared style check at the commit the `style` job of `.github/workflows/ci.yml` pins; the org's agent rules check at the commit `.github/workflows/aps-agent-rules.yml` pins; `make instance-up`, then `scripts/openapi.sh` leaves `openapi.json` unchanged, then `make test-integration` and `make test-browser`; then `make instance-clean`. `release.yml`'s pack runs in CI only.
+- Seams: server behaviour is tested in the integration suite (`tests/integration/`) against the throwaway instance's real PostgreSQL; UI behaviour in the browser suite (`tools/browser-check.py`) against the same instance. A PR names the seam its test lives at; a test at any other seam is a review finding.
+- The browser suite asserts on what the Registry served, not on the screen alone.
+- Code style: `make lint-js` (JS and Vue) and `make style` (PHP, Python, shell) check it; `make format` applies it.
+- Generated: `openapi.json` (`scripts/openapi.sh`); the aps-common copies `src/aps/`, `vendor/aps/common/src/` and `tests/stubs/OC/Hooks/Emitter.php` (`make aps-sync`); `js/` is `make build` output, ignored and never committed.

@@ -20,9 +20,8 @@ Cartografía territorial y asignación de sectores (OpenStreetMap) — app Nextc
 
 ```text
 territorio/
-├── .claude/               habilidades y flujos de agentes, en inglés
 ├── .githooks/             hook de pre-commit que bloquea archivos secretos
-├── .github/               flujos de CI y de publicación, y la configuración de Dependabot
+├── .github/               flujos de CI, de publicación y de la comprobación de las reglas de agentes, y la configuración de Dependabot
 ├── LICENSES/              texto de la licencia GPL-3.0-or-later de paquetes que se compilan en la interfaz
 ├── appinfo/               manifiesto de la aplicación (info.xml) y rutas
 ├── docs/                  ADR, modelo de amenazas, notas de diseño e índice, en inglés
@@ -36,7 +35,6 @@ territorio/
 ├── vendor/                copia versionada de aps-common en vendor/aps/common/src
 ├── AGENTS.md              reglas de trabajo para agentes, en inglés
 ├── CHANGELOG.md           registro de cambios, en inglés
-├── CLAUDE.md              guía del proyecto para agentes, en inglés
 ├── CONTEXT.md             glosario del dominio, en inglés
 ├── Dockerfile.test        imagen de las pruebas de PHP y de las herramientas de estilo
 ├── Makefile               pruebas, lint, compilación e instancia desechable
@@ -102,7 +100,7 @@ En Debian o Ubuntu, con Nextcloud instalado en `/var/www/nextcloud`:
 9. Ejecutar la puerta del navegador sobre la interfaz compilada: `make test-browser`.
 10. Eliminar la instancia y sus volúmenes: `make instance-clean`.
 
-CI ejecuta además, en `.github/workflows/ci.yml`, la comprobación de estilo compartida de la organización (job `style`) y la comparación de `openapi.json` con las rutas (job `instance`).
+CI ejecuta además, en `.github/workflows/ci.yml`, la comprobación de estilo compartida de la organización (job `style`) y la comparación de `openapi.json` con las rutas (job `instance`), y en `.github/workflows/aps-agent-rules.yml`, la comprobación de las reglas de agentes de la organización.
 
 ## Publicación de versiones
 

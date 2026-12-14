@@ -80,13 +80,13 @@ describe('locateErrorMessage', () => {
 		}
 	})
 
-	it('addresses the person as usted, the way the rest of the app does', () => {
-		// «Haga clic dentro del sector…» sets the register. The first draft of
-		// these messages was voseo — «Podés», «probá», «Volvé» — which is not how
-		// anybody is addressed in a Chilean clinic, and nothing else in the repo
-		// would have caught it.
+	it('addresses the person as «tú», the way the rest of the app does', () => {
+		// «Haz clic dentro del sector…» sets the register. The first draft of
+		// these messages was voseo — «Podés», «probá», «Volvé» — and a later one
+		// spoke as «usted»; neither is how the rest of the app speaks.
 		for (const code of [1, 2, 3, 99]) {
 			expect(locateErrorMessage(code)).not.toMatch(/\b(pod[eé]s|ten[eé]s|volv[eé]|prob[aá]|deb[eé]s|sos)\b/i)
+			expect(locateErrorMessage(code)).not.toMatch(/\b(puede|pruebe|vuelva|su)\b/i)
 		}
 	})
 })

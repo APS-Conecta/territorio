@@ -528,7 +528,7 @@ final class CategoryCrudTest extends IntegrationTestCase {
 			self::fail('«Otro» was added although «Varios» still holds its slug');
 		} catch (InvalidTaxonomyException $e) {
 			self::assertSame(
-				'Ese nombre está reservado por la subcategoría «Varios» de esta categoría. Elija otro nombre.',
+				'Ese nombre está reservado por la subcategoría «Varios» de esta categoría. Elige otro nombre.',
 				$e->getMessage(),
 			);
 		}
@@ -560,7 +560,7 @@ final class CategoryCrudTest extends IntegrationTestCase {
 			self::fail('a second row was accepted under a slug already held');
 		} catch (InvalidTaxonomyException $e) {
 			self::assertSame(
-				"Ese nombre está reservado por la subcategoría «{$north}» de esta categoría. Elija otro nombre.",
+				"Ese nombre está reservado por la subcategoría «{$north}» de esta categoría. Elige otro nombre.",
 				$e->getMessage(),
 			);
 		}
@@ -845,7 +845,7 @@ final class CategoryCrudTest extends IntegrationTestCase {
 			self::fail('«Religión» was added although «Culto» still holds its slug');
 		} catch (InvalidTaxonomyException $e) {
 			self::assertSame(
-				'Ese nombre está reservado por la categoría «Culto». Elija otro nombre.',
+				'Ese nombre está reservado por la categoría «Culto». Elige otro nombre.',
 				$e->getMessage(),
 			);
 		}

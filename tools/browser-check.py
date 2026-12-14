@@ -956,7 +956,7 @@ def the_locate_control_can_ask_where_the_person_is(page, errors, failures):
         failures.append("refusing the permission showed no notice at all")
     else:
         text = notice.first.inner_text().strip()
-        if "No tenemos permiso para usar su ubicación" not in text:
+        if "No tenemos permiso para usar tu ubicación" not in text:
             failures.append(
                 f"refusing the permission showed {text!r}, not the notice that says where "
                 f"the switch is (src/locate.js locateErrorMessage, code 1)",
@@ -1106,8 +1106,8 @@ def save(page, failures, what):
 def create_a_place(page, name, failures, lat=None, lon=None):
     """The #2 criterion nobody ever exercised: create a record end to end.
 
-    The coordinate is typed, not clicked. The form offers both — "Haga clic en el
-    mapa para situar el registro, o escriba las coordenadas" — and typing is the
+    The coordinate is typed, not clicked. The form offers both — "Haz clic en el
+    mapa para situar el registro, o escribe las coordenadas" — and typing is the
     half that does not depend on what happens to be drawn under the cursor. What
     a click does is checked on its own in clicking_places_the_coordinate(), where
     it is the subject rather than a step on the way to something else.
@@ -2745,7 +2745,7 @@ def exports_ask_for_a_password_only_when_earned(page, failures):
     open_dialog()
     page.get_by_text("Incluir datos de contacto").click()
     page.wait_for_timeout(300)
-    if page.get_by_text("Se le pedirá su contraseña").count() == 0:
+    if page.get_by_text("Se te pedirá tu contraseña").count() == 0:
         failures.append(
             "turning on contact details did not say a password would be asked for"
         )
@@ -3232,7 +3232,7 @@ def a_sector_can_be_built_from_picked_lines(page, failures):
 
         generate.click()
         page.wait_for_timeout(400)
-        if picker.get_by_text("Haga clic dentro del sector").count() == 0:
+        if picker.get_by_text("Haz clic dentro del sector").count() == 0:
             failures.append("pressing Generar did not ask where the sector is")
 
         if not _click_a_pin(
@@ -3511,7 +3511,7 @@ def a_gone_line_says_so_and_keeps_its_name(page, failures):
 
     # And put the line back. The dead reference is this check's own making,
     # and the app refuses a save that re-sends a Limit naming a retired line by
-    # design (L1-21: «quite esas partes») — so leaving it retired makes every
+    # design (L1-21: «quita esas partes») — so leaving it retired makes every
     # later save of this run's Sector fail, starting with the 30-tramos PUT the
     # retire-control check below grows the sidebar with. Restored through the
     # door the screen offers, the same fetch shape the retire two screens up
@@ -3659,13 +3659,13 @@ def reclaim_the_runs_category(page, category, *names):
                 continue  # the restore never landed; leave it for instance-clean
 
         # Reclassified through the door the refusal sentence itself names
-        # («Reclasifíquelos y vuelva a intentarlo»). «Sin clasificar» is
+        # («Reclasifícalos y vuelve a intentarlo»). «Sin clasificar» is
         # structural (#47) — it can never itself be removed — so a record parked
         # there can never orphan a Category again.
         open_first_row(page)
         page.wait_for_timeout(1200)
         # Reclassified through the door the refusal sentence itself names
-        # («Reclasifíquelos y vuelva a intentarlo»). «Sin clasificar» is
+        # («Reclasifícalos y vuelve a intentarlo»). «Sin clasificar» is
         # structural (#47) — it can never itself be removed — so a record parked
         # there can never orphan a Category again. A pick that never offered its
         # option is this helper's own kind of stumble — silent, and the record
@@ -5156,7 +5156,7 @@ def a_file_already_in_files_imports_without_being_uploaded(page, errors, failure
     # The dialog says which file it is about to import, and says it as a PATH:
     # that sentence is the difference between a second upload and this slice.
     if not settles(
-        page, lambda: page.get_by_text("ya está en sus archivos").count() != 0
+        page, lambda: page.get_by_text("ya está en tus archivos").count() != 0
     ):
         failures.append(
             "the import dialog never said the chosen file is already in Files"

@@ -181,7 +181,7 @@ final class MergeRaceTest extends IntegrationTestCase {
 			self::fail('merging into a survivor that was retired under this decision should have been refused');
 		} catch (InvalidFeatureException $e) {
 			self::assertSame(
-				'El registro que se conserva está retirado; restáurelo antes de fusionar.',
+				'El registro que se conserva está retirado; restáuralo antes de fusionar.',
 				$e->getMessage(),
 			);
 		}

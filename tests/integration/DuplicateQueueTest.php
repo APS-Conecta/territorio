@@ -162,7 +162,7 @@ final class DuplicateQueueTest extends IntegrationTestCase {
 	public function testFieldChoicesRequireBothReviewedRevisions(): void {
 		[$first, $second, $pair] = $this->twinsAt('Biblioteca', 'Biblioteca vecinal');
 		$this->expectException(InvalidFeatureException::class);
-		$this->expectExceptionMessage('Vuelva a revisar');
+		$this->expectExceptionMessage('Vuelve a revisar');
 		$this->service->merge((int)$pair->getId(), $first, ['name' => $second]);
 	}
 
@@ -524,7 +524,7 @@ final class DuplicateQueueTest extends IntegrationTestCase {
 		$this->features->retire($second);
 
 		$this->expectException(InvalidFeatureException::class);
-		$this->expectExceptionMessage('El registro que se conserva está retirado; restáurelo antes de fusionar.');
+		$this->expectExceptionMessage('El registro que se conserva está retirado; restáuralo antes de fusionar.');
 		try {
 			$this->service->merge((int)$pair->getId(), $second);
 		} finally {

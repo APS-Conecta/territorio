@@ -17,6 +17,17 @@ final class LimitTest extends IntegrationTestCase {
 	/** Somewhere other than the boundary every Sector fixture starts on. */
 	private const MOVED = [[[-70.59, -33.53], [-70.55, -33.53], [-70.55, -33.49], [-70.59, -33.49], [-70.59, -33.53]]];
 
+	/** A Limit stored as parts: a typed stretch, then picked Boundary features, one name twice. */
+	private const PARTS = [
+		['name' => 'por detrás del colegio'],
+		['featureId' => 7, 'name' => 'Avenida Vicuña Mackenna'],
+		['featureId' => 8, 'name' => 'Canal San Carlos'],
+		['featureId' => 9, 'name' => 'Avenida Vicuña Mackenna'],
+	];
+
+	/** PARTS as text: the picked names once each, then the typed stretches. */
+	private const PARTS_TEXT = 'Avenida Vicuña Mackenna, Canal San Carlos, por detrás del colegio';
+
 	private FeatureService $features;
 
 	protected function setUp(): void {
@@ -66,6 +77,17 @@ final class LimitTest extends IntegrationTestCase {
 		self::assertNull($this->stored($id)['limit']);
 	}
 
+	/** A Limit recorded as parts reads in history as the step's text, and the answer carries none of its parts. */
+	public function testALimitRecordedAsPartsReadsAsTextInHistory(): void {
+		$id = $this->sector('Sector con historia', ['limit' => self::TEXT]);
+		$this->update($id, ['limit' => json_encode(self::PARTS, JSON_UNESCAPED_UNICODE)]);
+
+		$body = (string)$this->request('GET', '/index.php/apps/territorio/features/' . $id . '/history')->getBody();
+
+		self::assertSame(['from' => self::TEXT, 'to' => self::PARTS_TEXT], json_decode($body, true)[0]['changes']['limit']);
+		self::assertStringNotContainsString('featureId', $body);
+	}
+
 	/** The picked parts a Sector form sent before are not text. */
 	public function testAStructuredLimitIsRefused(): void {
 		$id = $this->sector('Sector con partes', ['limit' => self::TEXT]);
@@ -89,19 +111,14 @@ final class LimitTest extends IntegrationTestCase {
 
 	/** #306: the picked names once each, then the typed stretches; a Limit that is text already stays. */
 	public function testTheStepTurnsAStructuredLimitIntoText(): void {
-		$structured = $this->sector('Sector de antes', ['limit' => json_encode([
-			['name' => 'por detrás del colegio'],
-			['featureId' => 7, 'name' => 'Avenida Vicuña Mackenna'],
-			['featureId' => 8, 'name' => 'Canal San Carlos'],
-			['featureId' => 9, 'name' => 'Avenida Vicuña Mackenna'],
-		], JSON_UNESCAPED_UNICODE)]);
+		$structured = $this->sector('Sector de antes', ['limit' => json_encode(self::PARTS, JSON_UNESCAPED_UNICODE)]);
 		$typed = $this->sector('Sector de ahora', ['limit' => self::TEXT]);
 
 		$this->migrate('002000Date20261215030600');
 		// Again: the text the first run wrote is not parts, so nothing changes.
 		$this->migrate('002000Date20261215030600');
 
-		self::assertSame('Avenida Vicuña Mackenna, Canal San Carlos, por detrás del colegio', $this->stored($structured)['limit']);
+		self::assertSame(self::PARTS_TEXT, $this->stored($structured)['limit']);
 		self::assertSame(self::TEXT, $this->stored($typed)['limit']);
 	}
 }

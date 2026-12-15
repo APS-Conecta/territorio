@@ -13,6 +13,7 @@ use OCA\Territorio\Db\RevisionLog;
 use OCA\Territorio\Db\SubcategoryMapper;
 use OCA\Territorio\Domain\Geometry;
 use OCA\Territorio\Domain\Kind;
+use OCA\Territorio\Domain\LimitParts;
 use OCA\Territorio\Domain\LocationQuality;
 use OCA\Territorio\Domain\Provenance;
 use OCA\Territorio\Exception\InvalidFeatureException;
@@ -177,7 +178,14 @@ class FeatureService {
 		// existed is a 404 rather than a convincing empty list.
 		$this->features->find($id);
 
-		return $this->revisions->forFeature($id);
+		// History keeps what was written (ADR-0005), so a Limit recorded as parts is read as their text.
+		return array_map(static function (array $entry): array {
+			if (isset($entry['changes']['limit'])) {
+				$entry['changes']['limit'] = array_map(LimitParts::text(...), $entry['changes']['limit']);
+			}
+
+			return $entry;
+		}, $this->revisions->forFeature($id));
 	}
 
 	/**

@@ -355,7 +355,8 @@ export default {
 			omniboxQuery: '',
 			showTaxonomyDrawer: false,
 			// The map's one mode: 'placing', 'drawing' or null for none (#309).
-			// Set through setMapMode(), which leaves the mode before.
+			// Set through setMapMode(), which leaves the mode before, except in
+			// onDrawModeChange, which clears it when Geoman's drawing ends.
 			mapMode: null,
 			drawingBoundary: 'sector',
 			// Read-only and about five thousand rows: markRaw'd where it is set, so

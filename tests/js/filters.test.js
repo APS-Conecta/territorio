@@ -169,7 +169,7 @@ describe('search and the Capas toggles together', () => {
 		expect(filterFeatures(FEATURES, emptyFilter(), SUBCATEGORIES)).toHaveLength(4)
 	})
 
-	/** "Ver todo" and the Análisis notice both key off this. */
+	/** The list's filtered mark and the Análisis notice both key off this. */
 	it('a query counts as filtering, so the way back stays offered', () => {
 		expect(isFiltered({ ...emptyFilter(), query: 'uno' })).toBe(true)
 		expect(isFiltered(emptyFilter())).toBe(false)
@@ -460,8 +460,8 @@ describe('isFiltered', () => {
  * Removing a Category (#47) leaves the panel, the picker and Análisis on the
  * next tree the server answers with — but the filter is the browser's own and
  * nobody swaps it. The hidden set is a set of ids, and an id that no longer
- * names anything is invisible: it is counted by the «N ocultas» badge and it
- * keeps «Ver todo» on screen with nothing left to reveal.
+ * names anything is invisible: it keeps `isFiltered()` true with nothing left
+ * hidden.
  */
 describe('a taxonomy that lost a row', () => {
 	it('forgets a hidden Subcategory that is no longer in the tree', () => {
@@ -484,7 +484,7 @@ describe('a taxonomy that lost a row', () => {
 		expect(kept.query).toBe('cesfam')
 	})
 
-	/** The badge and «Ver todo» go with the last id that meant anything. */
+	/** Filtering ends with the last id that meant anything. */
 	it('leaves nothing filtered once the last hidden row is removed', () => {
 		const hidden = toggleSubcategory(emptyFilter(), 21)
 

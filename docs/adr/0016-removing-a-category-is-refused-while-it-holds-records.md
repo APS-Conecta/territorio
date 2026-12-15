@@ -58,7 +58,7 @@ whose imports resolve cleanly, so the guard above would have waved it through on
 that depend on it — and the seed would put it back on the next upgrade, with nothing said anywhere.
 
 **Unlike the division, this one is discovered at save time, and that is a deliberate difference.** The
-division has no row in the Capas panel at all — `treeOf` leaves it out, because ADR-0015 puts the
+division has no row in the taxonomy editor's Category tree at all — `treeOf` leaves it out, because ADR-0015 puts the
 division beside the tree — so the panel had somewhere to put a sentence and nowhere to put
 a control. «Sin clasificar» is an ordinary Category branch with an ordinary bin, and hiding that bin
 would put the rule in a second place and let the two drift. The cost is real and is accepted here: a

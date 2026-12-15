@@ -1324,6 +1324,11 @@ def layer_row(page, label):
     )
 
 
+def click_layer(page, label):
+    """Click a «Capas» toggle's words, as a person does: the row is wider than its label, and its blank end toggles nothing."""
+    layer_row(page, label).locator(".checkbox-radio-switch__text").click()
+
+
 def dismiss(page):
     """Leave whatever is open for the list: Escape, then «← Volver a la lista».
 
@@ -1447,7 +1452,7 @@ def toggle_layer(page, label):
     """Tick or untick one of the «Capas» toggles, then close the panel."""
     with map_pane(page):
         page.locator(LAYERS_BUTTON).click()
-        layer_row(page, label).click()
+        click_layer(page, label)
         page.locator(LAYERS_BUTTON).click()
         page.wait_for_timeout(400)
 
@@ -9133,7 +9138,8 @@ def the_redesigned_controls_work(page, errors, failures):
         failures.append("«Capas» did not open its panel")
     else:
         rows = panel.locator(".checkbox-radio-switch").all_inner_texts()
-        salud = (_served_category(page, "salud") or {}).get("label", "Salud")
+        health = _served_category(page, "salud") or {}
+        salud = health.get("label", "Salud")
         at = {
             label: next((i for i, row in enumerate(rows) if row.startswith(label)), -1)
             for label in ("Sector", salud)
@@ -9143,17 +9149,31 @@ def the_redesigned_controls_work(page, errors, failures):
             failures.append(
                 f"«Capas» should list the divisions, then the Categories: {rows}"
             )
-        count = layer_row(page, salud).locator(".territorio-capas-control__count")
-        if not re.fullmatch(r"[1-9]\d*", (count.text_content() or "").strip()):
-            failures.append(
-                f"«{salud}» in «Capas» shows no count: {count.text_content()!r}"
-            )
-        layer_row(page, salud).click()
+        # Each count against the Registry's live records, read apart from the screen.
+        live = [f for f in registry_features(page) if not f.get("retired")]
+        division = _served_category(page, "division_territorial") or {}
+        filed_under = {
+            salud: {sub["id"] for sub in health.get("subcategories", [])},
+            "Sector": {
+                sub["id"]
+                for sub in division.get("subcategories", [])
+                if sub["label"] == "Sector"
+            },
+        }
+        for label, ids in filed_under.items():
+            expected = sum(1 for f in live if f.get("subcategoryId") in ids)
+            count = layer_row(page, label).locator(".territorio-capas-control__count")
+            shown = (count.text_content() or "").strip()
+            if shown != str(expected):
+                failures.append(
+                    f"«{label}» in «Capas» shows {shown!r}, not the Registry's {expected}"
+                )
+        click_layer(page, salud)
         if not settles(
             page, lambda: page.locator(pins).count() < before, timeout=5_000
         ):
             failures.append(f"turning «{salud}» off left its pins on the map")
-        layer_row(page, salud).click()
+        click_layer(page, salud)
         if not settles(
             page, lambda: page.locator(pins).count() == before, timeout=5_000
         ):

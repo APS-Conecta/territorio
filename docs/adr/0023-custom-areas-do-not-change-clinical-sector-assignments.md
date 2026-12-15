@@ -9,7 +9,10 @@ It reuses Feature history, retirement, restore and geometry validation, but neve
 the stored clinical assignments defined by ADR-0008.
 
 Analytics derives every geographic intersection from the current geometry, including Zones that
-cross a boundary. An asset can occur in several geographic breakdowns; the overall inventory
+cross a boundary. Any live Zone is an Análisis area: `filterInventory()` counts the Features
+inside the Zone «Dentro de» names, whether it is a Sector, a Unidad Vecinal, a Custom area or any
+other drawn Zone, and not the Zone itself. Outside Análisis, a Sector shown on a record or used as
+a filter is the stored assignment (ADR-0008). An asset can occur in several geographic breakdowns; the overall inventory
 counts its identity once. Custom areas are geographic context, excluded from asset totals and
 classification choices. A separate membership table would duplicate geometry-derived state without
 serving a current server-side query, so no such table is introduced.

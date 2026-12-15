@@ -48,6 +48,7 @@ _Avoid_: zone, area, quadrant, sub-territory
 **Custom area**:
 A named area the center defines to examine its community assets. Custom areas may overlap one
 another and official territorial divisions; they do not assign clinical teams or replace Sectors.
+Any Zone, a Custom area or not, can be an Análisis area.
 _Avoid_: Sector, Unidad Vecinal, community asset
 
 ### Shared vs personal

@@ -17,6 +17,8 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 - One search box floats at the top left of the map. It offers records and Boundary features, and
   what it holds narrows the Tabla alone: the list and the map keep what Capas selects. «Más ⋯»
   beside it holds Importar and Exportar, which leave the list (#311).
+- Análisis «Dentro de» offers every live Zone, and «Ver en el mapa» shows that Zone with the
+  Features inside it. Its header holds Exportar and «Ver en el mapa» (#321).
 
 ### Removed
 

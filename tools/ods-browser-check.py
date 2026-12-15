@@ -172,7 +172,9 @@ def main():
         page.wait_for_selector('[data-testid="map-canvas"]')
         gate._pane(page, "Análisis")
         page.get_by_label("Buscar activos", exact=True).fill(name)
-        page.get_by_role("button", name="Exportar resultados", exact=True).click()
+        page.locator(".territorio-analisis").get_by_role(
+            "button", name="Exportar", exact=True
+        ).click()
         page.get_by_text("ODS — planilla editable", exact=False).click()
         with page.expect_download() as download:
             page.get_by_role("button", name="Exportar", exact=True).last.click()

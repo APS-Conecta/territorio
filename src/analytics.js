@@ -4,7 +4,7 @@ import { DIVISIONS_SLUG, indexSubcategories, treeOf } from './taxonomy.js'
 
 /** Analytics is a personal View of the complete Registry, never the map viewport. */
 export function emptyAnalysisFilter() {
-	return { query: '', categoryId: '', subcategoryId: '', sectorId: '', unidadVecinalId: '', areaId: '', kind: '', location: '' }
+	return { query: '', categoryId: '', subcategoryId: '', areaId: '', kind: '', location: '' }
 }
 
 /**
@@ -21,9 +21,30 @@ export function inventoryFor(features, taxonomy) {
 		categories: treeOf(taxonomy),
 		subcategories,
 		sectors: boundaries.filter((feature) => subcategories.get(feature.subcategoryId)?.slug === 'sector'),
-		unidades: boundaries.filter((feature) => subcategories.get(feature.subcategoryId)?.slug === 'unidad_vecinal'),
-		areas: boundaries.filter((feature) => subcategories.get(feature.subcategoryId)?.slug === 'custom_area'),
+		// «Dentro de» offers every live Zone, whatever its Subcategory (ADR-0023).
+		zones: live.filter((feature) => feature.kind === 'zone'),
 	}
+}
+
+/**
+ * The Zone «Dentro de» names, or undefined when none is chosen or it is gone.
+ *
+ * @param {object} inventory what inventoryFor() returns
+ * @param {object} filter the Análisis filter
+ */
+function analysisArea(inventory, filter) {
+	return inventory.zones.find((zone) => String(zone.id) === String(filter.areaId))
+}
+
+/**
+ * What «Ver en el mapa» draws: the «Dentro de» Zone and the Features found.
+ *
+ * @param {object} inventory what inventoryFor() returns
+ * @param {object} filter the Análisis filter
+ */
+export function analysisMapFeatures(inventory, filter) {
+	const area = analysisArea(inventory, filter)
+	return [...(area ? [area] : []), ...filterInventory(inventory, filter)]
 }
 
 /**
@@ -32,11 +53,7 @@ export function inventoryFor(features, taxonomy) {
  * @param filter
  */
 export function filterInventory(inventory, filter) {
-	const selectedAreas = [
-		[filter.sectorId, inventory.sectors],
-		[filter.unidadVecinalId, inventory.unidades],
-		[filter.areaId, inventory.areas],
-	].filter(([id]) => id !== '').map(([id, areas]) => areas.find((area) => String(area.id) === String(id)))
+	const area = analysisArea(inventory, filter)
 	const category = inventory.categories.find((category) => String(category.id) === String(filter.categoryId))
 	const categoryIds = new Set(category?.subcategories.map((subcategory) => subcategory.id) ?? [])
 	return inventory.assets.filter((feature) => matches(feature, filter.query, inventory.subcategories)
@@ -46,7 +63,8 @@ export function filterInventory(inventory, filter) {
 		&& (!filter.location || (filter.location === 'located'
 			? feature.geometry !== null && feature.geometry !== undefined
 			: locationOf(feature, inventory) === filter.location))
-		&& selectedAreas.every((area) => area && intersectsArea(feature.geometry, area.geometry)))
+		// A Zone is not one of the Features inside itself.
+		&& (!filter.areaId || (area !== undefined && feature.id !== area.id && intersectsArea(feature.geometry, area.geometry))))
 }
 
 /**
@@ -98,9 +116,7 @@ export function analysisChips(inventory, filter) {
 		['query', 'Búsqueda', null],
 		['categoryId', 'Categoría', inventory.categories],
 		['subcategoryId', 'Subcategoría', inventory.categories.flatMap((category) => category.subcategories)],
-		['sectorId', 'Sector', inventory.sectors],
-		['unidadVecinalId', 'Unidad Vecinal', inventory.unidades],
-		['areaId', 'Área personalizada', inventory.areas],
+		['areaId', 'Dentro de', inventory.zones],
 		['kind', 'Tipo', ANALYSIS_KINDS],
 		['location', 'Ubicación', ANALYSIS_LOCATIONS],
 	]

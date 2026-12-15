@@ -26,6 +26,9 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
   beside it holds Importar and Exportar, which leave the list (#311).
 - Análisis «Dentro de» offers every live Zone, and «Ver en el mapa» shows that Zone with the
   Features inside it. Its header holds Exportar and «Ver en el mapa» (#321).
+- The navigation's list holds the live Features in view, «En esta vista · N lugares», under a
+  heading per Category with its count that folds its rows away. Rows render a page at a time as the
+  list scrolls, and a row click selects the Feature on the map. The list's record count goes (#313).
 
 ### Removed
 

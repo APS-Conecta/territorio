@@ -14,7 +14,7 @@
 				</NcAppNavigationItem>
 			</NcAppNavigationList>
 
-			<!-- The record, the list and its actions, until #312 to #314 move them. -->
+			<!-- The record and the list's actions, until #312 and #314 move them. -->
 			<!-- When a draft is open (Inspecting or Editing an Asset or Sector) -->
 			<div v-if="draft !== null" class="territorio-navigation__sheet">
 				<!--
@@ -79,6 +79,7 @@
 					:showRetired="showRetired"
 					:retiredFailed="retiredFailed"
 					:sectorId="filter.sectorId ?? ''"
+					:extent="extent"
 					@select="selectAndPan"
 					@create="startNew"
 					@update:showRetired="toggleRetired"
@@ -170,7 +171,8 @@
 							@draw="startBoundary"
 							@reshape="reshapeDraft"
 							@drawModeChange="onDrawModeChange"
-							@measure="measured = $event">
+							@measure="measured = $event"
+							@extent="extent = $event">
 							<template #default="{ map }">
 								<CapasControl
 									:map="map"
@@ -382,6 +384,8 @@ export default {
 			filter: emptyFilter(),
 			analysisFilter: emptyAnalysisFilter(),
 			mapAnalysisFilter: null,
+			// What the map shows, for the list of the Features in view (#313).
+			extent: null,
 			// Which pane fills the main area. Named `pane`, not `view`, because
 			// View is the glossary's word for the whole personal on-screen state —
 			// of which this is one part, alongside the filter above.

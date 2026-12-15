@@ -12,7 +12,7 @@
 	arrive in a shape nobody anticipated.
 
 	Two boundaries, not one per pane: around what NcAppContent holds, and around
-	the record in the navigation (L0-02) — the two subtrees that render stored
+	the record in the sidebar (L0-02) — the two subtrees that render stored
 	geometry. The list and its actions sit in NcAppNavigation outside
 	both, so they keep working while a boundary shows the fallback — that is the
 	whole reason the boundaries go there and not around NcContent.

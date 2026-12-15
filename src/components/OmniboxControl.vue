@@ -279,7 +279,9 @@ export default {
 .territorio-omnibox {
 	position: relative;
 	flex: 0 1 392px;
-	z-index: 1000;
+	/* Above the topbar's other controls (1000): on a map the sidebar narrows they
+	   wrap under the box, and its list of results is drawn over them. */
+	z-index: 1001;
 	width: 392px;
 	max-width: 100%;
 	background: var(--color-main-background);

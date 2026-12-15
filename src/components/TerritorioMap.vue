@@ -349,8 +349,26 @@ export default {
 		this.updateGroundLabels()
 
 		// A Leaflet map sized before its container settles renders grey. Nextcloud
-		// animates the sidebar and navigation, so observe rather than guess.
-		this.resizeObserver = new ResizeObserver(() => this.map.invalidateSize())
+		// animates the sidebar and navigation, so observe rather than guess. During a
+		// move (a flight while the sidebar slides in) invalidateSize() would fire
+		// moveend, and the tiles of every zoom passed would load. There the size is
+		// only marked stale: Leaflet 1.9.4's getSize() measures again once
+		// `_sizeChanged` is set, so the rest of the flight centres on the new size
+		// and the tiles its end asks for are the ones on screen, not the old width's.
+		let moving = false
+		this.map.on('movestart', () => {
+			moving = true
+		})
+		this.map.on('moveend', () => {
+			moving = false
+		})
+		this.resizeObserver = new ResizeObserver(() => {
+			if (moving) {
+				this.map._sizeChanged = true
+			} else {
+				this.map.invalidateSize()
+			}
+		})
 		this.resizeObserver.observe(this.$refs.container)
 
 		// Last, so every handle above exists before the child mounts for it.

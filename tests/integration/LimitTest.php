@@ -109,10 +109,12 @@ final class LimitTest extends IntegrationTestCase {
 		self::assertStringContainsString('"' . self::TEXT . '"', $export->export([$id], 'csv', false)['body']);
 	}
 
-	/** #306: the picked names once each, then the typed stretches; a Limit that is text already stays. */
+	/** #306: the picked names once each, then the typed stretches; no parts is no Limit; any other Limit stays as it is. */
 	public function testTheStepTurnsAStructuredLimitIntoText(): void {
 		$structured = $this->sector('Sector de antes', ['limit' => json_encode(self::PARTS, JSON_UNESCAPED_UNICODE)]);
 		$typed = $this->sector('Sector de ahora', ['limit' => self::TEXT]);
+		$unnamed = $this->sector('Sector sin nombres', ['limit' => '["Perú"]']);
+		$empty = $this->sector('Sector sin partes', ['limit' => '[]']);
 
 		$this->migrate('002000Date20261215030600');
 		// Again: the text the first run wrote is not parts, so nothing changes.
@@ -120,5 +122,7 @@ final class LimitTest extends IntegrationTestCase {
 
 		self::assertSame(self::PARTS_TEXT, $this->stored($structured)['limit']);
 		self::assertSame(self::TEXT, $this->stored($typed)['limit']);
+		self::assertSame('["Perú"]', $this->stored($unnamed)['limit']);
+		self::assertNull($this->stored($empty)['limit']);
 	}
 }

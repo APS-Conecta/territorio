@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace OCA\Territorio\Tests\Unit\Service;
 
-use OCA\Territorio\Db\DuplicateMapper;
 use OCA\Territorio\Db\Feature;
 use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Db\ImportBatchMapper;
@@ -83,7 +82,6 @@ final class FeatureServiceTest extends TestCase {
 			$this->subcategories,
 			$this->revisions,
 			$assignments,
-			$this->createMock(DuplicateMapper::class),
 			$this->batches,
 			$this->createStub(IUserSession::class),
 			$this->createStub(IDBConnection::class),

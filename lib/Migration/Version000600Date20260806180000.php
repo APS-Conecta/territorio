@@ -58,8 +58,6 @@ class Version000600Date20260806180000 extends SimpleMigrationStep {
 			$table->addColumn('created', Types::INTEGER, ['notnull' => true, 'default' => 0]);
 			$table->addColumn('updated', Types::INTEGER, ['notnull' => true, 'default' => 0]);
 			$table->addColumn('skipped', Types::INTEGER, ['notnull' => true, 'default' => 0]);
-			// Rows the file itself repeated verbatim. The La Florida catastro has
-			// 18 of them across 865 features; collapsing is right, silence is not.
 			$table->addColumn('duplicates', Types::INTEGER, ['notnull' => true, 'default' => 0]);
 			$table->addColumn('unsupported', Types::INTEGER, ['notnull' => true, 'default' => 0]);
 			// Rows already present and identical. A re-import of an unchanged file

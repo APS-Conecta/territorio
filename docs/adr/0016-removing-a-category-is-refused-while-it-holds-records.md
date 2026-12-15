@@ -20,8 +20,7 @@ Refusing is the only one where the size of the consequence is visible before it 
 costs the least to build: no bulk migration, no undo path, no batch semantics.
 
 **It keeps ADR-0005 without ever testing it.** That ADR says nothing in the Registry is destroyed. A
-removal that cannot orphan anything never has to be reconciled with it. And it takes the same stance
-as ADR-0011: where the app would have to guess what somebody meant, it asks instead.
+removal that cannot orphan anything never has to be reconciled with it.
 
 **The count has to be honest, and it is not the count Análisis shows.** Análisis counts what a person
 is currently looking at — filters applied, retired records excluded, boundary Datasets excluded. The
@@ -69,5 +68,4 @@ avoid. Worth revisiting if anybody actually tries it — the panel already knows
 ## Sources
 
 - ADR-0005 — open editing, guarded by history rather than permissions
-- ADR-0011 — similar records are queued for a person, never merged
 - Issue #36 and its spec, #40

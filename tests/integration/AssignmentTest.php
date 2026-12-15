@@ -254,30 +254,16 @@ final class AssignmentTest extends IntegrationTestCase {
 		];
 	}
 
-	/** @return array<string, array{string, string, string, string}> division, then the door out */
-	public static function divisionsAndDoors(): array {
-		$rows = [];
-		foreach (self::divisions() as $division => $row) {
-			foreach (['retire', 'merge'] as $door) {
-				$rows["$division, $door"] = [...$row, $door];
-			}
-		}
-
-		return $rows;
-	}
-
 	/**
 	 * A record that comes back derives its own assignment again (#201). Boundary
 	 * sweeps skip retired records, so retiring the boundary it held never reached
-	 * it; restoring must not bring back an id no read resolves (ADR-0008). Undoing
-	 * a merge is the same door.
+	 * it; restoring must not bring back an id no read resolves (ADR-0008).
 	 */
-	#[DataProvider('divisionsAndDoors')]
+	#[DataProvider('divisions')]
 	public function testRestoringARecordLetsGoOfABoundaryRetiredMeanwhile(
 		string $slug,
 		string $field,
 		string $getter,
-		string $door,
 	): void {
 		$service = Server::get(FeatureService::class);
 		$boundary = $this->sector('Límite que se retira', [
@@ -287,9 +273,7 @@ final class AssignmentTest extends IntegrationTestCase {
 		$place = $this->place('Escuela que vuelve', ['geometry' => self::at(-71.00, -29.50)]);
 		self::assertSame($boundary, $this->stored($place)->$getter());
 
-		$door === 'merge'
-			? $service->merge($place, $this->place('Escuela que se conserva'))
-			: $service->retire($place);
+		$service->retire($place);
 		$service->retire($boundary);
 		$service->restore($place);
 
@@ -297,7 +281,6 @@ final class AssignmentTest extends IntegrationTestCase {
 		// hold this point. What is promised is that it let go of THIS one.
 		$restored = $this->stored($place);
 		self::assertNotSame($boundary, $restored->$getter(), 'it came back holding a retired boundary');
-		self::assertNull($restored->getMergedInto());
 
 		$history = $service->history($place);
 		self::assertCount(3, $history, 'created, sent out, restored');

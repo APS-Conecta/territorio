@@ -18,9 +18,9 @@ the current taxonomy; unknown values and incomplete coordinate pairs are visible
 errors. Optional blank cells preserve stored values; the review offers explicit field
 clearing. No address lookup occurs.
 
-Uploading produces a session-bound preview with no Registry writes. Staff select rows,
-review proposed changes and acknowledge possible duplicates; similarity never merges
-records (ADR-0011). Repeated IDs are errors, not last-row-wins. Retired and stale records remain protected. Updates are deliberate local edits: they
+Uploading produces a session-bound preview with no Registry writes. Staff select rows and
+review proposed changes. Imports have no duplicate step: a row updates a record only through
+its exported Feature ID. Repeated IDs are errors, not last-row-wins. Retired and stale records remain protected. Updates are deliberate local edits: they
 preserve the source snapshot and set a local override, so later cadastral imports cannot
 erase staff corrections (ADR-0003). A fresh, explicitly reviewed ODS export may update
 an existing local override. Classification errors can be corrected in preview without

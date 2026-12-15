@@ -27,13 +27,11 @@ KML readers reach it through `GeoJsonReader`.
 
 1. **Without a coordinate, name and address.** Notes count only where there is no address. Notes is
    free text and the column most likely to change between files: if it were part of the id, every
-   notes edit would leave the record, and its Local override, behind on an orphan (ADR-0003), and
-   the Candidate pair scan does not look at coordinate-less records, so nothing would flag the
-   duplicate. A KML placemark has no address and its description is read as notes, so same-named
+   notes edit would leave the record, and its Local override, behind on an orphan (ADR-0003). A KML placemark has no address and its description is read as notes, so same-named
    placemarks with different descriptions are different places. A row with no address and no notes
    keeps the id it had, byte for byte: there is nothing new to hash.
 2. **The same name at the same coordinate is one place**, whatever its address or phone says. The
-   last row wins and the batch counts the rest as duplicates. Every coordinate-bearing id keeps its
+   last row wins. Every coordinate-bearing id keeps its
    bytes, so the 865-feature catastro matches as before.
 3. **Records already imported are re-keyed once**, by the idempotent repair step
    `RekeyCoordinateLessRecords`, registered for `install` and `post-migration` beside

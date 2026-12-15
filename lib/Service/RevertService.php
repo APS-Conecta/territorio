@@ -184,15 +184,7 @@ class RevertService {
 			// A record the batch created leaves the map, but is not destroyed —
 			// ADR-0005 has no hard delete, and this is why undo can be undone.
 			Action::Created, Action::Restored => $this->setRetired($feature, true),
-			// Merged is retired-with-a-pointer, so its undo is a restore — and
-			// FeatureService::restore() is what reopens the pair, which is the
-			// other half of undoing a merge (issue #16).
-			//
-			// Unreachable today: a merge is resolved by a person, outside
-			// duringImport(), so no Revision carries both this action and an import
-			// id. It is here because `match` has no default and the omission was a
-			// 500 mid-revert — the one moment the app must not fall over.
-			Action::Retired, Action::Merged => $this->setRetired($feature, false),
+			Action::Retired => $this->setRetired($feature, false),
 			Action::Updated => $this->restoreValues($feature, $entry['changes'] ?? []),
 		};
 	}

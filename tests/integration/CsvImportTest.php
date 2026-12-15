@@ -232,7 +232,6 @@ final class CsvImportTest extends IntegrationTestCase {
 		$batch = $this->import(self::multicanchas());
 
 		self::assertSame(15, $batch->getCreated());
-		self::assertSame(0, $batch->getDuplicates());
 		self::assertCount(15, $this->stored());
 	}
 
@@ -255,7 +254,6 @@ final class CsvImportTest extends IntegrationTestCase {
 		);
 
 		self::assertSame(1, $batch->getCreated());
-		self::assertSame(1, $batch->getDuplicates());
 	}
 
 	/**

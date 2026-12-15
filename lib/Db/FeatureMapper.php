@@ -77,33 +77,9 @@ class FeatureMapper extends QBMapper {
 		return $this->write($feature, Action::Retired);
 	}
 
-	/**
-	 * Retire this one and say where it went (issue #16).
-	 *
-	 * Its own Action rather than a retirement with a note: "fusionado con" is a
-	 * different fact from "retirado", and it is the one somebody looking at the
-	 * losing record needs. The pointer is a column so that it can be answered
-	 * from the record itself, without knowing which pair occasioned the merge.
-	 */
-	public function merge(Feature $loser, int $survivorId): Feature {
-		$loser->setRetired(true);
-		$loser->setMergedInto($survivorId);
-
-		return $this->write($loser, Action::Merged);
-	}
-
-	/**
-	 * Back on the map, and no longer pointing anywhere.
-	 *
-	 * Clearing the pointer here rather than in a separate un-merge is what makes
-	 * a merge "reversible for free" under ADR-0005: there is one way back for a
-	 * record that has left the map, and it is this one. A restored record that
-	 * still claimed to be merged into another would be visible in the Registry
-	 * and describing itself as gone.
-	 */
+	/** Back on the map: the one way back for a record that has left it (ADR-0005). */
 	public function restore(Feature $feature): Feature {
 		$feature->setRetired(false);
-		$feature->setMergedInto(null);
 
 		return $this->write($feature, Action::Restored);
 	}
@@ -133,53 +109,6 @@ class FeatureMapper extends QBMapper {
 		$this->withoutBoundaries($qb);
 
 		return $this->findEntities($qb);
-	}
-
-	/**
-	 * Every live Place (L1-17) — the duplicate scan's candidate set.
-	 *
-	 * Places only, for the reason DuplicateService::candidates() states: a
-	 * boundary has an extent rather than a coordinate, and "the same place" for
-	 * two of them is a different question. Retired records and Boundary-feature
-	 * rows are absent for the same reasons findAll() leaves them out — the scan
-	 * filtered exactly this set in PHP until now.
-	 *
-	 * @return Feature[]
-	 */
-	public function findPlaces(): array {
-		$qb = $this->db->getQueryBuilder();
-		$qb->select('*')
-			->from($this->getTableName())
-			->where($qb->expr()->eq('retired', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
-			->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter('place')))
-			->orderBy('id', 'DESC');
-		$this->withoutBoundaries($qb);
-
-		return $this->findEntities($qb);
-	}
-
-	/**
-	 * The ids of everything still visible (L1-17) — the duplicate queue's
-	 * visibility check, which walked the whole Registry into a map per poll to
-	 * ask "does this id exist".
-	 *
-	 * @return list<int>
-	 */
-	public function findLiveIds(): array {
-		$qb = $this->db->getQueryBuilder();
-		$qb->select('id')
-			->from($this->getTableName())
-			->where($qb->expr()->eq('retired', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)));
-		$this->withoutBoundaries($qb);
-
-		$ids = [];
-		$result = $qb->executeQuery();
-		while ($row = $result->fetch()) {
-			$ids[] = (int)$row['id'];
-		}
-		$result->closeCursor();
-
-		return $ids;
 	}
 
 	/**
@@ -454,7 +383,7 @@ class FeatureMapper extends QBMapper {
 	 * cap, because the question is about a handful of named ids rather than a
 	 * view: a Limit holds at most `FeatureService::LIMIT_PARTS` parts and the
 	 * controller cuts the list there. Asking it this way — live ones back, rather
-	 * than gone ones — is what makes retired, merged-away and never-existed one
+	 * than gone ones — is what makes retired and never-existed one
 	 * answer instead of three.
 	 *
 	 * @param int[] $ids
@@ -585,9 +514,7 @@ class FeatureMapper extends QBMapper {
 	 * The services refuse first, in these same words, before opening any
 	 * transaction — but every such read precedes the locks: two people retiring
 	 * the same record at the same moment both see it live, and the second write
-	 * then lands over the first (for a merge of one pair in opposite directions,
-	 * both records end up retired into each other, and the pair says one thing
-	 * about a decision that was made twice). A rule that lives in the service is
+	 * then lands over the first. A rule that lives in the service is
 	 * a rule the next caller walks around, so the re-read lives here, where the
 	 * write is actually about to happen and the row lock holds until commit.
 	 *
@@ -595,18 +522,18 @@ class FeatureMapper extends QBMapper {
 	 * correctness: every writer in the app queues at the cursor first, so by the
 	 * time this runs there is no other writer mid-flight and these row locks are
 	 * uncontended. Locking a row before the cursor would invert against every
-	 * ordinary edit — cursor then row — and a merge racing a plain save of the
+	 * ordinary edit — cursor then row — and a retirement racing a plain save of the
 	 * same record would deadlock, the database killing one of them with a driver
 	 * error instead of a refusal. A refusal here still burns nothing: the whole
 	 * transaction, Revision included, rolls back.
 	 */
 	private function verifyTransition(Feature $entity, Action $action): void {
-		// Retire and merge leave the map, restore rejoins it; only a membership
+		// Retire leaves the map, restore rejoins it; only a membership
 		// transition carries a decision that a colleague's write can invalidate.
 		// An edit or a creation decides nothing of the kind — last writer wins
 		// there, as it always has.
 		$rejoining = match ($action) {
-			Action::Retired, Action::Merged => false,
+			Action::Retired => false,
 			Action::Restored => true,
 			Action::Created, Action::Updated => null,
 		};
@@ -618,21 +545,6 @@ class FeatureMapper extends QBMapper {
 			throw new InvalidFeatureException($rejoining
 				? 'El registro no está retirado.'
 				: 'El registro ya estaba retirado.');
-		}
-
-		// Only a merge has someone to point at, and the pointer is already on the
-		// entity: merge() sets mergedInto before writing, so the write can verify
-		// its own decision input. A survivor retired under the decision is the
-		// interleaving of two opposite merges of one pair, where each request's
-		// survivor is the other's loser — and without this look, both records end
-		// up retired into each other and both vanish from every read (#208).
-		if ($action === Action::Merged) {
-			$survivorId = $entity->getMergedInto();
-			if ($this->lockedRow((int)$survivorId)->getRetired()) {
-				throw new InvalidFeatureException(
-					'El registro que se conserva está retirado; restáuralo antes de fusionar.',
-				);
-			}
 		}
 	}
 

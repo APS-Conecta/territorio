@@ -298,7 +298,6 @@ final class KmlImportTest extends IntegrationTestCase {
 		$batch = $this->import(self::UNLOCATED_KML);
 
 		self::assertSame(3, $batch->getCreated());
-		self::assertSame(0, $batch->getDuplicates());
 	}
 
 	/**

@@ -5,6 +5,14 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ## [Unreleased]
 
+### Removed
+
+- Duplicate review: the «Posibles duplicados» tab and its routes, the similar-name warning in the
+  Place form, and the duplicate step of every import, the ODS review's checkbox included. An import
+  matches a record only on its exact external id. A migration drops the stored pairs, the Feature's
+  `merged_into` and the import batch's duplicate count; a record merged before stays Retired with
+  its history (#304).
+
 ### Fixed
 
 - The texts a person reads speak in «tú» (es-CL): the refusals the server sends, the map's hints

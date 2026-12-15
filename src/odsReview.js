@@ -7,8 +7,7 @@
  */
 export function decisionsForPreview(preview, previousPreview = null, previousDecisions = []) {
 	if (!previousPreview) {
-		return preview.rows.filter((row) => row.status !== 'invalid' && !row.candidates.length)
-			.map((row) => ({ row: row.row, clear: [], confirmDuplicates: false }))
+		return preview.rows.filter((row) => row.status !== 'invalid').map((row) => ({ row: row.row, clear: [] }))
 	}
 
 	const previousRows = new Map(previousPreview.rows.map((row) => [row.row, row]))
@@ -25,5 +24,5 @@ export function decisionsForPreview(preview, previousPreview = null, previousDec
  * @param row
  */
 function reviewContent(row) {
-	return JSON.stringify([row.id, row.status, row.input, row.candidates, row.changes, row.errors])
+	return JSON.stringify([row.id, row.status, row.input, row.changes, row.errors])
 }

@@ -68,8 +68,6 @@ use OCP\AppFramework\Db\Entity;
  * @method void setOfficial(?string $official)
  * @method bool getOverridden()
  * @method void setOverridden(bool $overridden)
- * @method ?int getMergedInto()
- * @method void setMergedInto(?int $mergedInto)
  * @method ?string getBoundaryLimit()
  * @method void setBoundaryLimit(?string $boundaryLimit)
  */
@@ -121,12 +119,6 @@ class Feature extends Entity {
 	protected $externalId = null;
 	protected $official = null;
 	protected $overridden = false;
-	// Where a record went when somebody decided it and another were the same
-	// place (issue #16). Null everywhere else. This is the mapping a clinic used
-	// to keep in a spreadsheet beside the cadastre, and the question it answers —
-	// "we retired this one, which record replaced it?" — is asked of the retired
-	// record, so it lives here rather than on the pair.
-	protected $mergedInto = null;
 	// What a Sector runs along, in words (issue #15). JSON, like `geometry`
 	// beside it. Null on everything that is not a Sector, and legitimately empty
 	// on a Sector somebody drew by hand — ADR-0007 keeps that just as valid.
@@ -144,7 +136,6 @@ class Feature extends Entity {
 		$this->addType('minLon', 'float');
 		$this->addType('maxLat', 'float');
 		$this->addType('maxLon', 'float');
-		$this->addType('mergedInto', 'integer');
 	}
 
 	/**
@@ -220,9 +211,6 @@ class Feature extends Entity {
 			// shown. ADR-0003 keeps a local edit AND the official value, so the
 			// two stay comparable and the override can be undone.
 			'overridden' => (bool)$this->getOverridden(),
-			// Ships for the same reason `retired` does: a client holding the losing
-			// record needs to be able to say where it went rather than just drop it.
-			'mergedInto' => $this->getMergedInto(),
 			// Decoded here rather than on the client: it is a list of parts, and
 			// every reader of it wants the list.
 			'limit' => $this->getBoundaryLimit() === null
@@ -284,7 +272,7 @@ class Feature extends Entity {
 	 * coordinate — min and max are the same point — so this needs no parsing."
 	 * Keyed off the box, not the geometry: `setBoundingBox()` is what nulls
 	 * those columns, and the two are written and cleared together. Formerly
-	 * AssignmentService::anchorOf(), duplicated in DuplicateService's comment.
+	 * AssignmentService::anchorOf().
 	 *
 	 * @return ?array{float, float} [longitude, latitude]
 	 */

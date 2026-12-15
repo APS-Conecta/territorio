@@ -12,6 +12,7 @@ use OCA\Territorio\Exception\InvalidImportException;
 use OCA\Territorio\Service\FeatureService;
 use OCA\Territorio\Service\ImportService;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\IDBConnection;
 use OCP\Server;
 
 /**
@@ -92,6 +93,7 @@ final class ImportTest extends IntegrationTestCase {
 		self::assertSame(0, $second->getUpdated());
 		self::assertSame(1, $second->getUnchanged());
 		self::assertSame($cursor, $this->revisions->current(), 'no Revision may be spent on a no-op import');
+		self::assertFalse(Server::get(IDBConnection::class)->tableExists('territorio_duplicate'), 'an import keeps no pair');
 	}
 
 	/**
@@ -218,7 +220,7 @@ final class ImportTest extends IntegrationTestCase {
 		self::assertTrue((bool)$this->features->find((int)$feature->getId())->getRetired());
 	}
 
-	public function testRowsTheFileRepeatsAreCollapsedAndCounted(): void {
+	public function testRowsTheFileRepeatsAreCollapsed(): void {
 		$json = '{"type":"FeatureCollection","features":['
 			. '{"type":"Feature","geometry":{"type":"Point","coordinates":[-70.58,-33.52]},'
 			. '"properties":{"name":"Repetida","source":"prueba"}},'
@@ -228,7 +230,6 @@ final class ImportTest extends IntegrationTestCase {
 		$batch = $this->import($json);
 
 		self::assertSame(1, $batch->getCreated());
-		self::assertSame(1, $batch->getDuplicates());
 	}
 
 	/**
@@ -246,7 +247,6 @@ final class ImportTest extends IntegrationTestCase {
 		$batch = $this->import($json);
 
 		self::assertSame(1, $batch->getCreated());
-		self::assertSame(1, $batch->getDuplicates());
 		$stored = array_values($this->features->findByDataset($batch->getDatasetId()));
 		self::assertCount(1, $stored);
 		self::assertSame('962222222', $stored[0]->getPhone());

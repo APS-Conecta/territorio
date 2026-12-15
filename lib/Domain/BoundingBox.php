@@ -16,9 +16,7 @@ final class BoundingBox {
 	 * Metres per degree of latitude, near enough anywhere.
 	 *
 	 * Public because it is one fact with two readers: `metresTo()` below, which
-	 * the street search splits same-name ways with, and DuplicateFinder's
-	 * distance between two records. Two private copies of it were one edit away
-	 * from disagreeing.
+	 * the street search splits same-name ways with, and BoundingBoxTest.
 	 */
 	public const METRES_PER_DEGREE = 111_320.0;
 
@@ -87,8 +85,7 @@ final class BoundingBox {
 	 * because an avenue is held as a hundred ways laid end to end, each touching
 	 * the next, while their centres are hundreds of metres apart.
 	 *
-	 * ponytail: equirectangular, for the reason DuplicateFinder::metresBetween()
-	 * gives — over a few hundred metres the difference from haversine is
+	 * ponytail: equirectangular — over a few hundred metres the difference from haversine is
 	 * millimetres. Longitude is scaled at the mean latitude of the four edges,
 	 * so it is right at Santiago's -33° and not only at the equator.
 	 */

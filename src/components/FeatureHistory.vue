@@ -77,6 +77,7 @@ const ACTIONS = {
 	updated: 'Editado',
 	retired: 'Retirado',
 	restored: 'Restaurado',
+	// A merge already in history stays readable: history is append-only (ADR-0005).
 	merged: 'Fusionado',
 }
 

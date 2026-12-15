@@ -199,7 +199,7 @@ export default {
 	computed: {
 		isOds() { return this.chosenName.endsWith('.ods') },
 		canCommit() {
-			return !this.working && this.decisions.length > 0 && !this.preview.rows.some((row) => row.candidates.length && this.decisions.some((value) => value.row === row.row && !value.confirmDuplicates))
+			return !this.working && this.decisions.length > 0
 		},
 
 		canImport() {
@@ -241,9 +241,9 @@ export default {
 
 		/**
 		 * Every number the batch recorded, including the ones nobody asked for.
-		 * "18 duplicados en el archivo" and "309 con geometría no soportada" are
-		 * the counts that explain why 865 features became 538 records — without
-		 * them the import looks like it quietly lost a third of the file.
+		 * "309 con geometría no soportada" is the count that explains most of why
+		 * 865 features became 538 records — without it the import looks like it
+		 * quietly lost a third of the file.
 		 *
 		 * Not "aún no soportados" any more: the Registry now stores every shape it
 		 * ever intends to, so what this counts is a MultiPolygon or a
@@ -255,7 +255,7 @@ export default {
 				return `${r.created} creados, ${r.updated} actualizados, ${r.skipped} omitidos por selección. Puedes deshacer el lote desde Importaciones recientes.`
 			}
 			return `${r.created} creados, ${r.updated} actualizados, ${r.unchanged} sin cambios, `
-				+ `${r.skipped} omitidos por edición local, ${r.duplicates} duplicados en el archivo, `
+				+ `${r.skipped} omitidos por edición local, `
 				+ `${r.unsupported} con geometría no soportada.`
 		},
 	},

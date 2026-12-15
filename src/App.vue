@@ -92,13 +92,6 @@
 
 						<div class="territorio-docked-panel__inner">
 							<div class="territorio-docked-panel__spacer" />
-							<NcNoteCard v-if="restoreNotice" type="warning">
-								{{ restoreNotice }}
-								<NcButton variant="tertiary" @click="restoreNotice = ''">
-									Entendido
-								</NcButton>
-							</NcNoteCard>
-
 							<!-- When a draft is open (Inspecting or Editing an Asset or Sector) -->
 							<div v-if="draft !== null" class="territorio-docked-panel__sheet">
 								<!--
@@ -120,7 +113,6 @@
 										:editing="editing"
 										:taxonomy="taxonomy"
 										:divisions="divisions"
-										:features="features"
 										:saving="saving"
 										:error="error"
 										:history="history"
@@ -263,35 +255,11 @@
 							@export="exporting = true"
 							@back="pane = 'mapa'" />
 					</div>
-
-					<!--
-						Unfiltered on purpose, unlike everything beside it. The Capas panel
-						and the search are about what someone is looking at; the queue is
-						about what is waiting to be decided, and hiding half a pair behind a
-						filter would leave a card with one side and no question.
-					-->
-					<div v-if="pane === 'duplicados'" class="territorio-fullscreen-view">
-						<!-- resolve() writes `error`, and the panel that shows it is hidden here. -->
-						<NcNoteCard v-if="error !== ''" type="error" class="territorio-main__error">
-							{{ error }}
-						</NcNoteCard>
-						<DuplicatesView
-							:pairs="duplicates"
-							:features="features"
-							:taxonomy="taxonomy"
-							:busy="resolving"
-							:failed="duplicatesFailed"
-							@merge="mergePair"
-							@dismiss="dismissPair"
-							@retry="loadDuplicates"
-							@show="selectAndPan"
-							@back="pane = 'mapa'" />
-					</div>
 				</div>
 			</ErrorBoundary>
 		</NcAppContent>
 
-		<ImportDialog v-if="importing" @close="importing = false" @imported="afterImport" />
+		<ImportDialog v-if="importing" @close="importing = false" @imported="poll" />
 
 		<!--
 			Given the ids on screen, not a filter. The View is personal (CONTEXT.md)
@@ -320,7 +288,6 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import AnalysisView from './components/AnalysisView.vue'
 import BoundaryPicker from './components/BoundaryPicker.vue'
 import DrawSectorButton from './components/DrawSectorButton.vue'
-import DuplicatesView from './components/DuplicatesView.vue'
 import ErrorBoundary from './components/ErrorBoundary.vue'
 import ExportDialog from './components/ExportDialog.vue'
 import FeatureDetail from './components/FeatureDetail.vue'
@@ -398,7 +365,6 @@ export default {
 		AnalysisView,
 		BoundaryPicker,
 		DrawSectorButton,
-		DuplicatesView,
 		ErrorBoundary,
 		ExportDialog,
 		FeatureDetail,
@@ -454,13 +420,6 @@ export default {
 			// shown ones, filters.js's rule: a column added to COLUMNS is absent
 			// from the set, so it appears on its own.
 			indice: { hidden: new Set(), key: 'name', ascending: true },
-			// Pairs of records that might be one place (issue #16). Ids only: both
-			// sides of a pending pair are visible, so `features` already holds them
-			// and a second copy could only disagree with the first.
-			duplicates: [],
-			// The pair being resolved right now, so its buttons cannot be pressed
-			// twice while the request is in flight.
-			resolving: null,
 			exporting: false,
 			// Waiting for the click that says which enclosed block is the Sector
 			// (issue #14). Only the person knows: four streets crossing make
@@ -476,7 +435,6 @@ export default {
 			editing: false,
 			saving: false,
 			error: '',
-			restoreNotice: '',
 			// Separate from `error`: that one renders in the panel's list and only
 			// while no record is open, and the Capas panel — where a rename or an
 			// add is refused — is the taxonomy drawer, open on its own terms.
@@ -490,7 +448,6 @@ export default {
 			// load is not an empty list (L1-28), so each surface says it could not
 			// load and offers Reintentar, rather than claiming nothing is there.
 			historyFailed: false,
-			duplicatesFailed: false,
 			retiredFailed: false,
 			boundariesFailed: false,
 			// Loaded only while a Sector's Limit is being built, and thrown away
@@ -613,7 +570,7 @@ export default {
 		 * retire it again.
 		 *
 		 * Not gated on the toggle. `retiredFeatures` is never cleared once loaded,
-		 * so a record retired by a colleague can be opened from the duplicate queue
+		 * so a record retired by a colleague can stay open
 		 * with the toggle off — and gating on it meant that record showed no banner
 		 * and a live «Guardar». Membership is the whole question.
 		 */
@@ -708,7 +665,6 @@ export default {
 	},
 
 	mounted() {
-		this.loadDuplicates()
 		this.startPolling()
 		this.prefetchBoundaryStreets()
 		document.addEventListener('visibilitychange', this.onVisibilityChange)
@@ -911,7 +867,7 @@ export default {
 		async selectAndPan(id) {
 			this.select(id)
 			this.panelOpen = true
-			// From the Índice or the duplicates queue the record opens in the panel
+			// From the Índice the record opens in the panel
 			// and the map is hidden (`v-show`) at zero size, where Leaflet cannot
 			// compute a view. Back to the map first, and move it once it is laid out.
 			if (this.pane !== 'mapa') {
@@ -1042,76 +998,6 @@ export default {
 			this.closeDraft()
 			if (showRetired) {
 				await this.loadRetired()
-			}
-		},
-
-		/**
-		 * The outstanding pairs (issue #16).
-		 *
-		 * Not polled. Pairs appear when somebody imports and are resolved by the
-		 * person looking at them, so a five-second poll would spend a request every
-		 * five seconds on a number that changes a few times a month. It is loaded
-		 * on open and after each of those two events instead.
-		 */
-		async loadDuplicates() {
-			this.duplicatesFailed = false
-			try {
-				const { data } = await axios.get(generateUrl('/apps/territorio/duplicates'))
-				this.duplicates = data.pairs
-			} catch (exception) {
-				// The queue failing to load must not take the Registry down with it.
-				warnError('could not load the duplicate queue', exception)
-				this.duplicatesFailed = true
-			}
-		},
-
-		/** An import is the one moment new pairs appear. */
-		async afterImport() {
-			await Promise.all([this.poll(), this.loadDuplicates()])
-		},
-
-		/**
-		 * Keep one of two records and retire the other, pointing it at the survivor.
-		 *
-		 * The whole exchange is reloaded rather than patched locally: a merge
-		 * retires a record, which the change feed will deliver anyway, and guessing
-		 * at that here would mean two descriptions of the same event that can
-		 * disagree.
-		 *
-		 * @param root0
-		 * @param root0.pairId
-		 * @param root0.survivorId
-		 * @param root0.fieldSources
-		 * @param root0.reviewedRevisions
-		 */
-		async mergePair({ pairId, survivorId, fieldSources, reviewedRevisions }) {
-			await this.resolve(pairId, `/apps/territorio/duplicates/${pairId}/merge`, { survivorId, fieldSources, reviewedRevisions })
-		},
-
-		async dismissPair(pairId) {
-			await this.resolve(pairId, `/apps/territorio/duplicates/${pairId}/dismiss`, {})
-		},
-
-		/**
-		 * Both decisions post, then refetch; only the URL and the body differ.
-		 *
-		 * @param pairId
-		 * @param url
-		 * @param body
-		 */
-		async resolve(pairId, url, body) {
-			this.resolving = pairId
-			try {
-				await axios.post(generateUrl(url), body)
-				// Independent endpoints, nothing consumes the other's result — so
-				// the resolving flag the buttons wait on no longer spans two serial
-				// round trips (L1-35).
-				await Promise.all([this.poll(), this.loadDuplicates()])
-				this.error = ''
-			} catch (exception) {
-				this.error = await messageFrom(exception, 'No se pudo resolver el par. Inténtalo de nuevo.')
-			} finally {
-				this.resolving = null
 			}
 		},
 
@@ -1393,7 +1279,6 @@ export default {
 				const { data } = await axios.post(generateUrl(`/apps/territorio/features/${id}/restore`))
 				this.mergeFeature(data)
 				this.closeDraft()
-				this.restoreNotice = data.restoreNotice ?? ''
 			} catch (exception) {
 				this.error = await messageFrom(exception, 'No se pudo restaurar el registro.')
 			}
@@ -1909,7 +1794,7 @@ export default {
 	flex: 0 0 auto;
 }
 
-/* Fullscreen Views (Índice, Análisis, Duplicados) */
+/* Fullscreen Views (Índice, Análisis) */
 // Starts below the topbar, not under it: the search box and its tabs are the way
 // back from here, and a view that covered them (z-index 1100 over the topbar's
 // 1000) left nothing to click but the view's own «Volver».

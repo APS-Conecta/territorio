@@ -10,7 +10,7 @@ FROM php:8.3-cli
 # slow a download down.
 #
 # intl is ours, and it is here so that this image can be wrong about production
-# in one fewer way. Nextcloud requires intl, DuplicateFinder folds accents with
+# in one fewer way. Nextcloud requires intl, Text::fold folds accents with
 # Normalizer, and without it here the accent tests passed by not running.
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/bin/
 RUN install-php-extensions zip intl

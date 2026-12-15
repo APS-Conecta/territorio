@@ -24,7 +24,6 @@ query, returning only rows newer than the client's cursor, and paused whenever t
   would mean a schema change to hang a revision on nothing. The browser that made the change swaps
   in the tree the server answers with; another browser reads the new label on its next load. A
   Category is renamed a handful of times in an install's life, and that is not worth a second
-  collection on every five-second poll forever. The two settings endpoints already did not advance it,
-  and the duplicate queue set the precedent of a mutation refetched on demand with its reason
-  written down. Left as written above rather than edited: rewriting a dated record is the worse
+  collection on every five-second poll forever. The two settings endpoints already did not advance it.
+  Left as written above rather than edited: rewriting a dated record is the worse
   defect (`docs/index.md`).

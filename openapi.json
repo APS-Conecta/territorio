@@ -497,10 +497,6 @@
             "description": "The Boundary features: the ones on screen, for the Sector editor, and every street's name, for the street search. Thin over the service, like every other controller here, so an OCS version later is a new file rather than a rewrite (issue #18)."
         },
         {
-            "name": "duplicate",
-            "description": "The review queue (issue #16). Open to every user, like every other change (ADR-0005). Merging retires a record and points it at another, and both of those are undoable by restoring it — so the safety net here is the same one the rest of the app relies on. Thin, like FeatureController: everything that decides anything is in DuplicateService."
-        },
-        {
             "name": "export",
             "description": "Taking the filtered set out of the app (issue #17, ADR-0006). TWO endpoints for one operation, and that is the design rather than an oversight. `#[PasswordConfirmationRequired]` is an attribute on a method: there is no way to apply it to some requests and not others, and a single endpoint that decided for itself would put the whole protection behind an `if` that a later edit can quietly invert. So the confirmed route is the one that may carry contact details, and the plain route is the one that structurally cannot. The prompt then appears exactly when it is earned — which matters, because a prompt that appears every time teaches people to type their password without reading why."
         },

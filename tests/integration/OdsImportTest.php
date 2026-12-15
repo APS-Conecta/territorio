@@ -25,7 +25,7 @@ final class OdsImportTest extends IntegrationTestCase {
 		$preview = $service->preview($bytes, $slug);
 		self::assertSame($before, Server::get(FeatureService::class)->currentRevision());
 		self::assertSame('new', $preview['rows'][0]['status']);
-		$batch = $service->commit($bytes, $slug, $preview['revision'], [['row' => 2, 'clear' => [], 'confirmDuplicates' => true]], 'admin', $preview['taxonomySignature']);
+		$batch = $service->commit($bytes, $slug, $preview['revision'], [['row' => 2, 'clear' => []]], 'admin', $preview['taxonomySignature']);
 		self::assertSame(1, $batch->getCreated());
 		$revert = Server::get(RevertService::class)->revert((int)$batch->getId(), 'admin');
 		self::assertSame(1, $revert->getUpdated());
@@ -44,7 +44,7 @@ final class OdsImportTest extends IntegrationTestCase {
 		$service = Server::get(OdsImportService::class);
 		$preview = $service->preview($edited, $slug);
 		self::assertSame('update', $preview['rows'][0]['status']);
-		$batch = $service->commit($edited, $slug, $preview['revision'], [['row' => 2, 'clear' => [], 'confirmDuplicates' => true]], 'admin', $preview['taxonomySignature']);
+		$batch = $service->commit($edited, $slug, $preview['revision'], [['row' => 2, 'clear' => []]], 'admin', $preview['taxonomySignature']);
 		self::assertSame(0, $batch->getCreated());
 		self::assertSame(1, $batch->getUpdated());
 		$feature = Server::get(FeatureMapper::class)->find($id);
@@ -62,37 +62,26 @@ final class OdsImportTest extends IntegrationTestCase {
 		$this->expectException(InvalidImportException::class);
 		$service->commit($bytes, 'test-ods-stale', $preview['revision'], [['row' => 2, 'clear' => []]], 'admin', $preview['taxonomySignature']);
 	}
-	public function testInvalidRowsAndUnreviewedCandidatesCannotWrite(): void {
-		$this->place('ODS duplicate without coordinates', ['geometry' => null, 'address' => 'Calle Uno 123']);
+	public function testALookalikeRowImportsBesideAnInvalidOne(): void {
+		$this->place('ODS lookalike without coordinates', ['geometry' => null, 'address' => 'Calle Uno 123']);
+		$slug = 'test-ods-' . bin2hex(random_bytes(4));
+		$this->datasets[] = $slug;
 		$bytes = OdsWorkbook::write(['Activos' => [array_values(OdsAssets::COLUMNS),
-			['', '', 'ODS duplicate without coordinates', 'salud', 'otro', '', '', 'Calle Uno 123'],
+			['', '', 'ODS lookalike without coordinates', 'salud', 'otro', '', '', 'Calle Uno 123'],
 			['', '', 'ODS incomplete coordinate', 'salud', 'otro', '-33.52', '']]]);
 		$service = Server::get(OdsImportService::class);
-		$preview = $service->preview($bytes, 'test-ods-invalid');
-		self::assertNotEmpty($preview['rows'][0]['candidates']);
+		$preview = $service->preview($bytes, $slug);
 		self::assertSame('invalid', $preview['rows'][1]['status']);
-		$before = Server::get(FeatureService::class)->currentRevision();
-		try {
-			$service->commit($bytes, 'test-ods-invalid', $preview['revision'], [['row' => 2, 'clear' => []]], 'admin', $preview['taxonomySignature']);
-			self::fail('An unreviewed possible duplicate must not be imported');
-		} catch (InvalidImportException $e) {
-			self::assertStringContainsString('duplicados', $e->getMessage());
-		}
-		self::assertSame($before, Server::get(FeatureService::class)->currentRevision());
+		$batch = $service->commit($bytes, $slug, $preview['revision'], [['row' => 2, 'clear' => []]], 'admin', $preview['taxonomySignature']);
+		self::assertSame(1, $batch->getCreated());
 	}
 
-	public function testDuplicateRowsAreSuggestedWithoutIdsAndRefusedWithSameId(): void {
-		$bytes = OdsWorkbook::write(['Activos' => [array_values(OdsAssets::COLUMNS),
-			['', '', 'ODS duplicate rows', 'salud', 'otro', '', '', 'Calle Dos 23'],
-			['', '', 'ODS duplicate rows', 'salud', 'otro', '', '', 'Calle Dos 23']]]);
+	public function testRowsWithTheSameIdAreRefused(): void {
 		$service = Server::get(OdsImportService::class);
-		$preview = $service->preview($bytes, 'test-ods-duplicates');
-		self::assertStringContainsString('Fila 3', $preview['rows'][0]['candidates'][0]);
-		self::assertStringContainsString('Fila 2', $preview['rows'][1]['candidates'][0]);
 		$id = $this->place('ODS repeated ID');
 		$table = OdsWorkbook::read(Server::get(ExportService::class)->export([$id], 'ods', false)['body']);
 		$table[] = $table[1];
-		$preview = $service->preview(OdsWorkbook::write(['Activos' => $table]), 'test-ods-duplicates');
+		$preview = $service->preview(OdsWorkbook::write(['Activos' => $table]), 'test-ods-repeated-id');
 		self::assertSame(['invalid', 'invalid'], array_column($preview['rows'], 'status'));
 	}
 
@@ -103,7 +92,7 @@ final class OdsImportTest extends IntegrationTestCase {
 		$this->datasets[] = $slug;
 		$service = Server::get(OdsImportService::class);
 		$preview = $service->preview($bytes, $slug);
-		$batch = $service->commit($bytes, $slug, $preview['revision'], [['row' => 2, 'clear' => ['phone'], 'confirmDuplicates' => true]], 'admin', $preview['taxonomySignature']);
+		$batch = $service->commit($bytes, $slug, $preview['revision'], [['row' => 2, 'clear' => ['phone']]], 'admin', $preview['taxonomySignature']);
 		$feature = Server::get(FeatureMapper::class)->find($id);
 		self::assertNull($feature->getPhone());
 		self::assertSame('Keep this note', $feature->getNotes());
@@ -125,17 +114,6 @@ final class OdsImportTest extends IntegrationTestCase {
 		$preview = $service->preview(OdsWorkbook::write(['Activos' => $table]), 'test-ods-foreign');
 		self::assertSame('invalid', $preview['rows'][0]['status']);
 		self::assertStringContainsString('instalación', $preview['rows'][0]['errors'][0]);
-	}
-
-	public function testAddressOnlyDuplicateMatchesLocatedAssetAndTheReverse(): void {
-		$this->place('ODS located duplicate', ['address' => 'Calle Tres 123']);
-		$this->place('ODS unlocated duplicate', ['geometry' => null, 'address' => 'Calle Cuatro 123']);
-		$bytes = OdsWorkbook::write(['Activos' => [array_values(OdsAssets::COLUMNS),
-			['', '', 'ODS located duplicate', 'salud', 'otro', '', '', 'Calle Tres 123'],
-			['', '', 'ODS unlocated duplicate', 'salud', 'otro', '-33.7', '-70.7', 'Calle Cuatro 123']]]);
-		$preview = Server::get(OdsImportService::class)->preview($bytes, 'test-ods-address-candidates');
-		self::assertNotEmpty($preview['rows'][0]['candidates']);
-		self::assertNotEmpty($preview['rows'][1]['candidates']);
 	}
 
 	public function testClassificationCanBeCorrectedWithoutWritingTheRegistry(): void {
@@ -173,7 +151,7 @@ final class OdsImportTest extends IntegrationTestCase {
 			$bytes = OdsWorkbook::write(['Activos' => $table]);
 			$preview = $service->preview($bytes, $slug);
 			self::assertSame('update', $preview['rows'][0]['status']);
-			$service->commit($bytes, $slug, $preview['revision'], [['row' => 2, 'confirmDuplicates' => true]], 'admin', $preview['taxonomySignature']);
+			$service->commit($bytes, $slug, $preview['revision'], [['row' => 2]], 'admin', $preview['taxonomySignature']);
 			$current = Server::get(FeatureMapper::class)->find($id);
 			self::assertTrue($current->getOverridden());
 			self::assertSame($official, $current->getOfficial());
@@ -195,7 +173,7 @@ final class OdsImportTest extends IntegrationTestCase {
 			$taxonomy->renameCategory('salud', 'Salud ODS temporal');
 			self::assertSame($preview['revision'], Server::get(FeatureService::class)->currentRevision());
 			try {
-				$service->commit($bytes, $slug, $preview['revision'], [['row' => 2, 'confirmDuplicates' => true]], 'admin', $preview['taxonomySignature']);
+				$service->commit($bytes, $slug, $preview['revision'], [['row' => 2]], 'admin', $preview['taxonomySignature']);
 				self::fail('A changed taxonomy must invalidate the reviewed classification');
 			} catch (InvalidImportException $e) {
 				self::assertStringContainsString('clasificación cambió', $e->getMessage());
@@ -224,7 +202,7 @@ final class OdsImportTest extends IntegrationTestCase {
 		$bytes = OdsWorkbook::write(['Activos' => $table]);
 		$service = Server::get(OdsImportService::class);
 		$preview = $service->preview($bytes, $slug);
-		$batch = $service->commit($bytes, $slug, $preview['revision'], [['row' => 2, 'confirmDuplicates' => true]], 'admin', $preview['taxonomySignature']);
+		$batch = $service->commit($bytes, $slug, $preview['revision'], [['row' => 2]], 'admin', $preview['taxonomySignature']);
 		self::assertTrue($mapper->find($id)->getOverridden());
 
 		$reverts = Server::get(RevertService::class);

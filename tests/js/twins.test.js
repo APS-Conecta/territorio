@@ -10,8 +10,8 @@ import { DIVISIONS_SLUG } from '../../src/taxonomy.js'
  * because each side needs them where it stands (L5-02).
  *
  *  - `fold`: the browser folds what somebody typed (the Registry search, the
- *    street picker) and the server folds record names (the duplicate queue,
- *    `DuplicateFinder::fold`) — two sources disagreeing about an accent are
+ *    street picker) and the server folds Boundary feature names (`BoundaryService::names()`,
+ *    `Text::fold`) — two sources disagreeing about an accent are
  *    not describing two places, and both sides must keep agreeing about it.
  *  - `readable`: the Limit as a sentence — `readable()` draws it in the
  *    picker, `ExportService::readableLimit()` writes it in the export column
@@ -29,11 +29,10 @@ import { DIVISIONS_SLUG } from '../../src/taxonomy.js'
 // in its name, and .pathname hands back the %20 still escaped. (pins.test.js)
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
-describe('fold (filters.js) against Text::fold (the duplicate queue)', () => {
+describe('fold (filters.js) against Text::fold (the Boundary feature names)', () => {
 	it('folds the names both stacks must agree about', () => {
-		// The shapes the two folds exist for: the real duplicate pair the
-		// finder's own docblock names, and the spellings its rules exist to
-		// survive — an accent, a case, a tilde nobody typed.
+		// The spellings the two folds exist to survive — an accent, a case, a
+		// tilde nobody typed.
 		expect(fold('Jardín Infantil Rayún')).toBe('jardin infantil rayun')
 		expect(fold('JARDIN INFANTIL RAYUN')).toBe('jardin infantil rayun')
 		expect(fold('CESFAM Bellavista')).toBe('cesfam bellavista')
@@ -58,15 +57,15 @@ describe('fold (filters.js) against Text::fold (the duplicate queue)', () => {
 	})
 
 	it('still folds the way the server folds', () => {
-		// The server fold moved to aps-common (DuplicateFinder::fold delegates),
-		// so the tripwire reads the committed copy of the package the app ships.
+		// The server fold lives in aps-common, so the tripwire reads the
+		// committed copy of the package the app ships.
 		const php = readFileSync(`${ROOT}vendor/aps/common/src/Text.php`, 'utf8')
 
 		// Tripwires, not proofs: the PHP fold is decompose (FORM_D) → strip
 		// combining marks (\p{Mn}) → lower-case — the same three steps as the
 		// JS NFD → \p{Diacritic} → toLowerCase. A rewrite over there that
 		// changes any step breaks this test and names the twin before the
-		// search and the duplicate queue silently disagree. The null-guard
+		// browser and the server silently disagree. The null-guard
 		// doctrine from glyphs.test.js applies: a rename or reformat that
 		// leaves these unmatched stops this file from being about the server
 		// and says so.

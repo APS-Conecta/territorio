@@ -13,7 +13,7 @@
 
 	Two boundaries, not one per pane: around what NcAppContent holds, and around
 	the record in the navigation (L0-02) — the two subtrees that render stored
-	geometry. The list, its search and its actions sit in NcAppNavigation outside
+	geometry. The list and its actions sit in NcAppNavigation outside
 	both, so they keep working while a boundary shows the fallback — that is the
 	whole reason the boundaries go there and not around NcContent.
 	Reintentar clears the error and re-renders the slot (L0-06): most render

@@ -13,7 +13,6 @@ use OCA\Territorio\Service\TaxonomyService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
-use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\FeaturePolicy;
 use OCP\AppFramework\Http\TemplateResponse;
@@ -32,7 +31,6 @@ use OCP\Util;
  * #[NoAdminRequired] is deliberate — the map is for everyone who can open the
  * app, and most clinic staff are not administrators.
  */
-#[OpenAPI(scope: OpenAPI::SCOPE_IGNORE)]
 class PageController extends Controller {
 	/**
 	 * The one origin the basemap's tiles come from (ADR-0021). The JavaScript names

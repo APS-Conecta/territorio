@@ -15,8 +15,7 @@ run (#202). Every CSV row without Latitud and Longitud, every KML placemark whos
 read and every GeoJSON feature with neither geometry nor id was exposed.
 
 The id decides what a re-import matches, so changing what goes into it changes which records an
-upstream correction updates and which it duplicates. Stored ids, earlier exports and the
-`externalId` published over REST ([ADR-0020](0020-rest-is-the-published-surface.md)) all hold the
+upstream correction updates and which it duplicates. Stored ids and earlier exports both hold the
 old value. Nextcloud cannot downgrade an app.
 
 ## Decision

@@ -100,7 +100,7 @@ describe('what the search says and asks', () => {
 		expect(omnibox).toContain('{{ result.name }}')
 	})
 
-	/** Plain, not OCS: ADR-0020 keeps the published surface at three. */
+	/** The app's own route: Territorio has no OCS route. */
 	it('asks the plain route', () => {
 		const load = methodOf(app, 'loadStreets')
 		expect(load).toContain("generateUrl('/apps/territorio/boundaries/names')")

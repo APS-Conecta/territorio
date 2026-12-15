@@ -27,12 +27,4 @@ the same fact, the one named here as its authority wins and the other should lin
 > licence on the documentation site's
 > [«Licencias»](https://aps-conecta.github.io/documentation/desarrollo/licencias.html) page.
 
-> **Note:** ADR numbers are never reused and never renumbered. `0001` is the oldest decision here
-> and one of its premises turned out to be wrong rather than superseded: it claimed a REST surface
-> that was never built, and [`0014`](adr/0014-the-cross-app-surface-is-injection-not-rest.md)
-> records what replaced it, with `0001` linking forward from its Status.
->
-> Dated records — the ADRs and the CHANGELOG — are not rewritten when the world moves. A
-> correction is added with its own date, which is why
-> [`0004`](adr/0004-openstreetmap-is-tiles-and-offline-imports-only.md) still names the Dataset
-> slug it was written with.
+> **Note:** ADR numbers are never reused and never renumbered.

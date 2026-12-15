@@ -24,8 +24,7 @@ use ZipArchive;
 /**
  * KMZ: the KML this app already writes, inside an archive (issue #102).
  *
- * Against mocked mappers rather than the database, for the same reason
- * `RegistryServiceTest` is: what needs proving here is the dispatch and the
+ * Against mocked mappers rather than the database: what needs proving here is the dispatch and the
  * archive — that `kmz` reaches the KML writer unchanged, that it is served as an
  * archive, that the privacy rule which refuses a KML with contacts refuses a KMZ
  * too, and that the temporary file the archive is built through never survives

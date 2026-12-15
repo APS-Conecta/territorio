@@ -9,10 +9,9 @@
 #
 # The instance job runs `make instance-up` — a whole Nextcloud 34 + PostgreSQL 18 stack, an
 # order of magnitude heavier than the rest — once, and runs on it every check whose value is that
-# it runs against a REAL instance: the openapi no-drift arm (the spec is the published contract,
-# ADR-0020), the integration suite and the browser gate. On every pull request with no path
-# filter, because main's ruleset requires it (APS-Conecta/.github#16) and a required check that a
-# filter skipped would leave the pull request waiting for it forever.
+# it runs against a REAL instance: the integration suite and the browser gate. On every pull
+# request with no path filter, because main's ruleset requires it (APS-Conecta/.github#16) and a
+# required check that a filter skipped would leave the pull request waiting for it forever.
 name: CI
 
 # `main` and pull requests, NOT every push. Deliberate, not a narrowing: a commit on a
@@ -168,16 +167,9 @@ jobs:
         run: |
           pip install --quiet playwright==1.64.1
           playwright install --only-shell chromium
-      # openapi.sh docker-execs into the dev container: the generator (and its
-      # composer.phar fetch) run INSIDE it — the runner needs only Docker + node.
       - name: The throwaway instance
         id: instance
         run: make instance-up
-      - name: Regenerate the spec from ApiController
-        run: scripts/openapi.sh
-      - name: The committed spec must match
-        run: |
-          git diff --exit-code openapi.json || { echo "::error::openapi.json drifted from ApiController — regenerate and commit (ADR-0020: the spec is generated, never hand-edited)"; exit 1; }
       # Each suite runs whenever the instance came up, so one red never hides another's result.
       - name: Integration suite
         if: ${{ !cancelled() && steps.instance.outcome == 'success' }}

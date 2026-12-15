@@ -955,7 +955,7 @@ export default {
 		},
 
 		/**
-		 * The streets, once. The plain route, not OCS (ADR-0020). A failure leaves
+		 * The streets, once. A failure leaves
 		 * `streetsLoaded` false, so the next keystroke in the search box asks again,
 		 * which is what the failure message tells the person to do; while one
 		 * request is out, nobody sends another.

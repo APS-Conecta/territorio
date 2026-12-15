@@ -14,7 +14,6 @@ Cartografía territorial y asignación de sectores (OpenStreetMap) — app Nextc
 - Deriva de la geometría el sector y la unidad vecinal en que cae un lugar y los guarda; mover el lugar o redibujar el sector lo reasigna.
 - Conserva el historial de los registros: retirar uno lo saca del mapa sin borrarlo, y restaurarlo lo devuelve con su historial.
 - Importa archivos GeoJSON, KML, KMZ, CSV y ODS en lotes que se pueden deshacer, y exporta la selección en GeoJSON, CSV, KML, KMZ u ODS.
-- Ofrece a otras aplicaciones de la misma instancia el servicio inyectable `RegistryService` y tres rutas OCS de solo lectura.
 
 ## Estructura
 
@@ -27,7 +26,6 @@ territorio/
 ├── docs/                  ADR, modelo de amenazas, notas de diseño e índice, en inglés
 ├── img/                   íconos de la aplicación
 ├── lib/                   servidor en PHP: controladores, servicios, mappers, migraciones y el comando occ
-├── scripts/               generador de openapi.json
 ├── src/                   interfaz en Vue y JavaScript, con la copia de aps-common en src/aps/
 ├── templates/             plantillas PHP de la página principal y de la administración
 ├── tests/                 pruebas unitarias de PHP y de JavaScript, pruebas de integración, datos y stubs
@@ -41,7 +39,6 @@ territorio/
 ├── THIRD-PARTY-NOTICES.md avisos del código de terceros que se empaqueta
 ├── compose.dev.yaml       instancia desechable de Nextcloud 34 y PostgreSQL 18
 ├── composer.json          dependencias de PHP
-├── openapi.json           especificación OpenAPI de las rutas OCS, generada
 └── package.json           dependencias y scripts de JavaScript
 ```
 
@@ -100,20 +97,16 @@ En Debian o Ubuntu, con Nextcloud instalado en `/var/www/nextcloud`:
 9. Ejecuta la puerta del navegador sobre la interfaz compilada: `make test-browser`.
 10. Elimina la instancia y sus volúmenes: `make instance-clean`.
 
-CI ejecuta además, en `.github/workflows/ci.yml`, la comprobación de estilo compartida de la organización (job `style`) y la comparación de `openapi.json` con las rutas (job `instance`), en `.github/workflows/aps-agent-rules.yml`, la comprobación de las reglas de agentes de la organización, y en `.github/workflows/aps-voice-check.yml`, la comprobación de voz de la organización (job `voice`).
+CI ejecuta además, en `.github/workflows/ci.yml`, la comprobación de estilo compartida de la organización (job `style`), en `.github/workflows/aps-agent-rules.yml`, la comprobación de las reglas de agentes de la organización, y en `.github/workflows/aps-voice-check.yml`, la comprobación de voz de la organización (job `voice`).
 
 ## Publicación de versiones
 
 Una versión es una etiqueta `v` más la versión de `appinfo/info.xml`; `.github/workflows/release.yml` la compila, la empaqueta, la firma y la publica.
 
-1. Fija la versión nueva (aquí, 0.82.0) en `appinfo/info.xml` y regenera en una instancia nueva `openapi.json`, que la repite; `make test` falla si las dos versiones difieren:
+1. Fija la versión nueva (aquí, 0.82.0) en `appinfo/info.xml`; `make test` falla si no tiene la forma X.Y.Z:
 
    ```bash
-   make instance-clean
    sed -i 's#<version>[0-9.]*</version>#<version>0.82.0</version>#' appinfo/info.xml
-   make instance-up
-   make openapi
-   make instance-clean
    make test
    ```
 
@@ -131,7 +124,7 @@ Una versión es una etiqueta `v` más la versión de `appinfo/info.xml`; `.githu
 
 ## Documentación
 
-- [territorio](https://aps-conecta.github.io/documentation/desarrollo/territorio.html), en el sitio de documentación: los contratos de inyección y OCS, el ciclo de vida de los registros, los errores, los dominios de fallo y la deuda técnica.
+- [territorio](https://aps-conecta.github.io/documentation/desarrollo/territorio.html), en el sitio de documentación: el ciclo de vida de los registros, los errores, los dominios de fallo y la deuda técnica.
 - [Territorio](https://aps-conecta.github.io/documentation/usuario/territorio.html): el manual de uso del mapa.
 - [Novedades de territorio](https://aps-conecta.github.io/documentation/proyecto/novedades/territorio.html): los cambios visibles, agrupados por versión.
 - Junto al código, en inglés: el vocabulario en [`CONTEXT.md`](CONTEXT.md), las decisiones en [`docs/adr/`](docs/adr/) y el índice de los documentos en [`docs/index.md`](docs/index.md).

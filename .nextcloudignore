@@ -18,9 +18,7 @@
 - /tests
 - /docs
 - /tools
-- /scripts
 - /CHANGELOG.md
-- /openapi.json
 - /AGENTS.md
 - /CONTEXT.md
 - /Makefile

@@ -12,7 +12,6 @@ use OCA\Territorio\Db\RevisionLog;
 use OCA\Territorio\Domain\Action;
 use OCA\Territorio\Service\FeatureService;
 use OCA\Territorio\Service\ImportService;
-use OCA\Territorio\Service\RegistryService;
 use OCA\Territorio\Service\RevertService;
 use OCP\Server;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -380,25 +379,6 @@ final class AssignmentTest extends IntegrationTestCase {
 		);
 
 		return (int)$batch->getId();
-	}
-
-	/**
-	 * #18's deferred half: counts by the stored id, never by asking the geometry.
-	 *
-	 * Somewhere nothing else reaches, so the count is this test's two records and
-	 * not however many the instance already had inside WEST.
-	 */
-	public function testTheServiceCountsBySector(): void {
-		$sector = $this->sector('Sector contado', ['geometry' => [
-			'type' => 'Polygon',
-			'coordinates' => [[
-				[-72.02, -30.52], [-71.98, -30.52], [-71.98, -30.48], [-72.02, -30.48], [-72.02, -30.52],
-			]],
-		]]);
-		$this->place('Una', ['geometry' => self::at(-72.00, -30.50)]);
-		$this->place('Otra', ['geometry' => self::at(-71.99, -30.51)]);
-
-		self::assertSame(2, Server::get(RegistryService::class)->counts()['bySector'][$sector] ?? 0);
 	}
 
 	/**

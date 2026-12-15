@@ -127,6 +127,20 @@
 								@drawSector="toggleDrawSector"
 								@drawArea="toggleDrawCustomArea"
 								@cancelDraw="setMapMode(null)" />
+							<div class="territorio-measure">
+								<template v-if="mapMode === 'measuring'">
+									<span class="territorio-measure__line" role="status">{{ measureLine(measured) }}</span>
+									<NcButton variant="tertiary" @click="setMapMode(null)">
+										Cancelar
+									</NcButton>
+								</template>
+								<NcButton v-else variant="tertiary" @click="setMapMode('measuring')">
+									<template #icon>
+										<NcIconSvgWrapper :path="mdiRuler" />
+									</template>
+									Medir
+								</NcButton>
+							</div>
 						</div>
 					</div>
 
@@ -155,7 +169,8 @@
 							@mapClick="placeDraft"
 							@draw="startBoundary"
 							@reshape="reshapeDraft"
-							@drawModeChange="onDrawModeChange">
+							@drawModeChange="onDrawModeChange"
+							@measure="measured = $event">
 							<template #default="{ map }">
 								<CapasControl
 									:map="map"
@@ -241,7 +256,7 @@
 </template>
 
 <script>
-import { mdiChartBar, mdiExport, mdiImport, mdiMapOutline, mdiTable } from '@mdi/js'
+import { mdiChartBar, mdiExport, mdiImport, mdiMapOutline, mdiRuler, mdiTable } from '@mdi/js'
 import axios from '@nextcloud/axios'
 import { emit } from '@nextcloud/event-bus'
 import { loadState } from '@nextcloud/initial-state'
@@ -284,6 +299,7 @@ import {
 	toggleCategory,
 	toggleSubcategory,
 } from './filters.js'
+import { measureLine } from './measure.js'
 import { prefetchStreets } from './streets.js'
 import {
 	boundsOfRecords,
@@ -352,7 +368,7 @@ export default {
 	},
 
 	setup() {
-		return { PANES, mdiExport, mdiImport }
+		return { PANES, measureLine, mdiExport, mdiImport, mdiRuler }
 	},
 
 	data() {
@@ -375,10 +391,12 @@ export default {
 			// search() narrows the Tabla alone to it after a pause (#303).
 			omniboxQuery: '',
 			showTaxonomyDrawer: false,
-			// The map's one mode: 'placing', 'drawing' or null for none (#309).
+			// The map's one mode: 'placing', 'drawing', 'measuring' or null for none (#309).
 			// Set through setMapMode(), which leaves the mode before, except in
 			// onDrawModeChange, which clears it when Geoman's drawing ends.
 			mapMode: null,
+			// «Medir»'s GeoJSON, null before its first click (#322).
+			measured: null,
 			drawingBoundary: 'sector',
 			// Read-only and about five thousand rows: markRaw'd where it is set, so
 			// Vue does not wrap every one of them in a Proxy (SearchControl, the
@@ -883,7 +901,7 @@ export default {
 		 * Leaving drawing disarms Geoman, whose `pm:drawend` comes back through
 		 * onDrawModeChange.
 		 *
-		 * @param {string|null} mode 'placing', 'drawing' or null
+		 * @param {string|null} mode 'placing', 'drawing', 'measuring' or null
 		 */
 		setMapMode(mode) {
 			if (this.mapMode === 'drawing' && mode !== 'drawing') {
@@ -1414,9 +1432,24 @@ export default {
 
 .territorio-topbar__actions {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
 	pointer-events: auto;
+}
+
+// On the map's own surface, so the measured line reads over any tile.
+.territorio-measure {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	background: var(--color-main-background);
+	border-radius: var(--border-radius-large);
+	box-shadow: 0 2px 6px var(--color-box-shadow);
+
+	&__line {
+		padding-inline-start: 12px;
+	}
 }
 
 // Below the three views the record or the list scrolls on its own, as one column.

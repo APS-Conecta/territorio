@@ -2231,6 +2231,175 @@ def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
         show_divisions(page, hidden)
 
 
+# Keeps the page's Leaflet map on `window.__territorioMap`, or answers false.
+# Leaflet's Keyboard handler fires `focus` through the map's own `fire` when its
+# container takes focus, so one focus is enough to see the map.
+LEAFLET_MAP_FINDER = """
+() => {
+    const container = document.querySelector('.leaflet-container')
+    const fire = L.Map.prototype.fire
+    L.Map.prototype.fire = function (...args) {
+        window.__territorioMap = this
+        return fire.apply(this, args)
+    }
+    container.blur()
+    container.focus()
+    L.Map.prototype.fire = fire
+    return window.__territorioMap !== undefined
+}
+"""
+
+# The mean Earth radius: one degree of latitude is 111.2 km on it.
+EARTH_RADIUS_M = 6_371_000
+DISTANCE_UNITS = {"km": 1000, "m": 1}
+AREA_UNITS = {"ha": 10_000, "m²": 1}
+
+
+def _measured(line, label, units):
+    """The figure after `label` in «Medir»'s line, in metres or m², or None.
+
+    es-CL writes a dot between thousands and a comma before decimals.
+    """
+    found = re.search(rf"{label}: ([\d.]+(?:,\d+)?) ({'|'.join(units)})\b", line)
+    if found is None:
+        return None
+    return float(found[1].replace(".", "").replace(",", ".")) * units[found[2]]
+
+
+def medir_measures_in_the_browser(page, failures):
+    """#322: «Medir» gives two clicks' distance and a triangle's area within 1 %
+    of the known geometry's, asks the server nothing, keeps its line and «Cancelar»
+    clear of the other controls at LAYOUT_SIZES, and Esc or «Cancelar» ends it.
+
+    The triangle's legs run along a meridian and a parallel, so its sides come
+    from the sphere alone: R·Δφ and R·Δλ·cos φ. Leaflet gives the coordinates of
+    the pixels clicked; the figures on screen come from the app.
+    """
+    hidden = hide_divisions(page)
+    measure = page.locator(".territorio-measure")
+    medir = measure.get_by_role("button", name="Medir", exact=True)
+    line = measure.locator(".territorio-measure__line")
+    canvas = page.locator(".leaflet-container")
+    paths = page.locator(".leaflet-overlay-pane path")
+    draw = page.locator(".territorio-draw-sector__button")
+    sent, polls = [], []
+
+    def record(request):
+        polled = request.method == "GET" and "/apps/territorio/changes" in request.url
+        if polled:
+            polls.append(request.url)
+        elif "/apps/territorio/" in request.url:
+            sent.append(f"{request.method} {request.url}")
+
+    def click(*points):
+        for x, y in points:
+            canvas.click(position={"x": x, "y": y})
+
+    def shows(label, units, expected):
+        got = _measured(line.inner_text(), label, units)
+        return got is not None and abs(got - expected) <= expected / 100
+
+    def cancelar():
+        measure.get_by_role("button", name="Cancelar", exact=True).click()
+
+    def esc():
+        page.keyboard.press("Escape")
+
+    def ends_by(leave):
+        medir.click()
+        click(a)
+        settles(page, lambda: "Distancia" in line.inner_text())
+        leave()
+        if not settles(page, medir.is_visible):
+            failures.append(f"{leave.__name__} did not end «Medir»")
+        drawing = "(c) => c.classList.contains('geoman-draw-cursor')"
+        if not settles(
+            page, lambda: paths.count() <= drawn and not canvas.evaluate(drawing)
+        ):
+            failures.append(f"{leave.__name__} left «Medir»'s drawing on the map")
+
+    page.on("request", record)
+    try:
+        dismiss(page)
+        if not settles(page, medir.is_visible, timeout=5_000):
+            failures.append("the map has no «Medir»")
+            return
+        if not page.evaluate(LEAFLET_MAP_FINDER):
+            failures.append("«Medir»: the check could not reach the page's Leaflet map")
+            return
+        drawn = paths.count()
+        a = (MAP_CLEAR["x"] + 100, 400)
+        b, c = (a[0], a[1] - 150), (a[0] + 150, a[1])
+        (lat_a, lon_a), (lat_b, _), (_, lon_c) = (
+            page.evaluate(
+                "([x, y]) => { const p = window.__territorioMap.containerPointToLatLng([x, y]);"
+                " return [p.lat, p.lng] }",
+                list(point),
+            )
+            for point in (a, b, c)
+        )
+        side = EARTH_RADIUS_M * math.radians(lat_b - lat_a)
+        base = (
+            EARTH_RADIUS_M * math.radians(lon_c - lon_a) * math.cos(math.radians(lat_a))
+        )
+
+        sent.clear()
+        polls.clear()
+        medir.click()
+        if not settles(
+            page, lambda: line.inner_text() == "Haz clic en el mapa para medir."
+        ):
+            failures.append(f"«Medir» opened with {line.inner_text()!r}")
+        click(a, b)
+        if not settles(page, lambda: shows("Distancia", DISTANCE_UNITS, side)):
+            failures.append(f"«Medir» showed {line.inner_text()!r} for {side:.0f} m")
+        click(c, a)
+        if not settles(page, lambda: shows("Área", AREA_UNITS, side * base / 2)):
+            failures.append(
+                f"«Medir» showed {line.inner_text()!r} for {side * base / 2:.0f} m²"
+            )
+        # The line and «Cancelar» take more room than «Medir»; spec #303 holds them too.
+        shown = page.viewport_size
+        for width, height in LAYOUT_SIZES:
+            page.set_viewport_size({"width": width, "height": height})
+            _parts_fit(
+                page,
+                f"at {width}x{height} while measuring",
+                (*SHARED_PARTS, *LAYOUT_PARTS["Mapa"]),
+                failures,
+            )
+        page.set_viewport_size(shown)
+        # A poll while measuring shows the recorder sees the app's requests.
+        if not settles(page, lambda: polls):
+            failures.append(
+                "«Medir»: no poll reached the recorder, so it proves nothing"
+            )
+        if sent:
+            failures.append(f"«Medir» sent the server {sent}")
+        cancelar()
+
+        ends_by(esc)
+        ends_by(cancelar)
+
+        # «Dibujar Sector» while measuring starts drawing, which ends «Medir».
+        medir.click()
+        click(a)
+        draw.click()
+        if not settles(
+            page, lambda: medir.is_visible() and "Cancelar Dibujo" in draw.inner_text()
+        ):
+            failures.append(
+                "«Dibujar Sector» while measuring did not take over from «Medir»"
+            )
+    finally:
+        page.remove_listener("request", record)
+        if line.count():
+            cancelar()
+        if "Cancelar Dibujo" in draw.inner_text():
+            draw.click()
+        show_divisions(page, hidden)
+
+
 def _click_a_pin(page, pin, what, failures):
     """Click `pin` once it is one pin of its own where a click reaches it.
 
@@ -8671,9 +8840,19 @@ def _omnibox_pick(page, typed, title, nth=0):
     return titles, None
 
 
-# What each view puts on screen beside the navigation, its toggle and the search box.
+# Two of the sizes at which spec #303 has the map's controls never cover each other.
+LAYOUT_SIZES = ((1440, 900), (1280, 800))
+
+# On screen in every view: the navigation, its toggle and the search box.
+SHARED_PARTS = (
+    ".territorio-navigation",
+    ".app-navigation-toggle",
+    ".territorio-omnibox",
+)
+
+# What each view puts on screen beside SHARED_PARTS.
 LAYOUT_PARTS = {
-    "Mapa": (LAYERS_BUTTON, ".territorio-draw-sector"),
+    "Mapa": (LAYERS_BUTTON, ".territorio-draw-sector", ".territorio-measure"),
     "Tabla": (".territorio-fullscreen-view",),
     "Análisis": (".territorio-fullscreen-view",),
 }
@@ -8689,6 +8868,28 @@ def _meet(one, two):
     )
 
 
+def _parts_fit(page, where, parts, failures):
+    """Each of `parts` is wholly on screen and meets no other one; each failure
+    starts with `where`."""
+    size = page.viewport_size
+    boxes = {}
+    for selector in parts:
+        part = page.locator(selector).first
+        if not settles(page, part.is_visible, timeout=5_000):
+            failures.append(f"{where}, {selector} is not on the page")
+            continue
+        box = boxes[selector] = part.bounding_box()
+        if (
+            min(box["x"], box["y"]) < 0
+            or box["x"] + box["width"] > size["width"] + 1
+            or box["y"] + box["height"] > size["height"] + 1
+        ):
+            failures.append(f"{where}, {selector} is cut off: {box}")
+    for one, two in itertools.combinations(boxes, 2):
+        if _meet(boxes[one], boxes[two]):
+            failures.append(f"{where}, {one} overlaps {two}")
+
+
 def _nothing_cut_off_or_overlapping(page, width, height, failures):
     """#310: at width x height, on each view, every part is on screen, no two
     parts overlap, and each navigation link shows its whole name."""
@@ -8696,27 +8897,7 @@ def _nothing_cut_off_or_overlapping(page, width, height, failures):
     at = f"at {width}x{height}"
     for view, own in LAYOUT_PARTS.items():
         page.locator(PANE_LINKS, has_text=view).click()
-        boxes = {}
-        for selector in (
-            ".territorio-navigation",
-            ".app-navigation-toggle",
-            ".territorio-omnibox",
-            *own,
-        ):
-            part = page.locator(selector).first
-            if not settles(page, part.is_visible, timeout=5_000):
-                failures.append(f"{at} on {view}, {selector} is not on the page")
-                continue
-            box = boxes[selector] = part.bounding_box()
-            if (
-                min(box["x"], box["y"]) < 0
-                or box["x"] + box["width"] > width + 1
-                or box["y"] + box["height"] > height + 1
-            ):
-                failures.append(f"{at} on {view}, {selector} is cut off: {box}")
-        for one, two in itertools.combinations(boxes, 2):
-            if _meet(boxes[one], boxes[two]):
-                failures.append(f"{at} on {view}, {one} overlaps {two}")
+        _parts_fit(page, f"{at} on {view}", (*SHARED_PARTS, *own), failures)
         names = page.locator(PANE_NAMES)
         if not names.count():
             failures.append(f"{at} on {view}, {PANE_NAMES} matches nothing")
@@ -9037,7 +9218,7 @@ def the_redesigned_controls_work(page, errors, failures):
             failures.append(f"«{name}» in the navigation changed the address bar")
     if page.get_by_text("Índice").count():
         failures.append("«Índice» is still on the page")
-    for width, height in ((1440, 900), (1280, 800)):
+    for width, height in LAYOUT_SIZES:
         _nothing_cut_off_or_overlapping(page, width, height, failures)
     page.set_viewport_size({"width": 1400, "height": 900})
 
@@ -10137,6 +10318,7 @@ def main():
         # Retires its own two Sectores, so the exact counts in search_narrows_everything hold.
         run(a_click_inside_a_sector_while_drawing_is_a_vertex, page, failures)
         run(a_cancelled_drawing_leaves_the_place_coordinate, page, failures)
+        run(medir_measures_in_the_browser, page, failures)
         run(a_pin_opens_its_record_while_a_place_card_is_open, page, failures)
         run(the_assignment_is_shown_and_not_editable, page, failures)
         run(search_narrows_everything, page, failures)

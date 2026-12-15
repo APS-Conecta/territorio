@@ -63,8 +63,9 @@ Each row is something the code does or a test asserts; none is left to configura
 ## Where the map opens
 
 The map opens on the bounds of the install's live records, so a person starts where the data is and
-not on the whole comuna; with none, on the **Comuna extent**, then on a Chile-wide bounds constant,
-the middle of Chile at the widest zoom the map allows (a country fact, not a clinic fact).
+not on the whole comuna; while those bounds are empty or zero-size (a lone Place), on the **Comuna
+extent**, then on a Chile-wide bounds constant, the middle of Chile at the widest zoom the map
+allows (a country fact, not a clinic fact).
 
 The Comuna extent is derived from the install's comuna CUT, which the installer already writes. A
 table inside the app maps each CUT to a bounding box. Nothing is stored, so a comuna changed by an

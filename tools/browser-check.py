@@ -701,8 +701,9 @@ def _the_blocked_basemap_is_invisible_to_the_app(page, tiles, failures):
 def the_instance_starts_without_a_comuna(page, failures):
     """Whether the instance is the unprovisioned one the gate assumes; says so when it is not.
 
-    A chosen Comuna refuses the files of any other comuna, which every import below would
-    trip on. Nothing in the app can unchoose a Comuna, and
+    A chosen Comuna opens the map on its extent while the live records' bounds are empty or
+    zero-size (ADR-0021), and every check below was written for the map opening on the records
+    it seeds. Nothing in the app can unchoose a Comuna, and
     the extent check leaves one chosen, so a second run on the same instance would fail
     somewhere far from the cause. Better to stop here and name it.
     """
@@ -718,8 +719,9 @@ def the_instance_starts_without_a_comuna(page, failures):
         )
     elif chosen:
         failures.append(
-            "the instance already has a Comuna chosen, which opens the map somewhere these checks "
-            "do not expect: start from a clean one with `make instance-clean && make instance-up`",
+            "the instance already has a Comuna chosen, which opens the map on its extent while the "
+            "live records' bounds are empty or zero-size: start from a clean one with "
+            "`make instance-clean && make instance-up`",
         )
 
     return chosen is False
@@ -830,6 +832,8 @@ def the_map_opens_on_the_comuna_extent(page, tiles, failures):
         )
 
     # Served, live records outrank it (#308): read off Leaflet after a zoom in and out.
+    create_a_place(page, f"Apertura Sur {RUN}", failures, "-33.54", "-70.59")
+    create_a_place(page, f"Apertura Norte {RUN}", failures, "-33.51", "-70.57")
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
     live = [f["geometry"] for f in registry_features(page) if not f["retired"]]
@@ -840,7 +844,7 @@ def the_map_opens_on_the_comuna_extent(page, tiles, failures):
     served = _extent({"coordinates": [[[float(n) for n in p] for p in positions]]})
     page.locator(".leaflet-control-zoom-in").click()
     page.locator(".leaflet-control-zoom-out").click()
-    settles(page, lambda: len(page.evaluate("() => window.__territorioViews")) == 2)
+    settles(page, lambda: len(_views(page)) == 2)
     view = _last_view(page)
     if not view or not _contains(view, served):
         failures.append(f"the map opened on {view}, not on the live records {served}")
@@ -1098,8 +1102,12 @@ def _holds(view, line):
     )
 
 
+def _views(page):
+    return page.evaluate("() => window.__territorioViews")
+
+
 def _last_view(page):
-    views = page.evaluate("() => window.__territorioViews")
+    views = _views(page)
     return views[-1] if views else None
 
 
@@ -6439,7 +6447,7 @@ def the_centre_button_brings_the_record_into_view(page, failures):
         return
 
     def views():
-        return page.evaluate("() => window.__territorioViews")
+        return _views(page)
 
     def last_view():
         return (views() or [None])[-1]
@@ -9949,8 +9957,8 @@ def main():
             failures,
         )
         occ_import_names_the_formats_it_takes(failures)
-        # Last of all: it leaves the Comuna chosen, and a chosen Comuna refuses the
-        # files of any other, which every import above would then trip on.
+        # Last of all: it leaves the Comuna chosen, which nothing in the app can unchoose,
+        # and its two live Places join the bounds the map opens on.
         run(the_map_opens_on_the_comuna_extent, page, tiles, failures)
         browser.close()
 

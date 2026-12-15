@@ -138,13 +138,16 @@ function identifiersIn(expression) {
 
 const pascal = (tag) => tag.replace(/(^|-)(\w)/g, (_, __, letter) => letter.toUpperCase())
 
-/** Every element node under `node`, depth first. */
-function* elements(node) {
+/** The names a `v-slot` / `#name="{ … }"` on `node` hands down to what it wraps. */
+const slotScopeOf = (node) => identifiersIn(node.props?.find((prop) => prop.type === DIRECTIVE && prop.name === 'slot')?.exp?.content ?? '')
+
+/** Every element node under `node`, depth first, beside the slot-scope names it may read. */
+function* elements(node, scope = new Set()) {
 	for (const child of node.children ?? []) {
 		if (child.type === ELEMENT) {
-			yield child
+			yield [child, scope]
 		}
-		yield* elements(child)
+		yield* elements(child, new Set([...scope, ...slotScopeOf(child)]))
 	}
 }
 
@@ -172,15 +175,15 @@ export function inspect(appSource, readComponent) {
 	const checked = new Set()
 	const problems = []
 
-	const undefinedNames = (expression, where, what) => {
+	const undefinedNames = (expression, where, what, scope) => {
 		for (const name of identifiersIn(expression)) {
-			if (!known.has(name)) {
+			if (!known.has(name) && !scope.has(name)) {
 				problems.push(`${where}: ${what} "${expression}" uses "${name}", which App.vue does not define`)
 			}
 		}
 	}
 
-	for (const element of elements(descriptor.template.ast)) {
+	for (const [element, scope] of elements(descriptor.template.ast)) {
 		if (element.tagType !== COMPONENT_TAG || /^Nc[A-Z]/.test(element.tag) || element.tag === 'component') {
 			continue
 		}
@@ -216,7 +219,7 @@ export function inspect(appSource, readComponent) {
 				if (!props.has(camelize(arg)) && !PASS_THROUGH.test(arg)) {
 					problems.push(`${where}: binds ":${arg}", which ${file} does not declare as a prop`)
 				}
-				undefinedNames(expression, where, `":${arg}"`)
+				undefinedNames(expression, where, `":${arg}"`, scope)
 			} else if (prop.name === 'on') {
 				if (!emits.has(camelize(arg))) {
 					problems.push(`${where}: listens for "@${arg}", which ${file} never emits`)
@@ -224,7 +227,7 @@ export function inspect(appSource, readComponent) {
 					problems.push(`${where}: listens for "@${arg}", which ${file} declares but never fires`)
 				}
 				// A handler is a name or a call; `x = $event` and the like assign to App's own data.
-				undefinedNames(expression, where, `"@${arg}"`)
+				undefinedNames(expression, where, `"@${arg}"`, scope)
 			} else if (prop.name === 'model') {
 				const name = arg ?? 'modelValue'
 				bound.add(camelize(name))
@@ -234,7 +237,7 @@ export function inspect(appSource, readComponent) {
 				if (!emits.has(camelize(`update:${name}`))) {
 					problems.push(`${where}: v-model on "${name}", but ${file} never emits "update:${name}"`)
 				}
-				undefinedNames(expression, where, 'v-model')
+				undefinedNames(expression, where, 'v-model', scope)
 			}
 		}
 
@@ -261,10 +264,10 @@ describe('App.vue wiring', () => {
 
 	it('actually compared the components, so a parser that stopped matching cannot pass empty', () => {
 		expect([...checked].sort()).toEqual(expect.arrayContaining([
+			'CapasControl.vue',
 			'DrawSectorButton.vue',
 			'FeatureDetail.vue',
 			'FeatureList.vue',
-			'LayersDropdownButton.vue',
 			'OmniboxControl.vue',
 			'TaxonomyDrawer.vue',
 			'TerritorioMap.vue',
@@ -311,6 +314,12 @@ export default {
 			const problems = check('v-model="q" @draw-sector="goo" :taxonomy="tt"')
 			expect(problems).toHaveLength(2)
 			expect(problems.join('\n')).toMatch(/uses "tt"[^]*uses "goo"|uses "goo"[^]*uses "tt"/)
+		})
+
+		it('reads the names a slot scope hands down inside that slot only', () => {
+			const slotted = '<NcSlotted #default="{ s }"><Child v-model="q" :taxonomy="s" /></NcSlotted>'
+			expect(wiringProblems(app('v-model="q"', slotted), () => child)).toEqual([])
+			expect(check('v-model="q" :taxonomy="s"')).toEqual([expect.stringContaining('uses "s"')])
 		})
 
 		it('catches a component tag it cannot map to an import', () => {

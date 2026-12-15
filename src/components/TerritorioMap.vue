@@ -28,10 +28,11 @@
 			child until this one has finished building the map it hands over.
 
 			In this order on purpose: Leaflet stacks a corner's controls in the
-			order they are added, which puts the street search under «¿Dónde
-			estoy?».
+			order they are added, which puts the parent's slot («Capas») under
+			«¿Dónde estoy?».
 		-->
 		<LocateControl v-if="mapReady" :map="map" @notice="onLocateNotice" />
+		<slot v-if="mapReady" :map="map" />
 	</div>
 </template>
 

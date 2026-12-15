@@ -85,12 +85,11 @@ Category with none is one nothing can be filed under and one neither the picker 
 _Avoid_: type, group, layer
 
 **Subcategory**:
-The second level, and the finest thing a person can switch on or off — colegio, farmacia, iglesia,
-taller, plaza, ciclovía.
+The second level — colegio, farmacia, iglesia, taller, plaza, ciclovía.
 _Avoid_: subtype, tag, class
 
-There is no separate "layer" object: the panel a user toggles is the Category tree itself, plus
-one toggle per territorial division.
+There is no separate "layer" object: the «Capas» panel on the map toggles each Category, plus one
+toggle per territorial division.
 
 ### How a boundary is expressed
 

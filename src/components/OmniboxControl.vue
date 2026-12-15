@@ -274,7 +274,7 @@ export default {
 /*
  * Placed by App.vue's topbar, not by itself: it used to be `absolute` at a fixed
  * `top`/`left`, which stacked on the topbar's own offset and sat the control
- * where the layers menu and «Dibujar Sector» were also positioned by hand.
+ * where «Dibujar Sector» was also positioned by hand.
  */
 .territorio-omnibox {
 	position: relative;

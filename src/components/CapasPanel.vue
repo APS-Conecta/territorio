@@ -11,25 +11,13 @@
 	<details class="territorio-capas">
 		<summary class="territorio-capas__summary">
 			Capas
-			<!--
-				Counts what is hidden, so it is gated on that and not on
-				`anythingHidden` — which is `isFiltered()`, and is also true for a
-				typed search. Searching with nothing ticked off rendered
-				"0 ocultas", a badge announcing its own irrelevance.
-
-				"Ver todo" below stays on `anythingHidden`: a search DOES need
-				clearing, so there the wider question is the right one.
-			-->
-			<span v-if="filter.hidden.size > 0" class="territorio-capas__badge">
-				{{ filter.hidden.size }} ocultas
-			</span>
 		</summary>
 
 		<div class="territorio-capas__body" :style="tileInks">
 			<!--
 				The whole tree's editing mode, first thing in the body: renaming,
-				adding and removing are rare next to filtering, so they are asked
-				for rather than always drawn (`crud` in data(), `toggleCrud()`).
+				adding and removing are rare next to reading the tree, so they are
+				asked for rather than always drawn (`crud` in data(), `toggleCrud()`).
 			-->
 			<NcButton
 				variant="tertiary"
@@ -66,28 +54,13 @@
 				{{ notice }}
 			</NcNoteCard>
 
-			<NcButton
-				v-if="anythingHidden"
-				variant="tertiary"
-				class="territorio-capas__reset"
-				@click="$emit('reset')">
-				Ver todo
-			</NcButton>
-
 			<!--
-				One toggle per territorial division, beside the Category tree rather
-				than inside it (CONTEXT.md). A Sector is a Feature and so carries a
+				The territorial division sits beside the Category tree rather than
+				inside it (CONTEXT.md). A Sector is a Feature and so carries a
 				Subcategory like everything else, but nobody thinks of it as a branch
 				of "what this place is about" — it is the division the places sit in.
 			-->
 			<div v-if="divisions.length > 0" class="territorio-capas__divisions">
-				<NcCheckboxRadioSwitch
-					v-for="division in divisions"
-					:key="division.id"
-					:modelValue="isVisible(division.id)"
-					@update:modelValue="$emit('toggleSubcategory', division.id)">
-					{{ division.label }}
-				</NcCheckboxRadioSwitch>
 				<!--
 					Where the «quitar» control would otherwise be, and said here rather
 					than at save time (ADR-0016): every other row in this panel has one,
@@ -97,8 +70,8 @@
 					not the way anybody is meant to find out.
 
 					Static, not derived from a flag on the row: this block IS the
-					territorial division (CONTEXT.md puts one toggle per division beside
-					the tree rather than inside it), so there is nothing here to test.
+					territorial division (CONTEXT.md puts it beside the tree rather than
+					inside it), so there is nothing here to test.
 				-->
 				<p class="territorio-capas__hint">
 					La división territorial no se puede quitar: todo sector y toda unidad
@@ -113,23 +86,14 @@
 			-->
 			<details v-for="category in tree" :key="category.id" class="territorio-capas__category">
 				<summary class="territorio-capas__category-summary">
-					<!-- Stops the click reaching <summary>, so ticking the box filters
-					     instead of expanding the branch. -->
-					<span class="territorio-capas__check" @click.stop>
-						<NcCheckboxRadioSwitch
-							:modelValue="stateOf(category) !== 'none'"
-							:indeterminate="stateOf(category) === 'some'"
-							@update:modelValue="$emit('toggleCategory', category)" />
-					</span>
 					<!--
 						The swatch IS the control while the tree edits (#46). A clinic
 						reaches for the mark it wants to change, and the row already
 						carries three other buttons — a fourth would make the Category's
 						own name the smallest thing in it. Browsing, it is the plain
 						legend span below: a mark that cannot be picked must not read as
-						one. `@click.stop.prevent` for the reason the checkbox beside it
-						stops a click: this sits inside a <summary>, where any click folds
-						the branch.
+						one. `@click.stop.prevent` because this sits inside a <summary>,
+						where any click folds the branch.
 					-->
 					<NcButton
 						v-if="crud"
@@ -152,9 +116,8 @@
 					</span>
 					<!--
 						Renaming happens in place, in the row itself: there is no separate
-						"layer" object (CONTEXT.md), this panel IS the Category tree, and
-						it is already where a person goes to switch Categories on and off
-						(#36). A click is stopped like the checkbox above stops one, and so
+						"layer" object (CONTEXT.md), and this panel IS the Category tree
+						(#36). A click is stopped like the swatch above stops one, and so
 						is a space: this input sits inside a <summary>, where both default
 						to toggling the branch — typing a two-word name would otherwise
 						fold the row being renamed.
@@ -200,7 +163,7 @@
 
 							`division_territorial` has no «+» on purpose, and not because it
 							was forgotten: this loop runs over the `treeOf` filter, which
-							leaves that Category out (it is drawn as the toggles above, not as
+							leaves that Category out (it is drawn as the block above, not as
 							a branch), and a territorial division is drawn on the map rather
 							than typed into a field — nothing else may be filed under a Sector
 							(CONTEXT.md). The route is deliberately left open rather than made
@@ -296,11 +259,7 @@
 							@keydown.esc="cancel"
 							@blur="cancel">
 						<template v-else>
-							<NcCheckboxRadioSwitch
-								:modelValue="isVisible(subcategory.id)"
-								@update:modelValue="$emit('toggleSubcategory', subcategory.id)">
-								{{ subcategory.label }}
-							</NcCheckboxRadioSwitch>
+							<span class="territorio-capas__name">{{ subcategory.label }}</span>
 							<NcButton
 								v-if="crud"
 								class="territorio-capas__rename"
@@ -482,10 +441,8 @@
 
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { categoryState, isFiltered, isSubcategoryVisible } from '../filters.js'
 import { CATALOGUE, glyphFor, loadCatalogue } from '../glyphs.js'
 import { PIN_DOT_SIZE, PIN_GLYPH_SIZE, TILE_INKS } from '../marks.js'
 import { DEFAULT_SECTOR_COLOUR, divisionsOf, treeOf } from '../taxonomy.js'
@@ -508,11 +465,10 @@ const TRASH = 'M9 3v1H4v2h1v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6h1V4h-5V3H9m0 5h2
 export default {
 	name: 'CapasPanel',
 
-	components: { NcButton, NcCheckboxRadioSwitch, NcIconSvgWrapper, NcNoteCard },
+	components: { NcButton, NcIconSvgWrapper, NcNoteCard },
 
 	props: {
 		taxonomy: { type: Array, required: true },
-		filter: { type: Object, required: true },
 		/** Why the last rename or add was refused, shown beside the row it came from. */
 		error: { type: String, default: '' },
 		/** Something worth saying about a change that WORKED — see the note card above. */
@@ -520,9 +476,6 @@ export default {
 	},
 
 	emits: [
-		'toggleCategory',
-		'toggleSubcategory',
-		'reset',
 		'rename',
 		'addCategory',
 		'addSubcategory',
@@ -552,11 +505,10 @@ export default {
 			 */
 			confirming: null,
 			/**
-			 * Whether the tree offers its editing affordances at all. Filtering
-			 * is what this panel is for on a normal day; renaming, adding and
-			 * removing are rare, and a row that always carries four controls
-			 * makes the Category's own name the smallest thing in it. Off, a
-			 * row is its checkbox, its swatch and its name; on, the pencil,
+			 * Whether the tree offers its editing affordances at all. Renaming,
+			 * adding and removing are rare, and a row that always carries four
+			 * controls makes the Category's own name the smallest thing in it.
+			 * Off, a row is its swatch and its name; on, the pencil,
 			 * the «+», the trash and «Agregar categoría» join.
 			 */
 			crud: false,
@@ -608,10 +560,6 @@ export default {
 	},
 
 	computed: {
-		anythingHidden() {
-			return isFiltered(this.filter)
-		},
-
 		tree() {
 			return treeOf(this.taxonomy)
 		},
@@ -623,14 +571,6 @@ export default {
 
 	methods: {
 		glyphFor,
-
-		stateOf(category) {
-			return categoryState(this.filter, category)
-		},
-
-		isVisible(subcategoryId) {
-			return isSubcategoryVisible(this.filter, subcategoryId)
-		},
 
 		/**
 		 * Which row is open for renaming.
@@ -910,19 +850,8 @@ export default {
 	z-index: 1;
 }
 
-.territorio-capas__badge {
-	font-weight: normal;
-	color: var(--color-text-maxcontrast);
-	font-size: 0.85em;
-	margin-inline-start: 6px;
-}
-
 .territorio-capas__body {
 	padding: 0 12px 8px;
-}
-
-.territorio-capas__reset {
-	margin-bottom: 4px;
 }
 
 .territorio-capas__edit {
@@ -941,10 +870,6 @@ export default {
 	gap: 6px;
 	cursor: pointer;
 	padding: 2px 0;
-}
-
-.territorio-capas__check {
-	display: inline-flex;
 }
 
 .territorio-capas__swatch {
@@ -1059,8 +984,7 @@ export default {
 }
 
 /* Always drawn, never on hover alone: a control that appears under the pointer
-   is not there for a finger or for a keyboard (the panel's checkboxes are
-   already tabbed through). Tertiary ink so eleven of them do not shout over the
+   is not there for a finger or for a keyboard. Tertiary ink so eleven of them do not shout over the
    Category names they belong to.
 
    The «+» that adds a Subcategory is the same control in the same row and wears

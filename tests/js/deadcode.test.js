@@ -51,19 +51,6 @@ describe('src/glyphs.js', () => {
 	})
 })
 
-describe('LayersDropdownButton', () => {
-	const button = contractOf('../../src/components/LayersDropdownButton.vue')
-
-	it('declares only the props App.vue binds', () => {
-		expect(button.props.sort()).toEqual(['filter', 'taxonomy'])
-	})
-
-	it('draws no per-category count badge', () => {
-		expect(button.template.includes('counts')).toBe(false)
-		expect(source('../../src/components/LayersDropdownButton.vue').includes('territorio-layers-item__badge')).toBe(false)
-	})
-})
-
 describe('FeatureDetail', () => {
 	it('declares only events it fires', () => {
 		const path = '../../src/components/FeatureDetail.vue'

@@ -110,15 +110,6 @@
 							@selectStreet="goToStreet" />
 
 						<div v-show="pane === 'mapa'" class="territorio-topbar__actions">
-							<LayersDropdownButton
-								:taxonomy="taxonomy"
-								:filter="filter"
-								@toggleCategory="onToggleCategory"
-								@toggleDivision="onToggleSubcategory"
-								@selectAll="showAllCategories"
-								@clearAll="hideAllCategories"
-								@openTaxonomyDrawer="showTaxonomyDrawer = true" />
-
 							<DrawSectorButton
 								:isDrawing="mapMode === 'drawing'"
 								@drawSector="toggleDrawSector"
@@ -152,26 +143,33 @@
 							@mapClick="placeDraft"
 							@draw="startBoundary"
 							@reshape="reshapeDraft"
-							@drawModeChange="onDrawModeChange" />
+							@drawModeChange="onDrawModeChange">
+							<template #default="{ map }">
+								<CapasControl
+									:map="map"
+									:taxonomy="taxonomy"
+									:filter="filter"
+									:features="mapFeatures"
+									@toggleCategory="onToggleCategory"
+									@toggleDivision="onToggleSubcategory"
+									@editCategories="showTaxonomyDrawer = true" />
+							</template>
+						</TerritorioMap>
 					</div>
 
 					<!-- Slide-over Taxonomy Drawer (replacing old permanent column) -->
 					<TaxonomyDrawer
 						v-if="showTaxonomyDrawer"
 						:taxonomy="taxonomy"
-						:filter="filter"
 						:error="taxonomyError"
 						:notice="taxonomyNotice"
 						@close="closeTaxonomyDrawer"
 						@clearTaxonomyMessage="clearTaxonomyMessage"
-						@toggleCategory="onToggleCategory"
-						@toggleSubcategory="onToggleSubcategory"
 						@rename="rename"
 						@chooseGlyph="chooseGlyph"
 						@addCategory="addCategory"
 						@addSubcategory="addSubcategory"
-						@remove="removeFromTaxonomy"
-						@reset="resetFilter" />
+						@remove="removeFromTaxonomy" />
 
 					<!-- Full-screen Views for Other Panes -->
 					<!--
@@ -246,13 +244,13 @@ import NcContent from '@nextcloud/vue/components/NcContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import AnalysisView from './components/AnalysisView.vue'
+import CapasControl from './components/CapasControl.vue'
 import DrawSectorButton from './components/DrawSectorButton.vue'
 import ErrorBoundary from './components/ErrorBoundary.vue'
 import ExportDialog from './components/ExportDialog.vue'
 import FeatureDetail from './components/FeatureDetail.vue'
 import FeatureList from './components/FeatureList.vue'
 import ImportDialog from './components/ImportDialog.vue'
-import LayersDropdownButton from './components/LayersDropdownButton.vue'
 import OmniboxControl from './components/OmniboxControl.vue'
 import TablaView from './components/TablaView.vue'
 import TaxonomyDrawer from './components/TaxonomyDrawer.vue'
@@ -267,10 +265,8 @@ import {
 	featureById,
 	filterFeatures,
 	forgetRemoved,
-	hideTree,
 	isFiltered,
 	listFor,
-	showTree,
 	toggleCategory,
 	toggleSubcategory,
 } from './filters.js'
@@ -318,6 +314,7 @@ export default {
 
 	components: {
 		AnalysisView,
+		CapasControl,
 		DrawSectorButton,
 		ErrorBoundary,
 		ExportDialog,
@@ -325,7 +322,6 @@ export default {
 		FeatureList,
 		ImportDialog,
 		TablaView,
-		LayersDropdownButton,
 		NcAppContent,
 		NcAppNavigation,
 		NcAppNavigationItem,
@@ -644,14 +640,6 @@ export default {
 
 		onToggleSubcategory(subcategoryId) {
 			this.filter = toggleSubcategory(this.filter, subcategoryId)
-		},
-
-		showAllCategories() {
-			this.filter = showTree(this.filter, this.taxonomy)
-		},
-
-		hideAllCategories() {
-			this.filter = hideTree(this.filter, this.taxonomy)
 		},
 
 		closeTaxonomyDrawer() {

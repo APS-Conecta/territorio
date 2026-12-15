@@ -17,7 +17,7 @@ Category's".
 
 ## Consequences
 
-- The Capas panel is the Category tree **plus one toggle per territorial division**, exactly as
+- The «Capas» panel toggles each Category **plus one toggle per territorial division**, exactly as
   `CONTEXT.md` describes it. The division Category is deliberately not drawn as a branch, and it
   is not offered in the Subcategoría picker either: a colegio filed as a Sector would hide behind
   the wrong toggle and be coloured like a boundary.

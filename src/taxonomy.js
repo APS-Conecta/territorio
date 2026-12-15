@@ -134,7 +134,7 @@ export function sectorSubcategoryId(taxonomy) {
  * any territorial division.
  *
  * Asked in two places for two reasons that are the same reason: the colour
- * input is offered to a Sector alone (#24) and so is the Limit picker, because
+ * input is offered to a Sector alone (#24) and so is the Limit, because
  * a Unidad Vecinal is read from the national cadastre and never drawn
  * (CONTEXT.md). It lives here rather than once in each component so that the
  * next surface needing the distinction inherits the null guard below instead of

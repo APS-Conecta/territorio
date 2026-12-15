@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest'
  * Where the sidebar puts a record's destructive action (issue #35).
  *
  * Reported as "there is no button that allows deletion". «Retirar del mapa»
- * existed all along — it was the last control of a form rendered BELOW the Limit
- * editor, so on a real Sector it sat 721px past the bottom of a 620px screen.
+ * existed all along — it was the last control of a long form, so on a real
+ * Sector it sat 721px past the bottom of a 620px screen.
  * A control nobody can reach is a control that is not there.
  *
  * Source text, as in imports.test.js: nothing in this repo loads a component, so
@@ -23,7 +23,6 @@ import { describe, expect, it } from 'vitest'
 // fileURLToPath, not .pathname: see imports.test.js.
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url))
 
-const app = readFileSync(`${SRC}App.vue`, 'utf8')
 const detail = readFileSync(`${SRC}components/FeatureDetail.vue`, 'utf8')
 
 /**
@@ -39,35 +38,6 @@ function actions() {
 
 	return detail.slice(start, detail.indexOf('</div>', start))
 }
-
-describe('the sidebar of a Sector (#35)', () => {
-	it('renders the record above the Limit editor', () => {
-		// Both present first: -1 is less than any index, so an App.vue that had
-		// dropped <FeatureDetail> altogether would pass the comparison alone.
-		expect(app).toContain('<FeatureDetail')
-		expect(app).toContain('<BoundaryPicker')
-
-		expect(app.indexOf('<FeatureDetail'), 'FeatureDetail must come before BoundaryPicker')
-			.toBeLessThan(app.indexOf('<BoundaryPicker'))
-	})
-
-	it('renders the Limit editor inside the record form, which is what lets the bar stick', () => {
-		// Measured in the browser, not reasoned: `position: sticky` is bounded by
-		// its containing block, which is the <form>. With <BoundaryPicker> a
-		// SIBLING of the form, scrolling past the form's own height carried the
-		// action group off screen with it — the browser gate reported the retire
-		// button at y=-420 on a 620px screen. Nested inside the form, the
-		// containing block spans everything that grows, and the bar stays.
-		expect(app).toContain('<FeatureDetail')
-		expect(app).toContain('</FeatureDetail>')
-		expect(app).toContain('<BoundaryPicker')
-
-		expect(app.indexOf('<BoundaryPicker'), 'the Limit editor must be inside FeatureDetail')
-			.toBeGreaterThan(app.indexOf('<FeatureDetail'))
-		expect(app.indexOf('<BoundaryPicker'), 'the Limit editor must be inside FeatureDetail')
-			.toBeLessThan(app.indexOf('</FeatureDetail>'))
-	})
-})
 
 describe('the action group (#35)', () => {
 	it('holds Guardar and «Retirar del mapa» together', () => {

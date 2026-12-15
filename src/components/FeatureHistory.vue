@@ -50,27 +50,8 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import { nameOf } from '../boundaries.js'
 import { QUALITY_LABELS } from '../indice.js'
-import { readable } from '../limit.js'
 import { indexSubcategories } from '../taxonomy.js'
 import { when } from '../when.js'
-
-/**
- * The Limit's parts out of what history recorded.
- *
- * History stores what the column stores, which is a JSON string. A malformed one
- * means something wrote nonsense into it — this panel is the wrong place to
- * argue about that, so it says nothing rather than throwing inside a render.
- *
- * @param value
- */
-function parts(value) {
-	try {
-		const decoded = JSON.parse(value)
-		return Array.isArray(decoded) ? decoded : []
-	} catch {
-		return []
-	}
-}
 
 const ACTIONS = {
 	created: 'Creado',
@@ -165,13 +146,6 @@ export default {
 
 			if (field === 'overridden') {
 				return value ? 'Sí' : 'No'
-			}
-
-			// Stored as JSON, said as a sentence. Left raw it would be the wall of
-			// JSON this method exists to prevent, truncated at sixty characters —
-			// which is worse than saying nothing, because it looks like data.
-			if (field === 'limit') {
-				return readable(parts(value)) || '(vacío)'
 			}
 
 			const text = String(value)

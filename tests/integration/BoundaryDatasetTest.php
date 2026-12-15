@@ -115,18 +115,13 @@ final class BoundaryDatasetTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * ADR-0007 warns that "the boundary network goes stale as OSM changes.
-	 * Refreshing it is a re-import and must never move a Sector that has already
-	 * been drawn."
+	 * The boundary network goes stale as OSM changes, and refreshing it is a
+	 * re-import that must never move a Sector that has already been drawn.
 	 *
 	 * What this pins is the structural half of that: an import only ever walks
 	 * its own Dataset, and a hand-drawn Sector belongs to none, so a refresh
 	 * cannot reach it. It would fail if matching ever went wider than
 	 * `findByDataset()` — and it is honest to say it proves no more than that.
-	 *
-	 * The harder half — a Sector whose Limit cites a boundary feature that is no
-	 * longer in the cadastre — is
-	 * `testALimitOutlivesTheLineItCitesAndTheEditorSaysSo()` below (issue #51).
 	 */
 	public function testARefreshCannotReachAHandDrawnSector(): void {
 		$sector = $this->sector('Sector de prueba');
@@ -178,11 +173,11 @@ final class BoundaryDatasetTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The one read that asks for Boundary features rather than hiding them: the
-	 * Sector editor's (issue #13). Everything else in this file checks they stay
-	 * out of sight, so this checks the door they are allowed through.
+	 * The one read that asks for Boundary features rather than hiding them.
+	 * Everything else in this file checks they stay out of sight, so this checks
+	 * the door they are allowed through.
 	 */
-	public function testTheEditorCanAskForTheOnesOnScreen(): void {
+	public function testTheOnesInABoxCanBeAskedFor(): void {
 		$this->importBoundaries();
 		$mine = array_map(
 			static fn ($feature): int => (int)$feature->getId(),
@@ -203,16 +198,16 @@ final class BoundaryDatasetTest extends IntegrationTestCase {
 		}
 
 		// Overlapping counts: the canal runs from -70.60 to -70.58 and this box
-		// holds only the middle of it, but a line running off the edge of the view
-		// is still one you can click the visible half of.
+		// holds only the middle of it, but a line running off the edge of the box
+		// is still in it.
 		self::assertNotEmpty(
 			array_intersect($mine, $this->idsIn(-33.535, -70.59, -33.525, -70.585)),
 			'a line crossing the box was not offered',
 		);
 	}
 
-	/** Retired ones are gone from the editor too (ADR-0005). */
-	public function testARetiredBoundaryIsNotOfferedToPick(): void {
+	/** Retired ones are left out of the box (ADR-0005). */
+	public function testARetiredBoundaryIsNotInTheBox(): void {
 		$this->importBoundaries();
 		$one = (int)Server::get(FeatureMapper::class)->findByDataset($this->datasetId())['way/101']->getId();
 		self::assertContains($one, $this->idsIn(-33.54, -70.61, -33.51, -70.57));
@@ -223,99 +218,11 @@ final class BoundaryDatasetTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Issue #51, and ADR-0007's harder half: a Limit part outlives the line it
-	 * cites, and the editor is told rather than left rendering a live pick.
-	 *
-	 * **"Gone" means the row is retired.** `retire()` is what `DELETE
-	 * /features/{id}` calls, and reverting an import batch retires the same way
-	 * (`RevertService`), so both arrive here as one state. A re-import does NOT
-	 * retire what the file stopped publishing: `applyRows()` walks only the rows
-	 * present in the file, so a way missing from a newer Overpass answer is
-	 * simply never mentioned. Making an import retire the absent rows is a
-	 * cadastre policy with its own consequences — a truncated download would
-	 * retire the comuna — and it is deliberately not this slice's.
-	 *
-	 * End to end and not simulated: the retirement goes through the service, and
-	 * the refresh is `importBoundaries()` over the real file the tool builds.
-	 * Both halves are asserted — the refresh leaves the row retired, AND the read
-	 * the Sector editor makes reports the cited id as gone.
-	 */
-	public function testALimitOutlivesTheLineItCitesAndTheEditorSaysSo(): void {
-		[$sector, $way] = $this->sectorCiting('way/101');
-
-		Server::get(FeatureService::class)->retire($way);
-		$refresh = $this->importBoundaries();
-
-		self::assertSame(1, $refresh->getSkipped(), 'the refresh did not skip the retired way');
-		self::assertTrue(
-			(bool)Server::get(FeatureMapper::class)->find($way)->getRetired(),
-			'a refresh revived a line somebody had retired (ADR-0003)',
-		);
-
-		// Criterion 1: detected. The editor asks about the ids its draft holds and
-		// is told which of them are no longer live Boundary features.
-		self::assertSame([$way], $this->editorSees([$way])['gone']);
-
-		// Criterion 2: the part keeps its name and stays in the Limit. Nothing
-		// swept the Sector when the line was retired — it was not even touched.
-		$limit = json_decode((string)Server::get(FeatureMapper::class)->find($sector)->getBoundaryLimit(), true);
-		self::assertSame([['featureId' => $way, 'name' => 'Calle de Prueba']], $limit);
-		self::assertCount(1, Server::get(FeatureService::class)->history($sector), 'created, and nothing since');
-	}
-
-	/**
-	 * And the answer carries ids and nothing else.
-	 *
-	 * This is the constraint the whole shape turns on. `features` becomes ONE
-	 * array in the client, feeding the autocomplete, the clickable layer on the
-	 * map and the cache that keeps a picked line's shape — so a retired row
-	 * arriving with a name and a geometry would be pickable again and would
-	 * un-grey «Generar», undoing ADR-0005's "retired records are never drawn".
-	 */
-	public function testTheAnswerNamesNoRetiredLine(): void {
-		[, $way] = $this->sectorCiting('way/101');
-		Server::get(FeatureService::class)->retire($way);
-
-		$answer = $this->editorSees([$way]);
-
-		// First that the read reached this test's own lines at all. Without it,
-		// an instance already holding a comuna could push both fixtures past
-		// `findBoundariesIn`'s 3000-row cap and every assertion below would be
-		// true of a payload that never had them in it.
-		$canal = (int)Server::get(FeatureMapper::class)->findByDataset($this->datasetId())['way/102']->getId();
-		self::assertContains($canal, array_column($answer['features'], 'id'), 'the box returned neither fixture');
-
-		self::assertNotContains($way, array_column($answer['features'], 'id'));
-		self::assertNotContains('Calle de Prueba', array_column($answer['features'], 'name'));
-		foreach ($answer['features'] as $feature) {
-			self::assertArrayNotHasKey('retired', $feature, 'a per-row flag is what the client would have to filter');
-		}
-	}
-
-	/**
-	 * A street that is merely off-screen is not gone.
-	 *
-	 * The distinction the server exists to make here: this read excludes retired
-	 * rows and loads only what overlaps the box — and stops at 3000 rows besides
-	 * (`findBoundariesIn`) — so "did not come back" means "off-screen OR gone"
-	 * and the browser cannot tell. Answering from the box would label half a
-	 * comuna as missing from the cadastre every time somebody zoomed in.
-	 */
-	public function testALineOutOfViewIsNotGone(): void {
-		[, $canal] = $this->sectorCiting('way/102');
-
-		$elsewhere = Server::get(BoundaryService::class)->inView(-33.40, -70.40, -33.39, -70.39, [$canal]);
-
-		self::assertNotContains($canal, array_column($elsewhere['features'], 'id'), 'the box was not chosen far enough away');
-		self::assertSame([], $elsewhere['gone']);
-	}
-
-	/**
 	 * The street search's read against real Postgres: every live line of the
 	 * cadastre, by name, with its box — and no shape (issue #12). The fixture's
 	 * street runs along -33.52 from -70.60 to -70.59.
 	 *
-	 * Membership, not totals, like the editor's read above: the instance may
+	 * Membership, not totals, like the box read above: the instance may
 	 * hold a comuna's streets beside the fixture.
 	 */
 	public function testTheStreetSearchNamesEveryLineWithItsBoxAndNoShape(): void {
@@ -332,7 +239,7 @@ final class BoundaryDatasetTest extends IntegrationTestCase {
 		self::assertNotNull($this->searchRow('Canal de Prueba'), 'a canal is a line somebody looks for too');
 	}
 
-	/** Retired is gone from the search as it is from the editor (ADR-0005). */
+	/** Retired is gone from the search as it is from the box (ADR-0005). */
 	public function testARetiredLineIsNotSearchable(): void {
 		$this->importBoundaries();
 		$one = (int)Server::get(FeatureMapper::class)->findByDataset($this->datasetId())['way/101']->getId();
@@ -354,39 +261,11 @@ final class BoundaryDatasetTest extends IntegrationTestCase {
 		return null;
 	}
 
-	/**
-	 * A Sector whose Limit cites one imported way, by its id from the file.
-	 *
-	 * @return array{int, int} the Sector and the Boundary feature it cites
-	 */
-	private function sectorCiting(string $externalId): array {
-		$this->importBoundaries();
-		$feature = Server::get(FeatureMapper::class)->findByDataset($this->datasetId())[$externalId];
-		$id = (int)$feature->getId();
-
-		return [
-			$this->sector('Sector con límite', [
-				'limit' => [['featureId' => $id, 'name' => $feature->getName()]],
-			]),
-			$id,
-		];
-	}
-
-	/**
-	 * What the Sector editor's own read answers for a box holding the fixtures.
-	 *
-	 * @param int[] $cited
-	 * @return array{features: list<array<string, mixed>>, gone: list<int>}
-	 */
-	private function editorSees(array $cited): array {
-		return Server::get(BoundaryService::class)->inView(-33.54, -70.61, -33.51, -70.57, $cited);
-	}
-
 	/** @return int[] */
 	private function idsIn(float $south, float $west, float $north, float $east): array {
 		return array_map(
-			static fn ($feature): int => (int)$feature->getId(),
-			Server::get(FeatureMapper::class)->findBoundariesIn($south, $west, $north, $east),
+			static fn (array $feature): int => $feature['id'],
+			Server::get(BoundaryService::class)->inView($south, $west, $north, $east)['features'],
 		);
 	}
 

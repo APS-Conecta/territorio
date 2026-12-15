@@ -69,9 +69,6 @@ import 'leaflet.markercluster/dist/MarkerCluster.css'
 import '@geoman-io/leaflet-geoman-free'
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css'
 
-/** Between overlayPane (400) and markerPane (600): above shapes, below pins. */
-const PICKABLE_PANE = 'territorio-pickable'
-
 export default {
 	name: 'TerritorioMap',
 
@@ -104,19 +101,13 @@ export default {
 		// permanent label — «a Sector carries a permanent label at its centroid»
 		// (#21) being false for precisely the record being worked on.
 		draftName: { type: String, default: '' },
-		// Cadastre street lines, loaded only while a Sector's Limit is being
-		// built — NOT the divisions; «boundary» names the /boundaries resource
-		// alone (L1-33). Empty at every other moment: a comuna is around eleven
-		// thousand lines and they are not the map (issue #12).
-		cadastreLines: { type: Array, default: () => [] },
-		pickedIds: { type: Array, default: () => [] },
 		// Whether the open draft is waiting for a coordinate. While it is, a click
 		// anywhere places that coordinate — including on top of a Sector or a
 		// Unidad Vecinal, which otherwise swallow the click to select themselves.
 		placing: { type: Boolean, default: false },
 	},
 
-	emits: ['select', 'mapClick', 'draw', 'reshape', 'pick', 'viewChanged', 'drawModeChange'],
+	emits: ['select', 'mapClick', 'draw', 'reshape', 'drawModeChange'],
 
 	data() {
 		return {
@@ -222,17 +213,6 @@ export default {
 		draftColour() {
 			this.draftLayer?.setStyle(shapeStyle(this.draftSlug, this.draftColour ?? UNKNOWN_COLOUR, true))
 		},
-
-		// Not deep: this array is replaced wholesale by a fetch, never edited in
-		// place, and walking a few thousand geometries on every change to notice
-		// that costs more than the redraw.
-		cadastreLines() {
-			this.drawPickable()
-		},
-
-		pickedIds() {
-			this.drawPickable()
-		},
 	},
 
 	/**
@@ -262,7 +242,6 @@ export default {
 		this.pointLayers = new Map()
 		this.shapeLayers = new Map()
 		this.draftLayer = null
-		this.pickable = null
 		this.resizeObserver = null
 	},
 
@@ -274,10 +253,9 @@ export default {
 			// No animated zoom. This was a guess at the null-map error — the third
 			// of three — and it is kept now that created() has the actual cause,
 			// because it is still true that layers join and leave these groups
-			// from three separate causes (a five-second poll, a filter change, and
-			// the Limit picker reloading as the view moves) and an animated zoom
-			// is the widest window for a layer swap to land in. A smooth zoom is
-			// worth less than the fourth occurrence would cost to find.
+			// from two causes (a five-second poll, a filter change), and an
+			// animated zoom is the widest window for a layer swap to land in. A
+			// smooth zoom is worth less than the fourth occurrence would cost to find.
 			zoomAnimation: false,
 		})
 		// Leaflet's own titles are English, and they are the only text on the map
@@ -287,15 +265,6 @@ export default {
 			zoomInTitle: 'Acercar',
 			zoomOutTitle: 'Alejar',
 		}).addTo(this.map)
-
-		// A pane of its own for the lines a Limit can follow, above the Sectores
-		// and below the pins. Without it they share overlayPane with the Sector
-		// polygons, which are translucent-FILLED and so clickable across their
-		// whole area — and drawShapes() re-adds those on every poll, putting them
-		// back on top. A click meant for a street then hit the Sector, selected it,
-		// and took everything picked so far with it.
-		this.map.createPane(PICKABLE_PANE)
-		this.map.getPane(PICKABLE_PANE).style.zIndex = 450
 
 		// Open on the Comuna this install serves (ADR-0021): its extent when the CUT is
 		// in the table, otherwise the Unidades Vecinales it imported — ordinary Features,
@@ -350,11 +319,6 @@ export default {
 		this.drawDraft()
 
 		this.map.on('click', (event) => this.emitMapClick({ lat: event.latlng.lat, lon: event.latlng.lng }))
-
-		// The editor asks for the Boundary features on screen, so it has to know
-		// when "on screen" changes. moveend covers panning and zooming both.
-		this.map.on('moveend', () => this.announceView())
-		this.announceView()
 
 		this.map.on('zoomend', () => this.updateGroundLabels())
 		this.updateGroundLabels()
@@ -610,84 +574,6 @@ export default {
 				layer.remove()
 				this.$emit('draw', geometry)
 			})
-		},
-
-		/** Which part of the comuna is on screen, for whoever needs to load it. */
-		announceView() {
-			const bounds = this.map.getBounds()
-
-			this.$emit('viewChanged', {
-				south: bounds.getSouth(),
-				west: bounds.getWest(),
-				north: bounds.getNorth(),
-				east: bounds.getEast(),
-			})
-		},
-
-		/**
-		 * The lines a Limit can follow, thin and grey until picked.
-		 *
-		 * Swapped whole, on purpose, unlike the diffed markers and shapes: this
-		 * group is only mounted while a Limit is being built and is replaced on
-		 * every pan, so there is no standing set to diff against — and emptying
-		 * one the map is still using leaves Leaflet holding layers whose map is
-		 * already gone.
-		 */
-		drawPickable() {
-			if (this.map === null) {
-				return
-			}
-
-			const next = L.featureGroup()
-
-			this.cadastreLines.forEach((boundary) => {
-				// Lines only. A Boundary Dataset can hold a Point — a KML import will
-				// put one there — and geometryToLayer hands back a Marker, which has
-				// no setStyle and would take the whole layer down with it.
-				if (boundary.geometry?.type !== 'LineString' && boundary.geometry?.type !== 'MultiLineString') {
-					return
-				}
-
-				const picked = this.pickedIds.includes(boundary.id)
-				const layer = L.GeoJSON.geometryToLayer(boundary.geometry, {
-					pane: PICKABLE_PANE,
-					// Out of geoman's snap list, for the reason the pins are: a few
-					// thousand polylines in it makes dragging a vertex a computation
-					// rather than a gesture. Snapping to a picked line belongs with the
-					// polygonizing (#14), where there are a handful rather than all of
-					// them.
-					snapIgnore: true,
-				})
-				layer.setStyle({
-					color: picked ? '#c2410c' : '#64748b',
-					weight: picked ? 5 : 3,
-					opacity: picked ? 1 : 0.55,
-				})
-				// A node, not a string — see drawShapes. This is the path that matters
-				// most: these names come out of an imported cadastre, not from anyone here.
-				layer.bindTooltip(document.createTextNode(boundary.name))
-				layer.on('click', (event) => {
-					// While a draft is waiting for a coordinate the click is the map's,
-					// exactly as it is for a Sector's fill — a street lying across the
-					// spot must not swallow it.
-					if (this.placing) {
-						return
-					}
-
-					// Otherwise the picker owns it: unstopped, the map would ALSO read
-					// it as "put the open draft here".
-					L.DomEvent.stopPropagation(event)
-					this.$emit('pick', boundary.id)
-				})
-				next.addLayer(layer)
-			})
-
-			const previous = this.pickable
-			this.pickable = next
-			this.map.addLayer(next)
-			if (previous !== null) {
-				this.map.removeLayer(previous)
-			}
 		},
 
 		/**

@@ -164,7 +164,7 @@ class EnsureSeedData implements IRepairStep {
 	 * `ImportService::prepare()` resolves it on every run and refuses the whole
 	 * file without it; `defaultSubcategoryId()` in `src/taxonomy.js` starts every
 	 * new record there rather than at the first Category in the tree; and
-	 * `tools/boundary-features.php` writes it into every Limit it fetches.
+	 * `tools/boundary-features.php` writes it into every Boundary feature it fetches.
 	 *
 	 * Which is what makes it structural for `TaxonomyService::removeCategory()`
 	 * (#47): being EMPTY is its ordinary state, so the in-use guard would let it

@@ -167,7 +167,7 @@ final class KmlImportTest extends IntegrationTestCase {
 
 	/**
 	 * A MyMaps folder of sector polygons is not a set of Sectors: a Sector is
-	 * drawn by the clinic from picked Boundary features (ADR-0007), and a file
+	 * drawn by the clinic, and a file
 	 * reaches a division only by naming «División territorial» and the
 	 * Subcategory. «Colegios» still answers, being the first word that names
 	 * exactly one Subcategory (#204).

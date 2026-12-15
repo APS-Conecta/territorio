@@ -43,7 +43,6 @@ import zipfile
 import zlib
 from contextlib import contextmanager
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
@@ -86,7 +85,7 @@ ContactFieldsPartial = "territorio_sin_contactos"
 
 # Checks that could not run, for the summary. A skip is not a pass: this gate
 # exists because three green suites hid a save button that did nothing, and a
-# green line hiding "the polygonize checks never ran" would be the same mistake
+# green line hiding "the Limit checks never ran" would be the same mistake
 # in a smaller way.
 SKIPPED = []
 
@@ -588,18 +587,20 @@ def the_search_flies_without_a_tile_storm(page, tiles, failures):
 
 @contextmanager
 def expected_console_errors(errors, status):
-    """Forgive the console errors a check causes ON PURPOSE by making the tile service answer `status`.
+    """Forgive the console errors a check causes ON PURPOSE by making a request answer `status`.
 
     Chromium logs «Failed to load resource: the server responded with a status of 503» for every
-    tile it was refused, and this gate fails a run on any console error. The check below
-    breaks the tile service deliberately; only that status, only while it does, is dropped.
+    request refused, an axios call the app logs says «status code 503», and this gate fails a run
+    on any console error. Only that status, only while the check refuses it, is dropped.
     """
     mark = len(errors)
     try:
         yield
     finally:
         errors[mark:] = [
-            line for line in errors[mark:] if f"status of {status}" not in line
+            line
+            for line in errors[mark:]
+            if not re.search(rf"status (of|code) {status}", line)
         ]
 
 
@@ -1460,57 +1461,54 @@ def _draw(page, name, failures, colour, save_it):
     return True
 
 
-def a_tramo_typed_before_the_first_save_is_kept(page, failures):
-    """#48: a tramo typed on a Sector that has never been saved was discarded.
+def a_sector_takes_its_limit_as_text(page, errors, failures):
+    """#306: a Sector's form offers «Límite» as a text field and no picker.
 
-    ADR-0007 keeps hand-drawing first-class, and a hand-drawn Sector's whole Limit
-    may be typed stretches. `startSector` built the draft with no `limit` key at
-    all, `addLimitNote` guarded on it being defined, and the picker cleared its
-    input either way — so the text vanished and nothing said why.
+    A refused save keeps what was typed; the Registry, not the screen, says what was stored.
     """
-    name = f"Sector a mano {RUN}"
-    tramo = "por detrás del colegio"
-
+    name, limit = f"Sector a mano {RUN}", "Av. Santa Amalia, Perú, José Miguel Carrera"
     if not draw_a_sector(page, name, failures, save_it=False):
         return
 
-    picker = page.locator(".territorio-picker")
-    if picker.count() == 0:
-        failures.append(
-            "a Sector drawn by hand has no Limit picker before its first save"
-        )
+    field = page.get_by_label("Límite")
+    if not settles(page, lambda: field.count() > 0, timeout=5_000):
+        failures.append("a new Sector's form has no «Límite» field (#306)")
         return
+    for picker in ("Buscar una calle", "Generar el polígono"):
+        if page.get_by_text(picker).count() > 0:
+            failures.append(f"a new Sector's form still offers {picker!r} (#306)")
+    field.fill(limit)
 
-    page.get_by_label("Agregar un tramo a mano").fill(tramo)
-    page.get_by_role("button", name="Agregar tramo").click()
-    page.wait_for_timeout(400)
-
-    rows = picker.locator(".territorio-picker__parts li")
-    if rows.count() == 0 or tramo not in rows.first.inner_text():
-        failures.append(f"a tramo typed before the first save was dropped: {tramo!r}")
+    refused = "Rechazado por la prueba."
+    page.route(
+        "**/apps/territorio/features",
+        lambda route: route.fulfill(status=422, json={"message": refused}),
+    )
+    with expected_console_errors(errors, 422):
+        page.get_by_role("button", name="Guardar").click()
+        if not settles(
+            page, lambda: page.get_by_text(refused).count() > 0, timeout=5_000
+        ):
+            failures.append("a refused save of a Sector said nothing (#306)")
+    page.unroute("**/apps/territorio/features")
+    if field.input_value() != limit:
+        failures.append(
+            f"a refused save left «Límite» at {field.input_value()!r} (#306)"
+        )
 
     save(page, failures, "the hand-drawn Sector")
-    dismiss(page)
-
-    # Reopened, because the point is that it outlives the draft it was typed on.
-    page.locator(SEARCH).fill(name)
-    page.wait_for_timeout(800)
-    if page.locator(ROWS).count() == 0:
-        failures.append(f"{name!r} is not in the list after saving")
-        page.locator(SEARCH).fill("")
-        return
-
-    open_first_row(page)
-    page.wait_for_timeout(1500)
-    kept = page.locator(".territorio-picker__parts li")
-    if kept.count() == 0 or tramo not in kept.first.inner_text():
+    if not settles(
+        page, lambda: (registry_feature(page, name) or {}).get("limit") == limit
+    ):
+        stored = (registry_feature(page, name) or {}).get("limit")
+        failures.append(f"the Registry holds {name!r}'s Limit as {stored!r} (#306)")
+    if not settles(page, lambda: page.get_by_text(limit).count() > 0, timeout=5_000):
         failures.append(
-            f"a tramo typed before the first save did not survive it: {tramo!r}"
+            f"the saved Sector's card does not show its Limit {limit!r} (#306)"
         )
 
     dismiss(page)
     page.locator(SEARCH).fill("")
-    page.wait_for_timeout(400)
 
 
 def a_save_that_lands_after_leaving_the_record_still_lists_it(page, failures):
@@ -1586,12 +1584,8 @@ def a_save_that_lands_on_another_record_leaves_it_alone(page, failures):
     """#198: Sector A's PUT landing while Sector B is open leaves B on screen.
 
     The response rebuilt the open draft from A whatever was open: the panel jumped
-    back to A, and A's draft carried B's picks, which a Limit toggle or «Generar»
-    and then «Guardar» would have written onto A.
-
-    Misses: the Registry assertion is green on the old code too. Carried picks
-    reach a Limit only through a toggle or «Generar» followed by a save, and this
-    check makes neither. The jump back to A is what was red.
+    back to A. Misses: the Registry assertion is green on the old code too; the
+    jump back to A is what was red.
     """
     a, b = f"Sector a mano {RUN}", f"Sector Navegador {RUN}"
     sector_a, sector_b = registry_feature(page, a), registry_feature(page, b)
@@ -1601,18 +1595,11 @@ def a_save_that_lands_on_another_record_leaves_it_alone(page, failures):
         )
         return
 
-    picks = any("featureId" in part for part in sector_b.get("limit") or [])
-    if not picks:
-        skip(
-            f"{b!r} cites no boundary feature; its picked lines after a late save are unchecked"
-        )
-
     page.locator(SEARCH).fill(a)
     page.wait_for_timeout(800)
     open_first_row(page)
     page.wait_for_timeout(800)
 
-    rows = page.locator('[data-testid="boundary-picker"] .territorio-picker__parts li')
     with hold(page, f"**/apps/territorio/features/{sector_a['id']}", "PUT") as (
         puts,
         release,
@@ -1628,9 +1615,7 @@ def a_save_that_lands_on_another_record_leaves_it_alone(page, failures):
         page.locator(SEARCH).fill(b)
         page.wait_for_timeout(800)
         open_first_row(page)
-        settles(page, lambda: rows.count() > 0, timeout=5_000)
         page.wait_for_timeout(1200)
-        before = [rows.nth(index).inner_text() for index in range(rows.count())]
 
         with page.expect_response(
             lambda response: (
@@ -1647,12 +1632,6 @@ def a_save_that_lands_on_another_record_leaves_it_alone(page, failures):
         failures.append(
             f"{a!r}'s save landing while {b!r} was open left «Nombre» at {shown!r} (#198)"
         )
-    if picks:
-        after = [rows.nth(index).inner_text() for index in range(rows.count())]
-        if after != before:
-            failures.append(
-                f"{a!r}'s late save changed {b!r}'s Limit rows: {before} became {after} (#198)"
-            )
 
     stored = (registry_feature(page, a) or {}).get("limit")
     if stored != sector_a.get("limit"):
@@ -2238,182 +2217,6 @@ def the_assignment_is_shown_and_not_editable(page, failures):
     dismiss(page)
     page.locator(SEARCH).fill("")
     page.wait_for_timeout(400)
-
-
-# The picker's catastro lines for the view, and not /boundaries/names.
-BOUNDARIES_REQUEST = re.compile(r"/apps/territorio/boundaries\?")
-
-# The Boundary features the picker is offered: names no comuna has, so a check
-# can expect one of them.
-BOUNDARY_NAMES = ("Calle Fixture Uno", "Calle Fixture Dos", "Pasaje Fixture Tres")
-
-
-@contextmanager
-def boundary_features_in_view(page):
-    """Answer the picker's request with one Boundary feature per BOUNDARY_NAMES.
-
-    Each runs west to east across the middle of the view the request names, so
-    it is on screen wherever opening the Sector put the map. The ids are far
-    above any the instance hands out.
-    """
-
-    def handler(route):
-        query = parse_qs(urlparse(route.request.url).query)
-        south, west, north, east = (
-            float(query[key][0]) for key in ("south", "west", "north", "east")
-        )
-        features = [
-            {
-                "id": 900_000_001 + index,
-                "name": name,
-                "geometry": {
-                    "type": "LineString",
-                    "coordinates": [
-                        [west + (east - west) * 0.2, latitude],
-                        [east - (east - west) * 0.2, latitude],
-                    ],
-                },
-            }
-            for index, (name, latitude) in enumerate(
-                zip(
-                    BOUNDARY_NAMES,
-                    (south + (north - south) * share for share in (0.35, 0.5, 0.65)),
-                )
-            )
-        ]
-        route.fulfill(
-            status=200,
-            content_type="application/json",
-            body=json.dumps({"features": features, "gone": []}),
-        )
-
-    page.route(BOUNDARIES_REQUEST, handler)
-    try:
-        yield
-    finally:
-        page.unroute(BOUNDARIES_REQUEST, handler)
-
-
-def a_failed_catastro_can_be_retried(page, errors, failures):
-    """#265: a catastro that fails to load offers «Reintentar», an NcButton, and it loads.
-
-    The 500 is this check's own, answered for the picker's request, so only its
-    console lines are forgiven, and only while the request fails.
-    """
-    with expected_console_errors(errors, 500):
-        page.route(
-            BOUNDARIES_REQUEST, lambda route: route.fulfill(status=500, body="{}")
-        )
-        page.locator(SEARCH).fill(f"Sector Navegador {RUN}")
-        page.wait_for_timeout(400)
-        open_first_row(page)
-        picker = page.locator(".territorio-picker")
-        retry = picker.get_by_role("button", name="Reintentar")
-        settles(page, lambda: retry.count() > 0, timeout=5_000)
-        page.unroute(BOUNDARIES_REQUEST)
-
-    if picker.count() == 0:
-        failures.append("opening a Sector did not open the Limit picker")
-    elif retry.count() == 0:
-        failures.append("a catastro that failed to load offered no «Reintentar»")
-    else:
-        if "button-vue" not in (retry.get_attribute("class") or ""):
-            failures.append("«Reintentar» in the Limit picker is not an NcButton")
-        retry.click()
-        if not settles(
-            page,
-            lambda: picker.get_by_text("No se pudieron cargar").count() == 0,
-            timeout=5_000,
-        ):
-            failures.append("«Reintentar» did not load the catastro's lines")
-        page.screenshot(path=str(SHOTS / "map-controls-boundary.png"), full_page=False)
-    dismiss(page)
-    page.locator(SEARCH).fill("")
-    page.wait_for_timeout(400)
-
-
-def the_limit_can_be_picked(page, failures):
-    """#13: pick the lines a Sector's Limit runs along, by name or by clicking.
-
-    The Boundary features in view are this check's own (boundary_features_in_view).
-    """
-    with boundary_features_in_view(page):
-        the_limit_is_picked_by_name_and_by_click(page, failures)
-    dismiss(page)
-    page.locator(SEARCH).fill("")
-    page.wait_for_timeout(400)
-
-
-def the_limit_is_picked_by_name_and_by_click(page, failures):
-    page.locator(SEARCH).fill(f"Sector Navegador {RUN}")
-    page.wait_for_timeout(400)
-    open_first_row(page)
-    page.wait_for_timeout(1200)
-
-    picker = page.locator(".territorio-picker")
-    if picker.count() == 0:
-        failures.append("opening a Sector did not open the Limit picker")
-        return
-
-    # By label: the picker has a second field now, for the stretches of a limit
-    # that follow nothing anybody could pick (issue #15).
-    box = picker.get_by_label("Buscar una calle")
-    box.fill("a")
-    page.wait_for_timeout(600)
-
-    offered = picker.locator(".territorio-picker__suggestions li")
-    if not any(
-        name in text for text in offered.all_inner_texts() for name in BOUNDARY_NAMES
-    ):
-        failures.append(
-            f"typing 'a' offered {offered.all_inner_texts()}, none of {BOUNDARY_NAMES}"
-        )
-        return
-
-    # Picking by name puts it in the Limit…
-    offered.first.locator("button").click()
-    page.wait_for_timeout(500)
-    chosen = picker.locator(".territorio-picker__parts li")
-    if chosen.count() != 1:
-        failures.append(f"picking a name chose {chosen.count()} things, expected 1")
-
-    # Order matters here in a way it did not before: this list holds hand-typed
-    # tramos as well as picked ones, so these counts only mean "one picked street"
-    # while nothing has typed a note on this Sector yet. main() puts both of those
-    # after this check.
-    # …and removing it takes it out again.
-    chosen.first.get_by_role("button", name="Quitar").click()
-    page.wait_for_timeout(500)
-    if picker.locator(".territorio-picker__parts li").count() != 0:
-        failures.append("removing a picked line did not remove it")
-
-    # Clicking a line on the map is the other half of the same criterion, and the
-    # half nothing else exercises. It is also where a Sector polygon sitting on
-    # top swallowed the click, selected itself, and took the whole selection with
-    # it — so this asserts the picks survive as much as that one arrives.
-    lines = page.locator(".leaflet-pane[class*=pickable] path")
-    if lines.count() == 0:
-        failures.append("no Boundary feature in view is drawn on the map to click")
-    else:
-        box.fill("")
-        page.wait_for_timeout(300)
-        # The same spot twice, not the same element: a pick redraws every line
-        # (drawPickable), and the second `.first` can be another street altogether.
-        drawn = lines.first.bounding_box()
-        spot = (drawn["x"] + drawn["width"] / 2, drawn["y"] + drawn["height"] / 2)
-        page.mouse.click(*spot)
-        page.wait_for_timeout(500)
-
-        after = picker.locator(".territorio-picker__parts li")
-        if after.count() != 1:
-            failures.append(
-                f"clicking a line picked {after.count()} things, expected 1"
-            )
-
-        page.mouse.click(*spot)
-        page.wait_for_timeout(500)
-        if picker.locator(".territorio-picker__parts li").count() != 0:
-            failures.append("clicking the same line again did not unpick it")
 
 
 def a_pin_opens_a_record_while_the_retired_list_is_shown(page, failures):
@@ -3050,455 +2853,13 @@ def the_server_refuses_an_unconfirmed_export(page, failures):
             )
 
 
-def go_to_the_square(page, failures):
-    """Put the map over this run's «Cuadro», the way a person gets to a street: the search box.
-
-    The map opens wherever the install's data is, which is not where this square
-    is, and the picker only offers the lines in view.
-    """
-    name = f"Cuadro {RUN}"
-    _titles, problem = _omnibox_pick(page, name, name)
-    if problem:
-        failures.append(f"the search could not take the map to {name!r}: {problem}")
-
-
-def click_inside_the_square(page):
-    """Click the middle of the map, which go_to_the_square() left inside the square."""
-    canvas = page.locator('[data-testid="map-canvas"]')
-    size = canvas.bounding_box()
-    canvas.click(position={"x": size["width"] / 2, "y": size["height"] / 2})
-    page.wait_for_timeout(1200)
-
-
-def a_sector_can_be_built_from_picked_lines(page, failures):
-    """#14: picked lines plus a click inside become an editable polygon.
-
-    The lines are imported through `occ`, which is the only way to make a
-    Boundary Dataset — the UI deliberately has no control for it, because
-    boundaries are a cadastre somebody loads once and not a thing a person
-    creates (ADR-0007, issue #12). That is a real coupling to the dev instance,
-    and it is why this skips with a word rather than failing if the command does
-    not run: a check that cannot set up its own data has nothing to say.
-
-    A square four kilometres across, centred where this instance's data is, so
-    that a click at the middle of the canvas is inside it whatever the map
-    happens to be fitted to. Its four sides share one name, so picking the name
-    picks all four — which is also the "duplicate names need no intervention"
-    half of the criterion.
-
-    A Point of that name on a corner, as a KML import leaves one, must not block «Generar» (#214).
-    """
-    name = f"Cuadro {RUN}"
-    south, west, north, east = -33.54, -70.60, -33.50, -70.56
-    corners = [(west, south), (east, south), (east, north), (west, north)]
-    sides = [
-        {
-            "type": "Feature",
-            "properties": {"id": f"cuadro-{RUN}-{index}", "name": name},
-            "geometry": {
-                "type": "LineString",
-                "coordinates": [list(corners[index]), list(corners[(index + 1) % 4])],
-            },
-        }
-        for index in range(4)
-    ]
-    corner = {
-        "type": "Feature",
-        "properties": {"id": f"cuadro-{RUN}-point", "name": name},
-        "geometry": {"type": "Point", "coordinates": list(corners[0])},
-    }
-    geojson = json.dumps({"type": "FeatureCollection", "features": [*sides, corner]})
-
-    if not import_dataset(geojson, f"cuadro-{RUN}", boundary=True):
-        skip("could not import boundary lines through occ; polygonize unchecked")
-        return
-
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
-    page.wait_for_timeout(1500)
-
-    # The seed is a pin click (#196): a Place inside the square, half a kilometre
-    # east of its middle so that what seeds is the pin's coordinate, and the list's
-    # search narrows the map to it alone.
-    seed = f"Semilla {RUN}"
-    create_a_place(page, seed, failures, lat="-33.5200000", lon="-70.5750000")
-    try:
-        page.locator(SEARCH).fill(seed)
-        page.wait_for_timeout(700)
-
-        # Open the Sector this run drew earlier, which is what opens the picker —
-        # from the search box, which looks past the list's search.
-        sector = f"Sector Navegador {RUN}"
-        titles, problem = _omnibox_pick(page, sector, sector)
-        if problem:
-            failures.append(
-                f"{sector!r} could not be opened: {problem} (offered {titles})"
-            )
-            return
-        edit(page)
-        page.wait_for_timeout(1500)
-        if page.locator('[data-testid="boundary-picker"]').count() == 0:
-            failures.append("opening a Sector did not open the Limit picker")
-            return
-        go_to_the_square(page, failures)
-
-        picker = page.locator('[data-testid="boundary-picker"]')
-        # By label: the picker has a second field now, for the stretches of a limit
-        # that follow nothing anybody could pick (issue #15).
-        box = picker.get_by_label("Buscar una calle")
-        box.fill(name)
-        page.wait_for_timeout(800)
-        offered = picker.locator(".territorio-picker__suggestions li")
-        if offered.count() == 0:
-            skip("the imported square is not in view; polygonize unchecked")
-            return
-
-        # One click picks all four sides, because they share a name.
-        offered.first.locator("button").click()
-        page.wait_for_timeout(600)
-
-        # #15's first criterion, on the actual picking path: choosing a name records
-        # it as what the Sector runs along. Everything else that tests the Limit
-        # hands one to the service or types a stretch; this is the only place a real
-        # Boundary feature is picked and the result read.
-        said = picker.locator(".territorio-picker__limit")
-        if said.count() == 0 or name not in said.inner_text():
-            failures.append(
-                "picking a boundary feature did not record it as the Sector's Limit: "
-                + (said.inner_text() if said.count() > 0 else "nothing shown"),
-            )
-
-        # And it says the name ONCE, though it stands for four separate lines.
-        parts = picker.locator(".territorio-picker__parts li")
-        if parts.count() != 1:
-            failures.append(
-                f"a street picked as four lines is {parts.count()} rows in the Limit, expected 1",
-            )
-
-        generate = picker.get_by_role("button", name="Generar el polígono")
-        if generate.count() == 0:
-            failures.append("picking lines did not offer to generate the polygon")
-            return
-
-        if generate.is_disabled():
-            failures.append("Generar is greyed out on lines picked a moment ago")
-            return
-
-        generate.click()
-        page.wait_for_timeout(400)
-        if picker.get_by_text("Haz clic dentro del sector").count() == 0:
-            failures.append("pressing Generar did not ask where the sector is")
-
-        if not _click_a_pin(
-            page, page.locator(PIN), f"{seed!r}'s pin as the seed", failures
-        ):
-            return
-        page.wait_for_timeout(600)
-        # The seed, not «open this record»: the Sector's form stays, and no read-only card opens.
-        if page.locator(".territorio-detail__inspection").count() > 0:
-            title = page.locator(".territorio-detail__place-title")
-            failures.append(
-                f"a click on {seed!r}'s pin while {sector!r} waited for its seed opened "
-                f"{title.first.inner_text().strip() if title.count() > 0 else None!r} instead (#196)",
-            )
-            return
-
-        if page.get_by_text("no cierran", exact=False).count() != 0:
-            failures.append(
-                "generating over a closed square said the lines do not close"
-            )
-
-        # Saved and read back, because the Sector this opens ALREADY had a shape —
-        # it was drawn by hand earlier in this run. "The draft now has a geometry"
-        # was true before the button was pressed, so the only honest question is
-        # whether the shape became THIS square, and the only way to ask it is to
-        # look at what was stored.
-        save(page, failures, "the generated sector")
-
-        # #49's first half, asserted while the draft is still open: `save()` rebuilds
-        # the draft from what the server returned, and the server knows the Limit's
-        # NAMES and not the shapes behind them. Carrying only the ids across left the
-        # picker unable to generate a second time, on lines picked a moment earlier.
-        # Counted before it is questioned: `is_disabled()` waits thirty seconds and then
-        # RAISES when nothing matches, and there is no try/except around a check — so an
-        # unguarded ask aborts the run and skips the retire at the end of main(), leaving
-        # this run's four-kilometre Sector live on the map (issue #58).
-        kept = picker.get_by_role("button", name="Generar el polígono")
-        if kept.count() == 0:
-            failures.append("saving a Sector closed the Limit picker (#49)")
-        elif kept.is_disabled():
-            failures.append(
-                "saving a Sector lost the shapes of the lines just picked (#49)"
-            )
-
-        # #50's middle case, and the only place anything generates one: this save
-        # wrote the geometry and the Limit in the same revision. Read here, with the
-        # draft still open, because the editable-polygon check below drags a vertex
-        # and saves again — which makes it the third case instead.
-        a_sector_says_how_its_boundary_came_to_be(
-            page, "together", failures, open_it=False
-        )
-    finally:
-        dismiss(page)
-        page.wait_for_timeout(600)
-        retire_the_runs_record(page, seed)
-        page.locator(SEARCH).fill("")
-
-    corners = exported_corners(page, f"Sector Navegador {RUN}", failures)
-    if corners is None:
-        return
-
-    wanted = sorted(
-        {
-            (round(west, 2), round(south, 2)),
-            (round(east, 2), round(south, 2)),
-            (round(east, 2), round(north, 2)),
-            (round(west, 2), round(north, 2)),
-        }
-    )
-    if corners != wanted:
-        failures.append(
-            f"the generated sector is not the square that was picked: {corners} against {wanted}",
-        )
-        return
-
-    a_generated_polygon_is_editable(page, wanted, failures)
-    a_reopened_limit_can_generate_again(page, failures)
-
-
-def a_reopened_limit_can_generate_again(page, failures):
-    """#49: a reopened Sector knows the names its Limit runs along, not the shapes.
-
-    `draftFrom()` derives `picked` from the stored Limit — which is what #15 put
-    the names there for — and has nothing to fill `pickedGeometry` with. Asked to
-    generate anyway, `faceAround` got an empty list, returned null, and the app
-    said «Las calles elegidas no cierran alrededor de ese punto». About streets
-    that do close, so the person went and re-picked streets that were already
-    right.
-
-    The shapes come back on their own now: every picked line that comes into view
-    refills its own, which is safe because `canPolygonize` demands all of them. So
-    the assertion is the ticket's first criterion literally — generating from a
-    stored Limit works, without re-picking anything — and the button un-greying is
-    what says the cache refilled.
-
-    Runs after the polygonize check, which is what leaves this run's Sector with a
-    stored Limit and its lines on screen.
-    """
-    if not open_the_runs_sector(page, failures):
-        return
-    go_to_the_square(page, failures)
-
-    picker = page.locator('[data-testid="boundary-picker"]')
-    # The button, not the parts list: that list counts hand-typed tramos too, so it
-    # says "this Sector has a Limit" where what is needed is "this Sector has picked
-    # LINES". The button renders on `pickedIds`, which is exactly that.
-    generate = picker.get_by_role("button", name="Generar el polígono")
-    if generate.count() == 0:
-        skip("the reopened Sector has no picked lines, so the reopen check did not run")
-        dismiss(page)
-        page.locator(SEARCH).fill("")
-        return
-
-    # Greyed out until the shapes are back, so waiting for it is the assertion.
-    if not settles(page, lambda: not generate.is_disabled(), timeout=10_000):
-        failures.append(
-            "a reopened Sector never became generatable, though its Limit's lines are on screen (#49)",
-        )
-        dismiss(page)
-        page.locator(SEARCH).fill("")
-        return
-
-    generate.click()
-    page.wait_for_timeout(400)
-    click_inside_the_square(page)
-
-    # The whole point of the ticket: no message may blame the streets when the
-    # cache was what was empty.
-    if page.get_by_text("no cierran", exact=False).count() != 0:
-        failures.append(
-            "generating from a reopened Limit still says the lines do not close (#49)"
-        )
-
-    # Discarded, not saved: the shape it just made is the same square the
-    # polygonize check already asserted, and this run has written enough.
-    dismiss(page)
-    page.locator(SEARCH).fill("")
-    page.wait_for_timeout(400)
-
-
-def a_generated_polygon_is_editable(page, square, failures):
-    """#14: "The result is immediately editable — vertices drag."
-
-    Worth its own check because it was the criterion nothing exercised: the
-    geometry goes into the ordinary draft, so it LOOKS obviously true, and a
-    generated shape replaces a layer that was already on the map — which is not
-    the path a hand-drawn one takes.
-    """
-    if not open_the_runs_sector(page, failures):
-        return
-    go_to_the_square(page, failures)
-
-    handles = page.locator(".leaflet-marker-pane .marker-icon")
-    if handles.count() == 0:
-        failures.append("the generated polygon has no draggable vertices")
-        dismiss(page)
-        page.locator(SEARCH).fill("")
-        return
-
-    handle = handles.first.bounding_box()
-    page.mouse.move(
-        handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
-    )
-    page.mouse.down()
-    # Far enough to change a corner at the zoom the square was fitted to, once rounded.
-    page.mouse.move(handle["x"] + 150, handle["y"] + 150, steps=12)
-    page.mouse.up()
-    page.wait_for_timeout(600)
-
-    save(page, failures, "the dragged sector")
-    dismiss(page)
-    page.wait_for_timeout(600)
-
-    moved = exported_corners(page, f"Sector Navegador {RUN}", failures)
-    if moved is not None and moved == square:
-        failures.append("dragging a vertex of the generated polygon changed nothing")
-
-
-def a_gone_line_says_so_and_keeps_its_name(page, failures):
-    """#51: a Limit part whose line is gone from the cadastre says so.
-
-    The two labels are the criterion, and only a browser can see them side by
-    side: «a mano» marks a stretch nobody could have picked, «ya no está en el
-    catastro» marks one that WAS picked and whose line the cadastre no longer
-    has. Reading one for the other sends somebody looking for a street that was
-    never in any dataset.
-
-    Runs after the polygonize and Limit checks, which between them leave this
-    run's Sector with both kinds of part: the four sides of «Cuadro RUN», picked,
-    and «por detrás del colegio RUN», typed.
-
-    Retired through the app's own DELETE — ADR-0005 retires rather than destroys,
-    and that is what «gone» means here — because a Boundary feature is in no list
-    to click. A re-import does NOT retire what a newer file stopped publishing,
-    so there is no import path to drive this from. Restored again at the end,
-    because a save re-sending a Limit that names a retired line is refused by
-    design, and every later save of this run's Sector walks through that refusal.
-    """
-    sector = registry_feature(page, f"Sector Navegador {RUN}")
-    cited = [
-        part["featureId"]
-        for part in (sector or {}).get("limit") or []
-        if "featureId" in part
-    ]
-    if not cited:
-        skip(
-            "this run's Sector cites no boundary feature; the gone-from-cadastre label is unchecked"
-        )
-        return
-
-    retired = page.evaluate(
-        """async (id) => {
-            const response = await fetch(
-                `/index.php/apps/territorio/features/${id}`,
-                { method: 'DELETE', headers: { requesttoken: window.OC.requestToken } },
-            )
-            return response.status
-        }""",
-        cited[0],
-    )
-    if retired != 200:
-        failures.append(f"could not retire a cited boundary feature: HTTP {retired}")
-        return
-
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
-    page.wait_for_timeout(1200)
-    if not open_the_runs_sector(page, failures):
-        return
-
-    # The Registry first: the part must still be there, with its name, because
-    # the sentence a team says out loud does not change because a cadastre
-    # release did. Nothing swept the Sector when the line was retired.
-    after = registry_feature(page, f"Sector Navegador {RUN}")
-    still = [
-        part
-        for part in (after or {}).get("limit") or []
-        if part.get("featureId") == cited[0]
-    ]
-    if len(still) != 1 or not still[0].get("name"):
-        failures.append(
-            f"retiring a cited line changed the Sector's Limit: {(after or {}).get('limit')}"
-        )
-
-    name = still[0]["name"] if still else None
-    rows = page.locator('[data-testid="boundary-picker"] .territorio-picker__parts li')
-    said = [rows.nth(index).inner_text() for index in range(rows.count())]
-
-    # The criterion is what the two labels look like next to each other, which is
-    # a judgement no assertion makes for you. Saved so whoever lands this can look
-    # at it and say what they saw, per the slice contract.
-    page.locator('[data-testid="boundary-picker"]').screenshot(
-        path=str(SHOTS / "gone-from-cadastre.png"),
-    )
-
-    gone = [text for text in said if "ya no está en el catastro" in text]
-    if len(gone) != 1:
-        failures.append(f"a Limit part whose line is gone did not say so: {said}")
-    elif name is not None and name not in gone[0]:
-        failures.append(
-            f"the gone part lost its name on screen: {gone[0]!r}, expected {name!r}"
-        )
-
-    # And the two answers stay different things. A typed tramo cites nothing, so
-    # nothing can make it gone; a picked line that went away is not «a mano».
-    if [
-        text
-        for text in said
-        if "a mano" in text and "ya no está en el catastro" in text
-    ]:
-        failures.append(
-            f"one row reads as both typed by hand and gone from the cadastre: {said}"
-        )
-    if not [text for text in said if "a mano" in text]:
-        failures.append(f"the hand-typed tramo stopped saying «a mano»: {said}")
-
-    # And put the line back. The dead reference is this check's own making,
-    # and the app refuses a save that re-sends a Limit naming a retired line by
-    # design (L1-21: «quita esas partes») — so leaving it retired makes every
-    # later save of this run's Sector fail, starting with the 30-tramos PUT the
-    # retire-control check below grows the sidebar with. Restored through the
-    # door the screen offers, the same fetch shape the retire two screens up
-    # used, so the cleanup proves that door too.
-    restored = page.evaluate(
-        """async (id) => {
-            const response = await fetch(
-                `/index.php/apps/territorio/features/${id}/restore`,
-                { method: 'POST', headers: { requesttoken: window.OC.requestToken } },
-            )
-            return response.status
-        }""",
-        cited[0],
-    )
-    if restored != 200:
-        failures.append(
-            f"could not restore the line this check retired: HTTP {restored}"
-        )
-
-    dismiss(page)
-    page.locator(SEARCH).fill("")
-    page.wait_for_timeout(400)
-
-
 def retire_the_runs_record(page, name):
     """Take one of the run's own records off the map again (ADR-0005: retire,
     not delete).
 
-    Called for every Sector a run draws, at the end. After the polygonize check
-    the run's main Sector is four kilometres across and covers most of what the
-    dev instance holds, so leaving it behind reassigns half the Registry to it —
-    which is what a Sector is FOR, and exactly why a run must not leave one lying
-    about. It broke two integration tests that way before this existed, and broke
+    Called for every Sector a run draws, at the end. A Sector left behind claims
+    every Place it covers on the dev instance — which is what a Sector is FOR,
+    and exactly why a run must not leave one lying about. It broke two integration tests that way before this existed, and broke
     the same two again when the hand-drawn Sector of #48 was left behind for five
     runs (issue #58). A Place left behind is harmless; a boundary is not.
     """
@@ -3644,91 +3005,8 @@ def reclaim_the_runs_category(page, category, *names):
         _remove_in_capas(page, row, f"«{category}»", [])
 
 
-def exported_corners(page, name, failures):
-    """The saved geometry of one record, read back through the export.
-
-    Through the export rather than by reading the map, because a shape on screen
-    is a path in pixels and what this needs to know is what was STORED — the same
-    reason every other check here reloads rather than trusting the browser.
-    """
-    page.locator(SEARCH).fill(name)
-    page.wait_for_timeout(800)
-    page.locator(".territorio-docked-panel").get_by_role(
-        "button", name="Exportar", exact=True
-    ).click()
-    page.wait_for_timeout(600)
-
-    with page.expect_download(timeout=20_000) as download:
-        page.get_by_role("button", name="Exportar", exact=True).last.click()
-    written = json.loads(Path(download.value.path()).read_text())
-
-    page.locator(SEARCH).fill("")
-    page.wait_for_timeout(400)
-
-    shapes = [f for f in written["features"] if f["geometry"]["type"] == "Polygon"]
-    if len(shapes) != 1:
-        failures.append(f"expected one polygon named {name!r}, exported {len(shapes)}")
-        return None
-
-    return sorted(
-        {(round(x, 2), round(y, 2)) for x, y in shapes[0]["geometry"]["coordinates"][0]}
-    )
-
-
-def the_editor_says_so_when_the_lines_do_not_close(page, failures):
-    """#14: "When no closed face contains the seed point, the user is told."
-
-    One line cannot enclose anything, so this is the failure every time rather
-    than sometimes — and it is the criterion that matters most, because a real
-    limit often runs along something no dataset holds and this is what happens
-    then. Silence here would leave somebody clicking the map waiting. The
-    Boundary features in view are this check's own (boundary_features_in_view).
-    """
-    with boundary_features_in_view(page):
-        if open_the_runs_sector(page, failures):
-            one_picked_line_does_not_close(page, failures)
-    dismiss(page)
-    page.locator(SEARCH).fill("")
-    page.wait_for_timeout(400)
-
-
-def one_picked_line_does_not_close(page, failures):
-    picker = page.locator('[data-testid="boundary-picker"]')
-    picker.get_by_label("Buscar una calle").fill("a")
-    page.wait_for_timeout(800)
-    offered = picker.locator(".territorio-picker__suggestions li")
-    if offered.count() == 0:
-        failures.append(f"typing 'a' offered none of {BOUNDARY_NAMES}")
-        return
-
-    offered.first.locator("button").click()
-    page.wait_for_timeout(600)
-    generate = picker.get_by_role("button", name="Generar el polígono")
-    if generate.count() == 0:
-        failures.append("picking lines did not offer to generate the polygon")
-        return
-    if generate.is_disabled():
-        failures.append("Generar is greyed out on lines picked a moment ago")
-        return
-
-    generate.click()
-    page.wait_for_timeout(400)
-
-    canvas = page.locator('[data-testid="map-canvas"]')
-    size = canvas.bounding_box()
-    canvas.click(position={"x": size["width"] * 0.8, "y": size["height"] * 0.8})
-    page.wait_for_timeout(1000)
-
-    if page.get_by_text("no cierran", exact=False).count() == 0:
-        failures.append("lines that do not close said nothing when generating")
-
-    # ADR-0007: hand-drawing is available throughout, including after this.
-    if page.locator(".territorio-draw-sector__button").count() == 0:
-        failures.append("hand-drawing is no longer available after a failed generate")
-
-
 def open_the_runs_sector(page, failures):
-    """Open this run's own Sector, which is what opens the Limit picker."""
+    """Open this run's own Sector."""
     page.locator(SEARCH).fill(f"Sector Navegador {RUN}")
     page.wait_for_timeout(800)
     if page.locator(ROWS).count() == 0:
@@ -3738,12 +3016,6 @@ def open_the_runs_sector(page, failures):
 
     open_first_row(page)
     page.wait_for_timeout(1500)
-    if page.locator('[data-testid="boundary-picker"]').count() == 0:
-        failures.append("opening a Sector did not open the Limit picker")
-        dismiss(page)
-        page.locator(SEARCH).fill("")
-        return False
-
     return True
 
 
@@ -3791,232 +3063,6 @@ def import_dataset(geojson, dataset, boundary):
     )
 
     return done.returncode == 0
-
-
-def the_limit_is_kept_and_survives_adjustment(page, failures):
-    """#15: what a Sector runs along is written down, and stays written down.
-
-    The criterion that matters is the last one: adjusting the shape by hand must
-    not lose it. That is the moment a person would lose what they wrote — the
-    first time they nudge a corner — and it is invisible unless something
-    reopens the record and looks.
-    """
-    if not open_the_runs_sector(page, failures):
-        return
-
-    picker = page.locator('[data-testid="boundary-picker"]')
-
-    # A stretch nobody could pick, which is half of what a real limit follows.
-    stretch = f"por detrás del colegio {RUN}"
-    picker.get_by_label("Agregar un tramo a mano").fill(stretch)
-    picker.get_by_role("button", name="Agregar tramo").click()
-    page.wait_for_timeout(400)
-
-    if picker.get_by_text("Va por", exact=False).count() == 0:
-        failures.append("the Limit is not shown in readable form on the Sector")
-
-    save(page, failures, "the sector with a limit")
-    dismiss(page)
-    page.wait_for_timeout(600)
-
-    # Reopened, because a Limit that only exists in this browser's memory looks
-    # exactly like one that was stored.
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
-    page.wait_for_timeout(1200)
-    if not open_the_runs_sector(page, failures):
-        return
-
-    picker = page.locator('[data-testid="boundary-picker"]')
-    if picker.get_by_text(stretch, exact=False).count() == 0:
-        failures.append("the Limit did not survive a reload")
-        dismiss(page)
-        page.locator(SEARCH).fill("")
-        return
-
-    # Now adjust the shape by hand and save again. The Limit is intent; the
-    # geometry is the agreed line, and moving one must not erase the other.
-    handles = page.locator(".leaflet-marker-pane .marker-icon")
-    if handles.count() > 0:
-        handle = handles.first.bounding_box()
-        page.mouse.move(
-            handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
-        )
-        page.mouse.down()
-        page.mouse.move(handle["x"] + 40, handle["y"] + 40, steps=6)
-        page.mouse.up()
-        page.wait_for_timeout(500)
-    else:
-        # A failure, not a skip. An opened Sector has draggable vertices once
-        # «Editar» is pressed, which open_the_runs_sector() does —
-        # a_generated_polygon_is_editable asserts exactly that — so "no handle"
-        # here means something is broken, and skipping would let this check
-        # report green having adjusted nothing.
-        failures.append("the sector had no draggable vertex, so nothing was adjusted")
-
-    save(page, failures, "the adjusted sector")
-    dismiss(page)
-    page.wait_for_timeout(600)
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
-    page.wait_for_timeout(1200)
-    if not open_the_runs_sector(page, failures):
-        return
-
-    if (
-        page.locator('[data-testid="boundary-picker"]')
-        .get_by_text(stretch, exact=False)
-        .count()
-        == 0
-    ):
-        failures.append("adjusting the geometry by hand lost the Limit")
-
-    dismiss(page)
-    page.locator(SEARCH).fill("")
-    page.wait_for_timeout(400)
-
-
-def _wrote(entry, field):
-    """A revision that wrote a value into one field — not one that CLEARED it.
-
-    An emptied Limit is stored as null (`FeatureService::limit`), and a Sector
-    whose Limit was removed was not built against one.
-    """
-    change = (entry.get("changes") or {}).get(field)
-
-    return change is not None and change.get("to") is not None
-
-
-def _last_wrote(history, field):
-    """The newest revision that wrote a value into one field, as the sidebar reads it."""
-    for entry in history:
-        if _wrote(entry, field):
-            return entry
-
-    return None
-
-
-def a_sector_says_how_its_boundary_came_to_be(page, state, failures, open_it=True):
-    """#50: a Sector says whether its line was generated or drawn, and when it moved.
-
-    Asserted twice over, because either half alone can be green while the feature
-    is broken. The sentence on screen is what the criterion is about — and the
-    stored revisions are what it must be derived FROM, so this fetches the record's
-    own history through the API and checks the shape the sentence claims. A
-    sidebar reading «junto con el límite» over a history where nothing ever wrote a
-    Limit is exactly the failure this gate exists to catch, and it looks identical
-    on screen to the real thing.
-
-    `state` is one of drawn / together / adjusted — the three the ticket's last
-    criterion asks to be distinguishable.
-    """
-    wording = {
-        "drawn": "dibujada a mano",
-        "together": "junto con el límite",
-        # A generated Sector saved again still names the Limit it came from, and
-        # adds the second date — so what tells this state from "together" on screen
-        # is the re-save clause, not the origin one (#50, criterion 1).
-        "adjusted": "guardada de nuevo",
-    }[state]
-
-    if open_it and not open_the_runs_sector(page, failures):
-        return
-
-    said = page.locator('[data-testid="boundary-provenance"]')
-    # The sentence needs the history, which is fetched after the sidebar opens.
-    if not settles(page, lambda: said.count() > 0, timeout=10_000):
-        failures.append(
-            f"the Sector says nothing about how its boundary came to be (#50, {state})"
-        )
-    else:
-        text = said.inner_text().strip()
-        if wording not in text:
-            failures.append(
-                f"the Sector says {text!r}, which does not read as {state!r} (#50)"
-            )
-        # The keys stopped being mutually exclusive when the adjusted sentence
-        # gained its origin clause: «Línea fijada junto con el límite … y guardada
-        # de nuevo …» CONTAINS "together"'s whole key, so the key alone lets an
-        # adjusted sentence pass as a together one and the two states are no
-        # longer distinguishable — which is criterion 5 itself (#50). What
-        # separates them is the re-save clause, so "together" must also NOT have
-        # it.
-        if state == "together" and "guardada de nuevo" in text:
-            failures.append(
-                f"the Sector says {text!r}, which is an adjusted sentence read as {state!r} (#50)"
-            )
-        # The framing constraint, on the real path: the Limit records intent and
-        # the geometry records the agreed line, so a sentence calling them wrong
-        # to differ is a defect however accurate its dates are.
-        for wrong in ("desfase", "no coinciden", "desajust", "corregir"):
-            if wrong in text.lower():
-                failures.append(
-                    f"the provenance sentence reads as a defect to fix: {text!r} (#50)"
-                )
-
-    name = f"Sector Navegador {RUN}"
-    feature = registry_feature(page, name)
-    if feature is None:
-        failures.append(
-            f"{name!r} is not in the Registry, so its provenance rests on nothing"
-        )
-    else:
-        history = page.evaluate(
-            """async (id) => {
-                const response = await fetch(
-                    `/index.php/apps/territorio/features/${id}/history`,
-                    { headers: { requesttoken: window.OC.requestToken } },
-                )
-                return await response.json()
-            }""",
-            feature["id"],
-        )
-        line = _last_wrote(history, "geometry")
-        limit = _last_wrote(history, "limit")
-
-        if line is None:
-            failures.append(
-                "the stored history records no geometry, so the sentence is derived from nothing (#50)"
-            )
-        elif state == "drawn" and any(
-            _wrote(entry, "limit") and entry["revision"] <= line["revision"]
-            for entry in history
-        ):
-            # A Limit written down AFTER the line still reads «dibujada a mano»,
-            # and rightly: generating needs picked lines and saves the two
-            # together, so a line written while no Limit stood was drawn. What
-            # would make the sentence false is a Limit that already stood.
-            failures.append(
-                "the sidebar said hand-drawn while a Limit already stood (#50)"
-            )
-        elif state == "together" and (
-            limit is None or limit["revision"] != line["revision"]
-        ):
-            failures.append(
-                "the sidebar said generated while no stored revision wrote both (#50)"
-            )
-        elif state == "adjusted" and (
-            limit is None or line["revision"] <= limit["revision"]
-        ):
-            failures.append(
-                "the sidebar dated an adjustment the stored history does not show (#50)"
-            )
-        elif state == "adjusted" and not any(
-            _wrote(entry, "geometry")
-            and _wrote(entry, "limit")
-            and entry["revision"] <= line["revision"]
-            for entry in history
-        ):
-            # The origin half of the same sentence: it credits the Limit for this
-            # boundary, so some revision must have written the two together.
-            failures.append(
-                "the sidebar credited the Limit for a line no revision wrote with one (#50)"
-            )
-
-    if open_it:
-        dismiss(page)
-        page.locator(SEARCH).fill("")
-        page.wait_for_timeout(400)
 
 
 def stored_times_are_shown_in_local_time(page, failures):
@@ -4086,22 +3132,11 @@ def stored_times_are_shown_in_local_time(page, failures):
     page.wait_for_timeout(400)
 
 
-def an_imported_sector_says_it_came_from_the_catastro(page, failures):
-    """#50's third origin: a boundary the municipality published is not a hand.
-
-    Driven through a real import, because the defect lives precisely between the
-    server and the sidebar and nothing else reaches it. `ImportService::classify()`
-    files a row under any Subcategory, Sector included, and an import writes no
-    Limit — so an imported Sector's history is a hand-drawn one's byte for byte,
-    and the only thing that tells them apart is `datasetId`, shipped by
-    `Feature::toClient()` and carried onto the draft by `draftFrom()`. A unit test
-    cannot see that wiring: `provenance()` is handed the flag. This is the check
-    that would fail if the flag stopped arriving.
+def an_imported_sector_reaches_the_registry(page, failures):
+    """A Sector filed by a real import, for the division check after it.
 
     The polygon is small and deliberately nowhere near this instance's data. An
-    imported Sector claims every Place it covers (ADR-0008), and a check that
-    reassigns half the Registry to itself to read one sentence has done more
-    damage than the sentence is worth.
+    imported Sector claims every Place it covers (ADR-0008).
     """
     name = f"Sector Catastro {RUN}"
     south, west, north, east = -33.71, -70.41, -33.70, -70.40
@@ -4137,61 +3172,16 @@ def an_imported_sector_says_it_came_from_the_catastro(page, failures):
     )
 
     if not import_dataset(geojson, f"catastro-{RUN}", boundary=False):
-        skip(
-            "could not import a Sector through occ; the imported-boundary wording is unchecked"
-        )
+        skip("could not import a Sector through occ; the division check has no Sector")
         return
 
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
     page.wait_for_timeout(1500)
 
-    # The Registry first, and it is not decoration: a sentence that says the right
-    # thing about a record which never came from a Dataset proves nothing at all.
     stored = registry_feature(page, name)
-    if stored is None:
-        failures.append(
-            f"{name!r} is not in the Registry, so nothing was imported to read (#50)"
-        )
-        return
-    if stored.get("datasetId") is None:
-        failures.append(
-            f"{name!r} carries no datasetId, so the record is not imported and the wording "
-            "below would be checked against the wrong thing (#50)",
-        )
-        return
-
-    page.locator(SEARCH).fill(name)
-    page.wait_for_timeout(800)
-    if page.locator(ROWS).count() == 0:
-        failures.append(
-            f"{name!r} is in the Registry but not in the list to open (#50)"
-        )
-        page.locator(SEARCH).fill("")
-        return
-
-    open_first_row(page)
-    page.wait_for_timeout(1500)
-
-    said = page.locator('[data-testid="boundary-provenance"]')
-    if not settles(page, lambda: said.count() > 0, timeout=10_000):
-        failures.append(
-            "the imported Sector says nothing about how its boundary came to be (#50)"
-        )
-    else:
-        text = said.inner_text().strip()
-        if "a mano" in text:
-            failures.append(
-                f"an imported boundary is told as hand-drawn: {text!r} (#50)"
-            )
-        elif "importada" not in text:
-            failures.append(
-                f"the imported Sector says {text!r}, which does not name the import (#50)"
-            )
-
-    dismiss(page)
-    page.locator(SEARCH).fill("")
-    page.wait_for_timeout(400)
+    if stored is None or stored.get("datasetId") is None:
+        failures.append(f"{name!r} is not in the Registry as an imported record")
 
 
 def the_map_survives_churn(page, errors, failures):
@@ -7624,14 +6614,11 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
 
     So this one measures. `bounding_box()` against the viewport height, at the
     two sizes the issue names, for one record of each shape the sidebar draws: a
-    Sector (the Limit editor, the tall one), a Place, a Route and a Unidad
-    Vecinal.
+    Sector (the tall one), a Place, a Route and a Unidad Vecinal.
 
-    The Sector is this run's own, given 30 tramos first rather than a second
-    Sector drawn beside it. 30 is the length the issue measured reordering alone
-    failing at, and the Limit is the only thing here that can quietly invalidate
-    this check by getting longer — so the check states the length it was proven
-    at instead of inheriting whatever the run happened to leave.
+    The Sector is this run's own, given 30 more history rows first (one per
+    saved Limit), so the check states the length it was proven at instead of
+    inheriting whatever the run happened to leave.
 
     Then it scrolls. At scroll 0 the action group is the first child of the form
     and is on screen with or without `position: sticky`, so that measurement
@@ -7647,37 +6634,40 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
         return
 
     lengthened = page.evaluate(
-        """async ({ id, body }) => {
-            const response = await fetch(
-                `/index.php/apps/territorio/features/${id}`,
-                {
-                    method: 'PUT',
-                    headers: {
-                        requesttoken: window.OC.requestToken,
-                        'content-type': 'application/json',
+        """async ({ id, bodies }) => {
+            for (const body of bodies) {
+                const response = await fetch(
+                    `/index.php/apps/territorio/features/${id}`,
+                    {
+                        method: 'PUT',
+                        headers: {
+                            requesttoken: window.OC.requestToken,
+                            'content-type': 'application/json',
+                        },
+                        body: JSON.stringify(body),
                     },
-                    body: JSON.stringify(body),
-                },
-            )
-            return response.status
+                )
+                if (response.status !== 200) {
+                    return response.status
+                }
+            }
+            return 200
         }""",
         {
             "id": sector["id"],
-            "body": {
-                "name": sector["name"],
-                "subcategoryId": sector["subcategoryId"],
-                # Added to what is already recorded, never instead of it: the
-                # picked parts are what the Limit checks above left behind.
-                "limit": [
-                    *(sector.get("limit") or []),
-                    *({"name": f"tramo {n} del cerro"} for n in range(30)),
-                ],
-            },
+            "bodies": [
+                {
+                    "name": sector["name"],
+                    "subcategoryId": sector["subcategoryId"],
+                    "limit": f"pasaje {n} del cerro",
+                }
+                for n in range(30)
+            ],
         },
     )
     if lengthened != 200:
         failures.append(
-            f"could not give the Sector 30 tramos to grow the sidebar: HTTP {lengthened}"
+            f"could not give the Sector 30 history rows to grow the sidebar: HTTP {lengthened}"
         )
         return
 
@@ -7768,7 +6758,7 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
 
             # Everything above was measured at scroll 0, where the action group
             # is the first child of the form and is on screen whether or not it
-            # is sticky — the reorder alone satisfies it, 30 tramos and all. What
+            # is sticky — the reorder alone satisfies it, 30 history rows and all. What
             # only `position: sticky` can do is keep the group there once the
             # form scrolls, so the Sector — the one record tall enough to scroll
             # — is measured again at the bottom of the sidebar. Without this the
@@ -10783,13 +9773,8 @@ def main():
         # run has just made one and proved it survived a reload.
         run_in_capas(the_glyphs_beside_a_label_are_white_too, page, failures)
 
-        # Before anything picks a Limit for it: this run's Sector was drawn
-        # freehand and has one revision, which is #50's first case.
-        run(a_sector_says_how_its_boundary_came_to_be, page, "drawn", failures)
-
-        # Before the polygonize check below, which grows this run's Sector to four
-        # kilometres across: a vertex of the small drawn one is on screen and
-        # draggable, which is what this needs.
+        # A vertex of the small drawn Sector is on screen and draggable, which is
+        # what this needs.
         run(a_dragged_vertex_stays_with_its_own_record, page, failures)
         run(a_pin_says_what_kind_of_place_it_is, page, failures)
         run(a_pin_opens_a_record_while_the_retired_list_is_shown, page, failures)
@@ -10804,8 +9789,6 @@ def main():
         run(a_pin_opens_its_record_while_a_place_card_is_open, page, failures)
         run(the_assignment_is_shown_and_not_editable, page, failures)
         run(search_narrows_everything, page, failures)
-        run(a_failed_catastro_can_be_retried, page, errors, failures)
-        run(the_limit_can_be_picked, page, failures)
         run(an_import_keeps_lookalikes_apart, page, failures)
         # After it, which imports through the dialog: the batch list needs one to
         # show, and this run's Sector already has a history.
@@ -10813,26 +9796,10 @@ def main():
         run(exports_ask_for_a_password_only_when_earned, page, failures)
         run(an_export_of_osm_data_names_the_licence, page, failures)
         run(the_export_offers_the_live_set_with_retirados_on, page, failures)
-        # The failure case first: the check that succeeds retires the Sector both
-        # of them open, because a four-kilometre Sector left on a shared instance
-        # reassigns half the Registry to itself.
-        run(the_editor_says_so_when_the_lines_do_not_close, page, failures)
-        run(a_sector_can_be_built_from_picked_lines, page, failures)
-        run(the_limit_is_kept_and_survives_adjustment, page, failures)
-        # Which has just dragged a vertex and saved, so the line is now newer
-        # than the Limit — #50's third case, the one a person would ask about.
-        run(a_sector_says_how_its_boundary_came_to_be, page, "adjusted", failures)
-        # After it, so neither cancelled edit can touch the history it reads.
         run(cancelling_an_edit_restores_the_stored_place, page, failures)
         run(cancelling_a_dragged_sector_restores_its_shape, page, failures)
         run(a_read_only_sector_has_no_vertex_handles, page, failures)
-        # After both: this one retires a line the Sector's Limit cites, and every
-        # check above needs those lines live to pick and generate from.
-        run(a_gone_line_says_so_and_keeps_its_name, page, failures)
-        # The third origin, which this run has to create for itself: neither
-        # Sector above came from a Dataset, and an imported one's history is
-        # indistinguishable from the hand-drawn one's.
-        run(an_imported_sector_says_it_came_from_the_catastro, page, failures)
+        run(an_imported_sector_reaches_the_registry, page, failures)
         # After it, and reusing the Sector it just imported: this one needs a
         # SAVED Sector nobody tinted, to read the neutral wash off, and it
         # imports the Unidad Vecinal beside it.
@@ -10840,7 +9807,7 @@ def main():
         run(the_centre_button_brings_the_record_into_view, page, failures)
         # After the checks that need this run's Sector: this one draws its own
         # and leaves the list filtered while it works.
-        run(a_tramo_typed_before_the_first_save_is_kept, page, failures)
+        run(a_sector_takes_its_limit_as_text, page, errors, failures)
         # Right after it: the second opens the Sector it just saved, and both come
         # after every check that clicks this run's pins.
         run(a_save_that_lands_after_leaving_the_record_still_lists_it, page, failures)
@@ -10932,13 +9899,11 @@ def main():
             a_category_in_use_is_refused_and_says_where_to_look, page, errors, failures
         )
 
-        # After every check that reads this run's Limit, because it adds 30
-        # tramos to it, and before the retires below, because it needs the
-        # Sector open one last time.
+        # Before the retires below, because it needs the Sector open one last
+        # time; it adds 30 rows to the Sector's history.
         run(the_retire_control_is_reachable_without_scrolling, page, failures)
 
-        # Last, and after every check that needs this run's Sector: it is left
-        # four kilometres across by the polygonize check above.
+        # Last, and after every check that needs this run's Sector.
         run(retire_the_runs_record, page, f"Sector Navegador {RUN}")
         run(retire_the_runs_record, page, f"Sector a mano {RUN}")
         # Imported, not drawn, but a Sector all the same: left behind it claims

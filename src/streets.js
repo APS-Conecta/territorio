@@ -5,8 +5,8 @@
  * The server sends every street the Cadastral Dataset names, once per place
  * (BoundaryService::names()): «Pasaje Dos» in sixteen places is sixteen rows,
  * each with its own box and no shape. Everything here is about offering those
- * rows so a person can tell them apart and choose one — ADR-0007 on the search
- * side: nothing here ever picks for them.
+ * rows so a person can tell them apart and choose one: nothing here ever picks
+ * for them.
  *
  * Pure, like locate.js beside LocateControl.vue: the control does the DOM and
  * the map, and the deciding lives here, where it can be tested.
@@ -57,8 +57,7 @@ function isArea(geometry) {
  * «Villa Los Quillayes · 3 tramos», or «3 tramos» alone when the centre is in
  * no Unidad Vecinal.
  *
- * «tramo» because that is what the Sector editor already calls one line of the
- * cadastre («Tramos del límite»).
+ * «tramo» because that is what a team calls one line of the cadastre.
  *
  * @param hint
  * @param count

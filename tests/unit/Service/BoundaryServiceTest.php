@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * The street search's index: every name the cadastre holds, once per place.
  *
- * ADR-0007 on the search side: nothing here picks one «Pasaje Dos» — it offers
+ * Nothing here picks one «Pasaje Dos» — it offers
  * each one it can tell apart, and the person chooses. What tells them apart is
  * a distance (`BoundaryService::SAME_PLACE_M`), so most fixtures here are laid
  * out north-south, where a degree is 111,320 m anywhere: 0.001° is 111 m.

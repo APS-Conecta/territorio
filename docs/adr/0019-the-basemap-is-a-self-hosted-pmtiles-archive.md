@@ -44,8 +44,8 @@ is why the directive follows from the kind and not from a constant.
 
 Rendered with **`protomaps-leaflet`**, not MapLibre. That library's own documentation puts it in
 maintenance mode and points new projects at MapLibre, "except for legacy projects that heavily
-depend on Leaflet" — which is exactly this map: geoman draws on it, markercluster clusters on it,
-and `PICKABLE_PANE` orders it. The same docs call the library suited to non-interactive layers, and
+depend on Leaflet" — which is exactly this map: geoman draws on it and markercluster clusters on
+it. The same docs call the library suited to non-interactive layers, and
 a basemap under our own overlays is precisely that: nothing in it is ever clicked. MapLibre would
 mean rewriting every layer above it.
 

@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import * as assets from '../../src/assets.js'
-import * as boundaries from '../../src/boundaries.js'
 import * as glyphs from '../../src/glyphs.js'
 
 /**
@@ -43,12 +42,6 @@ describe('src/assets.js', () => {
 		for (const name of ['sortAssets', 'viewTargetOf', 'matchOmnibox']) {
 			expect(assets, name).toHaveProperty(name)
 		}
-	})
-})
-
-describe('src/boundaries.js', () => {
-	it('keeps closerFirst to itself: streets.js does not import it', () => {
-		expect(boundaries).not.toHaveProperty('closerFirst')
 	})
 })
 

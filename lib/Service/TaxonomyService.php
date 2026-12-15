@@ -467,7 +467,7 @@ class TaxonomyService {
 	 * in `src/taxonomy.js` starts every new record there — falling through to the
 	 * first Category in the tree, «Comercio y economía · Feria», which is the
 	 * silent misfiling that function exists to prevent — and
-	 * `tools/boundary-features.php` stamps it on every Limit it fetches. The pair
+	 * `tools/boundary-features.php` stamps it on every Boundary feature. The pair
 	 * is named once, in the seed that creates it (`EnsureSeedData::FALLBACK`).
 	 *
 	 * And both come back on the next `occ upgrade`, which is what makes the

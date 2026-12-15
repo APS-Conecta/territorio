@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { fold } from '../../src/filters.js'
-import { readable } from '../../src/limit.js'
 import { DIVISIONS_SLUG } from '../../src/taxonomy.js'
 
 /**
@@ -10,14 +9,11 @@ import { DIVISIONS_SLUG } from '../../src/taxonomy.js'
  * because each side needs them where it stands (L5-02).
  *
  *  - `fold`: the browser folds what somebody typed (the Registry search, the
- *    street picker) and the server folds Boundary feature names (`BoundaryService::names()`,
+ *    street search) and the server folds Boundary feature names (`BoundaryService::names()`,
  *    `Text::fold`) — two sources disagreeing about an accent are
  *    not describing two places, and both sides must keep agreeing about it.
- *  - `readable`: the Limit as a sentence — `readable()` draws it in the
- *    picker, `ExportService::readableLimit()` writes it in the export column
- *    — one sentence for one Limit, on both sides.
  *
- * Until now the two pairs were held together by comments. Comments drift
+ * Until now the twins were held together by comments. Comments drift
  * silently; these tests fail loudly. Like `pins.test.js` and
  * `glyphs.test.js`, they read the PHP source and build assertions out of what
  * they find there — a rewrite on either side breaks the tripwire and names
@@ -75,57 +71,6 @@ describe('fold (filters.js) against Text::fold (the Boundary feature names)', ()
 			.toMatch(/preg_replace\('\/\\p\{Mn\}\/u'/)
 		expect(php, 'the server stopped lower-casing')
 			.toMatch(/mb_strtolower/)
-	})
-})
-
-describe('readable (limit.js) against readableLimit (the export column)', () => {
-	/**
-	 * The sentence rule read out of the PHP that builds the same sentence.
-	 *
-	 * Not copied here, and that is the whole point: a copy of the separators
-	 * in this test would drift exactly the way the comment did, staying green
-	 * against its own stale copy while the export column and the picker came
-	 * to say different things. (The glyphs.test.js serverShape() doctrine.)
-	 *
-	 * @return {[string, string]} the list separator and the final-join word
-	 */
-	function serverSeparators() {
-		const php = readFileSync(`${ROOT}lib/Service/ExportService.php`, 'utf8')
-		const join = php.match(/implode\('([^']+)', \$names\) \. '([^']+)' \. \$last/)
-
-		// Before comparing: a rename or a reformat over there would leave this
-		// null, and a sentence built from null matches nothing or everything —
-		// either way this file would stop being about the server and nothing
-		// would say so.
-		expect(join, 'the sentence rule could not be found in ExportService').not.toBeNull()
-
-		return [join[1], join[2]]
-	}
-
-	it('builds the sentence the export column builds', () => {
-		const [list, final] = serverSeparators()
-		const parts = [
-			{ name: 'Vicuña Mackenna' },
-			{ name: 'el canal' },
-			{ name: 'el límite del parque' },
-		]
-
-		expect(readable(parts)).toBe(`Vicuña Mackenna${list}el canal${final}el límite del parque`)
-		expect(readable([{ name: 'Avenida Sur' }, { name: 'Avenida Norte' }]))
-			.toBe(`Avenida Sur${final}Avenida Norte`)
-		expect(readable([{ name: 'Avenida Sur' }])).toBe('Avenida Sur')
-		expect(readable([])).toBe('')
-	})
-
-	it('says each name once, however many ways the street is cut into', () => {
-		const [, final] = serverSeparators()
-		// A comuna holds one street as dozens of separate ways, so a Limit
-		// records thirty parts named "Vicuña Mackenna" and the sentence must
-		// say it once — the same dedup the export column does.
-		const thirtyWays = Array.from({ length: 30 }, () => ({ name: 'Vicuña Mackenna' }))
-
-		expect(readable([...thirtyWays, { name: 'el canal' }]))
-			.toBe(`Vicuña Mackenna${final}el canal`)
 	})
 })
 

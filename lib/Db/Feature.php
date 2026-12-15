@@ -119,9 +119,7 @@ class Feature extends Entity {
 	protected $externalId = null;
 	protected $official = null;
 	protected $overridden = false;
-	// What a Sector runs along, in words (issue #15). JSON, like `geometry`
-	// beside it. Null on everything that is not a Sector, and legitimately empty
-	// on a Sector somebody drew by hand — ADR-0007 keeps that just as valid.
+	// What a Sector runs along, as the team says it (#306). Null when nobody typed one.
 	protected $boundaryLimit = null;
 
 	public function __construct() {
@@ -211,11 +209,7 @@ class Feature extends Entity {
 			// shown. ADR-0003 keeps a local edit AND the official value, so the
 			// two stay comparable and the override can be undone.
 			'overridden' => (bool)$this->getOverridden(),
-			// Decoded here rather than on the client: it is a list of parts, and
-			// every reader of it wants the list.
-			'limit' => $this->getBoundaryLimit() === null
-				? null
-				: json_decode($this->getBoundaryLimit(), true),
+			'limit' => $this->getBoundaryLimit(),
 			'official' => $this->getOfficial() === null
 				? null
 				: json_decode($this->getOfficial(), true),

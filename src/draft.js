@@ -4,12 +4,11 @@
  * Server-contract rules with documented drift-bug history (#48, #49) sat in
  * the one file the js suite cannot load (imports.test.js: "nothing in this
  * repo loads a component"). Here they are a pure module: no Vue, no axios,
- * only the taxonomy and limit helpers it always consumed.
+ * only the taxonomy helpers it always consumed.
  *
  * `toNumber` moves with payload() — it is the Chilean decimal-comma rule the
  * server side of the contract never sees, and it had exactly one caller.
  */
-import { sectorFields } from './limit.js'
 import { isSectorSubcategory } from './taxonomy.js'
 
 /**
@@ -51,20 +50,16 @@ export function blankDraft() {
 		openingHours: '',
 		notes: '',
 		sourceRef: '',
+		limit: '',
 	}
 }
 
 /**
  * A stored record as the form edits it.
  *
- * The classification question (`isSector`) is asked against the taxonomy the
- * record's Subcategory lives in — hence the `taxonomy` argument: the mapping
- * takes its inputs as arguments a test can supply.
- *
  * @param feature
- * @param taxonomy
  */
-export function draftFrom(feature, taxonomy) {
+export function draftFrom(feature) {
 	const isPoint = feature.geometry?.type === 'Point'
 	const [lon, lat] = isPoint ? feature.geometry.coordinates : [null, null]
 
@@ -78,23 +73,6 @@ export function draftFrom(feature, taxonomy) {
 		// so the sidebar can name them without asking the server again.
 		sectorId: feature.sectorId ?? null,
 		unidadVecinalId: feature.unidadVecinalId ?? null,
-		// Which Dataset this record came from, or null for one made here.
-		// Read-only too, and carried for one reason: a Sector's provenance
-		// sentence must not call an imported boundary hand-drawn, and the
-		// two look identical in history (issue #50, ADR-0018). Only an
-		// import sets it, so it is the record's own answer.
-		datasetId: feature.datasetId ?? null,
-		// A Sector opened for editing gets the picker too, not only one being
-		// drawn — and it comes back with what it was built from (issue #15).
-		//
-		// `picked` is derived from the Limit rather than stored twice: the
-		// Limit is the record, and the ticks in the picker are a view of it.
-		// The geometries are NOT reloaded — they arrive as the map brings
-		// each line into view — so a Limit reopened and saved untouched keeps
-		// its names either way.
-		...(isSectorSubcategory(taxonomy, feature.subcategoryId)
-			? sectorFields(feature.limit ?? [])
-			: {}),
 		lat: lat === null ? '' : String(lat),
 		lon: lon === null ? '' : String(lon),
 		// Revisited for #23, now that the map draws the Exactitud, and kept.
@@ -124,6 +102,7 @@ export function draftFrom(feature, taxonomy) {
 		openingHours: feature.openingHours ?? '',
 		notes: feature.notes ?? '',
 		sourceRef: feature.sourceRef ?? '',
+		limit: feature.limit ?? '',
 	}
 }
 
@@ -151,15 +130,11 @@ export function payload(draft, taxonomy) {
 	return {
 		...record,
 		colour: draft.colour ?? '',
-		// Sent only for something that is a Sector RIGHT NOW. `draft.limit`
-		// is set when the editor opens and survives a change of
-		// Subcategory, so a Sector re-classified as a colegio would
-		// otherwise post a Limit onto a record that cannot have one —
-		// `limit` is destructured out of `record` above precisely so this
-		// guard governs the only copy that travels.
-		...(limit === undefined || !isSectorSubcategory(taxonomy, draft.subcategoryId)
-			? {}
-			: { limit }),
+		// Sent only for something that is a Sector RIGHT NOW, so a Sector
+		// re-classified as a colegio posts no Limit onto a record that cannot
+		// have one — `limit` is destructured out of `record` above precisely
+		// so this guard governs the only copy that travels.
+		...(isSectorSubcategory(taxonomy, draft.subcategoryId) ? { limit } : {}),
 		// A drawn shape wins over the coordinate fields, which the form does
 		// not even show for one. GeoJSON orders positions [longitude,
 		// latitude] — the reverse of how they are said out loud, and of the

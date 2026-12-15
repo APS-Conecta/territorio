@@ -69,8 +69,8 @@ export function accuracyLabel(accuracyMetres) {
  * useless: the switch is in the address bar, not in this app.
  *
  * Written in «tú», like every other sentence this app shows a person
- * («Haz clic dentro del sector…»). Chile does not use voseo, and a first draft
- * of these four lines did.
+ * («Escribe las calles o hitos por donde pasa.»). Chile does not use voseo,
+ * and a first draft of these four lines did.
  *
  * Codes are `GeolocationPositionError`: 1 PERMISSION_DENIED, 2
  * POSITION_UNAVAILABLE, 3 TIMEOUT.

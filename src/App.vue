@@ -14,7 +14,7 @@
 				</NcAppNavigationItem>
 			</NcAppNavigationList>
 
-			<!-- The record, the list, its search and its actions, until #311 to #314 move them. -->
+			<!-- The record, the list and its actions, until #312 to #314 move them. -->
 			<!-- When a draft is open (Inspecting or Editing an Asset or Sector) -->
 			<div v-if="draft !== null" class="territorio-navigation__sheet">
 				<!--
@@ -78,15 +78,11 @@
 					:selectedId="selectedId"
 					:showRetired="showRetired"
 					:retiredFailed="retiredFailed"
-					:query="filter.query"
 					:sectorId="filter.sectorId ?? ''"
 					@select="selectAndPan"
 					@create="startNew"
-					@import="importing = true"
-					@export="exporting = true"
 					@update:showRetired="toggleRetired"
 					@retry="loadRetired"
-					@update:query="search"
 					@update:sectorId="setMapSector" />
 			</div>
 		</NcAppNavigation>
@@ -109,6 +105,22 @@
 							@selectAsset="onSelectAsset"
 							@selectStreet="goToStreet" />
 
+						<!-- Rare actions, out of the way (#311). -->
+						<NcActions menuName="Más" variant="secondary">
+							<NcActionButton @click="importing = true">
+								<template #icon>
+									<NcIconSvgWrapper :path="mdiImport" />
+								</template>
+								Importar
+							</NcActionButton>
+							<NcActionButton @click="exporting = true">
+								<template #icon>
+									<NcIconSvgWrapper :path="mdiExport" />
+								</template>
+								Exportar
+							</NcActionButton>
+						</NcActions>
+
 						<div v-show="pane === 'mapa'" class="territorio-topbar__actions">
 							<DrawSectorButton
 								:isDrawing="mapMode === 'drawing'"
@@ -130,7 +142,7 @@
 					<div v-show="pane === 'mapa'" class="territorio-map-container">
 						<TerritorioMap
 							ref="mapComponent"
-							:features="liveFiltered"
+							:features="searchable"
 							:taxonomy="taxonomy"
 							:selectedId="selectedId"
 							:draftGeometry="draftGeometry"
@@ -181,7 +193,7 @@
 						name field and a column switch as the same thing. What survives the
 						rebuild is `tabla` below, which is where it belongs anyway.
 
-						The filtered LIVE Registry, like the map: `listed` answers with the
+						The LIVE Registry, through Capas and the search box: `listed` answers with the
 						retired list alone once that toggle is on (ADR-0005), and a table of
 						retired records would disagree with both the map and what Exportar
 						would carry.
@@ -229,12 +241,14 @@
 </template>
 
 <script>
-import { mdiChartBar, mdiMapOutline, mdiTable } from '@mdi/js'
+import { mdiChartBar, mdiExport, mdiImport, mdiMapOutline, mdiTable } from '@mdi/js'
 import axios from '@nextcloud/axios'
 import { emit } from '@nextcloud/event-bus'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
 import { markRaw } from 'vue'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActions from '@nextcloud/vue/components/NcActions'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
@@ -322,6 +336,8 @@ export default {
 		FeatureList,
 		ImportDialog,
 		TablaView,
+		NcActionButton,
+		NcActions,
 		NcAppContent,
 		NcAppNavigation,
 		NcAppNavigationItem,
@@ -336,7 +352,7 @@ export default {
 	},
 
 	setup() {
-		return { PANES }
+		return { PANES, mdiExport, mdiImport }
 	},
 
 	data() {
@@ -355,9 +371,8 @@ export default {
 			// View is the glossary's word for the whole personal on-screen state —
 			// of which this is one part, alongside the filter above.
 			pane: 'mapa',
-			// What the search box shows. Typing there only offers matches; it does
-			// not narrow the list or the map (`filter.query` does, from the list's
-			// own box).
+			// What the search box shows, at once. Typing there offers matches, and
+			// search() narrows the Tabla alone to it after a pause (#303).
 			omniboxQuery: '',
 			showTaxonomyDrawer: false,
 			// The map's one mode: 'placing', 'drawing' or null for none (#309).
@@ -432,11 +447,19 @@ export default {
 		},
 
 		/**
-		 * What the top search box looks through: the Capas toggles apply, the list's
-		 * own query does not, so a half-typed list search never hides a place from it.
+		 * The Capas toggles without the search box's query: what the list draws.
+		 */
+		layersFilter() {
+			return { ...this.filter, query: '' }
+		},
+
+		/**
+		 * What the map draws and the search box looks through: the Capas toggles
+		 * apply, the typed query does not, so a half-typed search never hides a
+		 * place from either. Only the Tabla takes the query (#303).
 		 */
 		searchable() {
-			return filterFeatures(this.mapFeatures, { ...this.filter, query: '' }, this.subcategories)
+			return filterFeatures(this.mapFeatures, this.layersFilter, this.subcategories)
 		},
 
 		/**
@@ -452,20 +475,20 @@ export default {
 			return indexSubcategories(this.taxonomy)
 		},
 
-		/** See listFor(): Capas never touches the retired list, but a search does. */
+		/** See listFor(): Capas narrows the live list alone; the search box narrows neither list (#303). */
 		listed() {
 			return listFor({
 				features: this.mapFeatures,
 				retiredFeatures: this.retiredFeatures,
 				showRetired: this.showRetired,
-				filter: this.filter,
+				filter: this.layersFilter,
 				subcategories: this.subcategories,
 			})
 		},
 
 		/**
 		 * What an export would carry: the live filtered set — the same set the
-		 * map and the Tabla draw, whatever the retired toggle is saying. Under
+		 * Tabla draws, whatever the retired toggle is saying. Under
 		 * «Ver retirados» the Datos list shows retired records instead (#130),
 		 * but an export is not asking for what used to be there.
 		 *
@@ -610,7 +633,9 @@ export default {
 		},
 
 		resetFilter() {
+			clearTimeout(this.searchTimer)
 			this.filter = emptyFilter()
+			this.omniboxQuery = ''
 			this.mapAnalysisFilter = null
 		},
 
@@ -619,8 +644,7 @@ export default {
 		},
 
 		async showAnalysisOnMap() {
-			clearTimeout(this.searchTimer)
-			this.filter = emptyFilter()
+			this.resetFilter()
 			this.mapAnalysisFilter = { ...this.analysisFilter }
 			this.showRetired = false
 			this.closeDraft()
@@ -649,6 +673,7 @@ export default {
 
 		onOmniboxInput(query) {
 			this.omniboxQuery = query
+			this.search(query)
 			this.loadStreets()
 		},
 
@@ -1448,7 +1473,7 @@ export default {
 	font-size: var(--font-size-small);
 }
 
-// Starts below the topbar, which on these views holds the search box alone:
+// Starts below the topbar, which on these views holds the search box and «Más ⋯»:
 // 12px offset + 48px box + 12px of air.
 .territorio-fullscreen-view {
 	--territorio-topbar-clearance: 72px;

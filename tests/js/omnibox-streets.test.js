@@ -112,9 +112,8 @@ describe('what the search says and asks', () => {
 		expect(methodOf(app, 'onOmniboxInput')).toContain('this.loadStreets()')
 	})
 
-	/** A street name matches no record: filtering the list on it only shows «Nada coincide». */
-	it('does not filter the list or the map while a street is typed', () => {
-		expect(methodOf(app, 'onOmniboxInput')).not.toContain('this.search(')
+	/** One request at a time, and a failure is remembered for status() to say. */
+	it('asks for the boundary names once and remembers a failure', () => {
 		expect(methodOf(app, 'loadStreets')).toMatch(/if \(this\.streetsLoaded \|\| this\.streetsLoading\)/)
 		expect(methodOf(app, 'loadStreets')).toContain('this.streetsFailed = true')
 	})

@@ -42,7 +42,7 @@
 		</div>
 
 		<!--
-			The same two empty states the Datos list draws, for the same reason:
+			Two empty states, not one:
 			"nothing matched" is a different fact from "there is nothing here", and
 			showing the second when the first is true reads as data loss.
 		-->

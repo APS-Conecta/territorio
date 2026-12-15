@@ -42,16 +42,14 @@ def main():
         assert_light(page.locator(".territorio-analisis"))
         page.screenshot(path=str(check.SHOTS / "analytics-light-theme.png"))
         check._pane(page, "Mapa")
-        page.get_by_role("button", name="Importar / deshacer", exact=True).click()
+        check._more(page, "Importar")
         assert_light(page.get_by_role("dialog", name="Importar y deshacer"))
         page.screenshot(path=str(check.SHOTS / "import-light-theme.png"))
         page.get_by_role("button", name="Close", exact=True).click()
         expect(
             page.get_by_role("dialog", name="Importar y deshacer")
         ).not_to_be_visible()
-        page.locator(".territorio-navigation").get_by_role(
-            "button", name="Exportar", exact=True
-        ).click()
+        check._more(page, "Exportar")
         assert_light(page.get_by_role("dialog", name="Exportar", exact=True))
         assert (
             page.evaluate(

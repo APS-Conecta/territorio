@@ -11,38 +11,10 @@
 					@click="$emit('update:showRetired', !showRetired)">
 					{{ showRetired ? 'Ver activos' : 'Ver retirados' }}
 				</NcButton>
-				<!-- Undo lives in here too, so the label says so: someone who did
-				     not run the import has no other cue where it is. -->
-				<NcButton variant="tertiary" @click="$emit('import')">
-					Importar / deshacer
-				</NcButton>
-				<!-- Exports the live filtered set — filters and search included
-				     (issue #17), which is why it lives beside the search and not in
-				     a settings menu. With «Ver retirados» on this list shows the
-				     retired records, but the export still carries the live set
-				     (#130): what the map is drawing, not what used to be there. -->
-				<NcButton variant="tertiary" @click="$emit('export')">
-					Exportar
-				</NcButton>
 				<NcButton v-if="!showRetired" variant="primary" @click="$emit('create')">
 					Agregar
 				</NcButton>
 			</div>
-		</div>
-
-		<!--
-			type="search" rather than a plain text field: the browser draws its own
-			clear button and handles Escape, which is two behaviours not written here.
-		-->
-		<div class="territorio-list__search">
-			<NcTextField
-				:modelValue="query"
-				type="search"
-				label="Buscar"
-				:showTrailingButton="query !== ''"
-				trailingButtonLabel="Limpiar la búsqueda"
-				@update:modelValue="$emit('update:query', $event)"
-				@trailingButtonClick="$emit('update:query', '')" />
 		</div>
 
 		<!-- Sort and Sector Filter Bar -->
@@ -68,34 +40,12 @@
 		</div>
 
 		<!--
-			Three empty states, not two. "Nothing matched" is a different fact from
-			"there is nothing here", and showing the second when the first is true
-			reads as data loss.
-		-->
-		<NcEmptyContent
-			v-if="features.length === 0 && query !== ''"
-			name="Nada coincide con la búsqueda"
-			:description="`Ningún registro contiene «${query}». Prueba con menos palabras, o limpia la búsqueda.`">
-			<template #icon>
-				<svg
-					viewBox="0 0 24 24"
-					width="64"
-					height="64"
-					aria-hidden="true">
-					<path
-						fill="currentColor"
-						d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3Zm0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z" />
-				</svg>
-			</template>
-		</NcEmptyContent>
-
-		<!--
 			Three states, not two (L1-28): a retired list that failed to load is
 			not a retired list that is empty — «No hay registros retirados» over a
 			network failure read as the retirings having been undone.
 		-->
 		<NcEmptyContent
-			v-else-if="retiredFailed && showRetired && features.length === 0"
+			v-if="retiredFailed && showRetired && features.length === 0"
 			name="No se pudo cargar los registros retirados"
 			description="Revisa la conexión e inténtalo de nuevo.">
 			<template #icon>
@@ -160,7 +110,6 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
-import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { sortAssets } from '../assets.js'
 import { glyphFor } from '../glyphs.js'
 import { swatchFor, TILE_INKS } from '../marks.js'
@@ -169,7 +118,7 @@ import { colourOf, indexSubcategories, isSectorSubcategory } from '../taxonomy.j
 export default {
 	name: 'FeatureList',
 
-	components: { NcAppContentList, NcButton, NcEmptyContent, NcIconSvgWrapper, NcListItem, NcTextField },
+	components: { NcAppContentList, NcButton, NcEmptyContent, NcIconSvgWrapper, NcListItem },
 
 	props: {
 		features: { type: Array, required: true },
@@ -180,12 +129,10 @@ export default {
 		// A failed load of the retired list is not an empty one (L1-28): shown
 		// only while the retired list is the one on screen.
 		retiredFailed: { type: Boolean, default: false },
-		// Owned by App.vue so the map, list and its export use the same selection.
-		query: { type: String, default: '' },
 		sectorId: { type: [String, Number], default: '' },
 	},
 
-	emits: ['select', 'create', 'import', 'export', 'retry', 'update:showRetired', 'update:query', 'update:sectorId'],
+	emits: ['select', 'create', 'retry', 'update:showRetired', 'update:sectorId'],
 
 	data() {
 		return {
@@ -277,11 +224,6 @@ export default {
 .territorio-list__count {
 	color: var(--color-text-maxcontrast);
 	font-size: 0.9em;
-}
-
-.territorio-list__search {
-	padding: 8px 12px;
-	border-bottom: 1px solid var(--color-border);
 }
 
 .territorio-list__swatch {

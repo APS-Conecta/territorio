@@ -86,7 +86,7 @@ def close_dialog(page):
 
 def preview(page, dataset, blob):
     gate._pane(page, "Mapa")
-    page.get_by_role("button", name="Importar / deshacer").click()
+    gate._more(page, "Importar")
     page.get_by_label("Conjunto de datos").fill(dataset)
     page.locator('input[type="file"]').set_input_files(
         {
@@ -117,7 +117,7 @@ def main():
         errors = gate.console_errors(page)
         gate.log_in(page)
         page.wait_for_selector('[data-testid="map-canvas"]', timeout=30000)
-        page.get_by_role("button", name="Importar / deshacer").click()
+        gate._more(page, "Importar")
         with page.expect_download() as download:
             page.get_by_role("button", name="Descargar plantilla ODS").click()
         template = Path(download.value.path()).read_bytes()

@@ -8,12 +8,15 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 ### Changed
 
 - The app uses Nextcloud's app layout: the navigation switches between Mapa, Tabla and Análisis,
-  and holds the list, its search and its actions. Tabla replaces the Índice, and the search box
+  and holds the list and its actions. Tabla replaces the Índice, and the search box
   has no view tabs. Icons come from `@mdi/js`; `js/territorio-main.js` goes from 1,728,736 to
   1,809,208 bytes (#310).
 - «Capas» floats on the map at the top right, under zoom and locate. It toggles each territorial
   division and each Category, with how many live Features each holds, and ends with «Editar
   categorías», which opens the taxonomy editor (#312).
+- One search box floats at the top left of the map. It offers records and Boundary features, and
+  what it holds narrows the Tabla alone: the list and the map keep what Capas selects. «Más ⋯»
+  beside it holds Importar and Exportar, which leave the list (#311).
 
 ### Removed
 

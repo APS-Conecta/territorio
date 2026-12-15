@@ -101,10 +101,10 @@ export default {
 		// permanent label — «a Sector carries a permanent label at its centroid»
 		// (#21) being false for precisely the record being worked on.
 		draftName: { type: String, default: '' },
-		// Whether the open draft is waiting for a coordinate. While it is, a click
-		// anywhere places that coordinate — including on top of a Sector or a
-		// Unidad Vecinal, which otherwise swallow the click to select themselves.
-		placing: { type: Boolean, default: false },
+		// App's one map mode: 'placing', 'drawing' or null. In a mode a click
+		// belongs to the map — including on top of a Sector or a Unidad Vecinal,
+		// which otherwise swallow the click to select themselves.
+		mode: { type: String, default: null },
 	},
 
 	emits: ['select', 'mapClick', 'draw', 'reshape', 'drawModeChange'],
@@ -340,13 +340,13 @@ export default {
 
 	methods: {
 		/**
-		 * The only place `map-click` is emitted: by a map click, and by a pin click while placing.
+		 * The only place `map-click` is emitted: by a map click, and by a pin click in a map mode.
 		 *
 		 * @param {{lat: number, lon: number}} coordinate where the click lands
 		 */
 		emitMapClick({ lat, lon }) {
 			// While drawing, the click is Geoman's vertex, not a coordinate or a seed (its listener runs after the map's).
-			if (this.map.pm.globalDrawModeEnabled()) {
+			if (this.mode === 'drawing') {
 				return
 			}
 
@@ -420,7 +420,7 @@ export default {
 				}).on('click', () => {
 					// A Marker does not bubble its click, so it takes the map's path itself (#196), at the
 					// stored coordinate: in a spiderfied cluster the event's latlng is the spider leg.
-					if (this.placing || this.map.pm.globalDrawModeEnabled()) {
+					if (this.mode !== null) {
 						this.emitMapClick({ lat, lon })
 						return
 					}
@@ -492,7 +492,7 @@ export default {
 				// 'center'`, so this costs no plugin and no geometry of our own.
 				layer.bindTooltip(document.createTextNode(feature.name), labelOptions(slug))
 				// One function for both ways in. A keydown that emitted `select`
-				// itself would go round the `placing` guard below, which is exactly
+				// itself would go round the map-mode guard below, which is exactly
 				// the guard that keeps a click during placement belonging to the map —
 				// and with it the protection of whatever draft is open.
 				const select = (event) => {
@@ -503,7 +503,7 @@ export default {
 					// clicking — and worse, it would select a cadastre boundary and
 					// hand the next save to that instead.
 					// While drawing, the click is Geoman's too: it becomes a snapped vertex.
-					if (this.placing || this.map.pm.globalDrawModeEnabled()) {
+					if (this.mode !== null) {
 						return
 					}
 

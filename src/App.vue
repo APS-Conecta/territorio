@@ -31,10 +31,10 @@
 								@openTaxonomyDrawer="showTaxonomyDrawer = true" />
 
 							<DrawSectorButton
-								:isDrawing="isDrawingSector"
+								:isDrawing="mapMode === 'drawing'"
 								@drawSector="toggleDrawSector"
 								@drawArea="toggleDrawCustomArea"
-								@cancelDraw="cancelDrawSector" />
+								@cancelDraw="setMapMode(null)" />
 						</div>
 					</div>
 
@@ -58,12 +58,12 @@
 							:draftColour="draft?.colour ?? null"
 							:draftSubcategoryId="draft?.subcategoryId ?? null"
 							:draftName="draft?.name ?? ''"
-							:placing="placing"
+							:mode="mapMode"
 							@select="select"
 							@mapClick="placeDraft"
 							@draw="startBoundary"
 							@reshape="reshapeDraft"
-							@drawModeChange="isDrawingSector = $event" />
+							@drawModeChange="onDrawModeChange" />
 					</div>
 
 					<!-- 408px Left Docked Panel (Collapsible Google Maps Left Sheet) -->
@@ -354,7 +354,9 @@ export default {
 			// own box).
 			omniboxQuery: '',
 			showTaxonomyDrawer: false,
-			isDrawingSector: false,
+			// The map's one mode: 'placing', 'drawing' or null for none (#309).
+			// Set through setMapMode(), which leaves the mode before.
+			mapMode: null,
 			drawingBoundary: 'sector',
 			// Read-only and about five thousand rows: markRaw'd where it is set, so
 			// Vue does not wrap every one of them in a Proxy (SearchControl, the
@@ -376,7 +378,7 @@ export default {
 			history: [],
 			selectedId: null,
 			draft: null,
-			// The record form's edit mode, here because `placing` (#194) and
+			// The record form's edit mode, here because `waitingPlace` (#194) and
 			// `draftEditable` (#195) read it. A new record (id null) is editable
 			// without it.
 			editing: false,
@@ -545,16 +547,18 @@ export default {
 		},
 
 		/**
-		 * The next click on the map belongs to the draft rather than to whatever
-		 * it lands on — a Sector or a Unidad Vecinal would otherwise take it to
-		 * select themselves.
+		 * The Place draft waiting for its coordinate, or null. Each new one enters
+		 * placing, where the next click on the map belongs to the draft rather
+		 * than to whatever it lands on — a Sector or a Unidad Vecinal would
+		 * otherwise take it to select themselves.
 		 *
 		 * A Place's draft is waiting for its coordinate while its form is
 		 * editable — new, or after «Editar» (#194).
 		 */
-		placing() {
-			return this.draft !== null && this.draft.geometry === null
+		waitingPlace() {
+			const waiting = this.draft !== null && this.draft.geometry === null
 				&& (this.draft.id === null || this.editing)
+			return waiting ? this.draft : null
 		},
 	},
 
@@ -565,18 +569,29 @@ export default {
 		'draft.id': function() {
 			this.editing = false
 		},
+
+		// By identity: a draft that Esc or a draw took out of placing stays out.
+		waitingPlace(place) {
+			if (place !== null) {
+				this.setMapMode('placing')
+			} else if (this.mapMode === 'placing') {
+				this.setMapMode(null)
+			}
+		},
 	},
 
 	mounted() {
 		this.startPolling()
 		this.prefetchBoundaryStreets()
 		document.addEventListener('visibilitychange', this.onVisibilityChange)
+		document.addEventListener('keydown', this.leaveMapModeOnEscape)
 	},
 
 	beforeUnmount() {
 		clearTimeout(this.searchTimer)
 		this.stopPolling()
 		document.removeEventListener('visibilitychange', this.onVisibilityChange)
+		document.removeEventListener('keydown', this.leaveMapModeOnEscape)
 	},
 
 	methods: {
@@ -835,9 +850,42 @@ export default {
 			this.panelOpen = true
 		},
 
-		cancelDrawSector() {
-			if (this.isDrawingSector && this.$refs.mapComponent) {
-				this.$refs.mapComponent.toggleDrawPolygon()
+		/**
+		 * Enter a map mode, or none with null, leaving the one before (#309).
+		 * Leaving drawing disarms Geoman, whose `pm:drawend` comes back through
+		 * onDrawModeChange.
+		 *
+		 * @param {string|null} mode 'placing', 'drawing' or null
+		 */
+		setMapMode(mode) {
+			if (this.mapMode === 'drawing' && mode !== 'drawing') {
+				this.$refs.mapComponent?.toggleDrawPolygon()
+			}
+			this.mapMode = mode
+		},
+
+		/**
+		 * Geoman's drawing started or ended: by a button, a finished polygon or
+		 * setMapMode().
+		 *
+		 * @param {boolean} drawing whether Geoman is drawing
+		 */
+		onDrawModeChange(drawing) {
+			if (drawing) {
+				this.setMapMode('drawing')
+			} else if (this.mapMode === 'drawing') {
+				this.mapMode = null
+			}
+		},
+
+		/**
+		 * Esc leaves whichever map mode is on (#309).
+		 *
+		 * @param {KeyboardEvent} event the keydown
+		 */
+		leaveMapModeOnEscape(event) {
+			if (event.key === 'Escape' && this.mapMode !== null) {
+				this.setMapMode(null)
 			}
 		},
 
@@ -1221,8 +1269,8 @@ export default {
 		},
 
 		/**
-		 * Clicking the map fills in the open draft's coordinates only while
-		 * `placing`, the same predicate the map's click guards read: a saved Place
+		 * Clicking the map fills in the open draft's coordinates only in placing,
+		 * the map mode the map's click guards read: a saved Place
 		 * in the read-only card is not waiting for one (#194), and a drawn shape has
 		 * no single coordinate — it is edited by dragging its vertices instead.
 		 *
@@ -1231,7 +1279,7 @@ export default {
 		 * @param root0.lon
 		 */
 		placeDraft({ lat, lon }) {
-			if (!this.placing) {
+			if (this.mapMode !== 'placing') {
 				return
 			}
 

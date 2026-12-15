@@ -197,7 +197,7 @@ class Extent {
 
 /**
  * The extent of every record that has a geometry, whatever its Subcategory, or
- * null when none does. The opening view's first rung, so an install opens where
+ * null when none does. The first opening's first rung, so an install opens where
  * its data is. A lone Point answers a zero-size box, which `initialView` refuses.
  *
  * @param features

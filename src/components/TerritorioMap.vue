@@ -45,6 +45,7 @@ import { makeOperable } from '../a11y.js'
 import { addBasemap, OSM_ATTRIBUTION } from '../basemap.js'
 import { initialView } from '../extent.js'
 import { glyphFor } from '../glyphs.js'
+import { keepLastExtent, readLastExtent } from '../lastExtent.js'
 import { diffLayers, pointSignature, shapeSignature } from '../mapdiff.js'
 import { labelOptions, shapeStyle, showsGroundLabels, TILE_INKS } from '../marks.js'
 import { clusterIcon, isApproximate, pinIcon } from '../pins.js'
@@ -264,7 +265,8 @@ export default {
 			zoomOutTitle: 'Alejar',
 		}).addTo(this.map)
 
-		// Open where the live records are (initialView, ADR-0021); while their bounds are
+		// Reopen on this user's last extent (CONTEXT.md "View"). The first time, open
+		// where the live records are (initialView, ADR-0021); while their bounds are
 		// empty or zero-size (a lone Place), on the Comuna extent, otherwise the middle of
 		// the country. Nothing restricts panning afterwards.
 		//
@@ -274,11 +276,16 @@ export default {
 		// map is already gone. Moving the view first means there is nothing to
 		// animate over. The map is created without a view, so this call is also what
 		// gives the layers added below something to join.
-		const { bounds } = initialView({
-			extent: this.comuna.extent,
-			recordBounds: boundsOfRecords(this.features),
-		})
-		this.map.fitBounds(bounds, { padding: [16, 16], animate: false })
+		const last = readLastExtent()
+		if (last) {
+			this.map.setView(last.center, last.zoom, { animate: false })
+		} else {
+			const { bounds } = initialView({
+				extent: this.comuna.extent,
+				recordBounds: boundsOfRecords(this.features),
+			})
+			this.map.fitBounds(bounds, { padding: [16, 16], animate: false })
+		}
 
 		addBasemap(this.map, {
 			attribution: OSM_ATTRIBUTION,
@@ -315,6 +322,8 @@ export default {
 		this.map.on('click', (event) => this.emitMapClick({ lat: event.latlng.lat, lon: event.latlng.lng }))
 
 		this.map.on('zoomend', () => this.updateGroundLabels())
+		// Every pan and zoom after the opening is this user's last extent.
+		this.map.on('moveend', () => keepLastExtent(this.map))
 		this.updateGroundLabels()
 
 		// A Leaflet map sized before its container settles renders grey. Nextcloud

@@ -1,9 +1,6 @@
 <template>
 	<NcAppContentList :style="tileInks">
 		<div class="territorio-list__header">
-			<span class="territorio-list__count">
-				{{ features.length }} {{ features.length === 1 ? 'registro' : 'registros' }}
-			</span>
 			<div class="territorio-list__actions">
 				<NcButton
 					variant="tertiary"
@@ -85,35 +82,60 @@
 			</template>
 		</NcEmptyContent>
 
-		<NcListItem
-			v-for="feature in displayFeatures"
-			:key="feature.id"
-			:name="feature.name"
-			:active="feature.id === selectedId"
-			:forceDisplayActions="false"
-			@click="$emit('select', feature.id)">
-			<template #icon>
-				<span class="territorio-list__swatch" v-bind="markFor(feature)">
-					<NcIconSvgWrapper :svg="glyphOf(feature)" :size="12" />
-				</span>
-			</template>
-			<template #subname>
-				{{ subcategoryLabel(feature) }}<span v-if="feature.geometry === null"> · sin coordenada</span>
-			</template>
-		</NcListItem>
+		<h2 v-if="!showRetired" class="territorio-list__in-view">
+			En esta vista · {{ inView.length }} {{ inView.length === 1 ? 'lugar' : 'lugares' }}
+		</h2>
+		<!-- Rows render a page at a time, as the end of the list comes into sight. -->
+		<template v-for="entry in entries.slice(0, shown)" :key="entry.key">
+			<NcButton
+				v-if="entry.category"
+				class="territorio-list__category"
+				variant="tertiary"
+				alignment="start"
+				wide
+				:aria-expanded="!folded.includes(entry.category.slug)"
+				@click="fold(entry.category.slug)">
+				<template #icon>
+					<NcIconSvgWrapper :path="folded.includes(entry.category.slug) ? mdiChevronRight : mdiChevronDown" />
+				</template>
+				{{ entry.category.label }} · {{ entry.category.features.length }}
+			</NcButton>
+			<NcListItem
+				v-else
+				:name="entry.feature.name"
+				:active="entry.feature.id === selectedId"
+				:forceDisplayActions="false"
+				@click="$emit('select', entry.feature.id)">
+				<template #icon>
+					<span class="territorio-list__swatch" v-bind="markFor(entry.feature)">
+						<NcIconSvgWrapper :svg="glyphOf(entry.feature)" :size="12" />
+					</span>
+				</template>
+				<template #subname>
+					{{ subcategoryLabel(entry.feature) }}<span v-if="entry.feature.geometry === null"> · sin coordenada</span>
+				</template>
+			</NcListItem>
+		</template>
+		<div ref="more" class="territorio-list__more" />
 	</NcAppContentList>
 </template>
 
 <script>
+import { mdiChevronDown, mdiChevronRight } from '@mdi/js'
 import NcAppContentList from '@nextcloud/vue/components/NcAppContentList'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
+import { intersectsArea } from '../areaGeometry.js'
 import { sortAssets } from '../assets.js'
 import { glyphFor } from '../glyphs.js'
 import { swatchFor, TILE_INKS } from '../marks.js'
 import { colourOf, indexSubcategories, isSectorSubcategory } from '../taxonomy.js'
+
+// Entries drawn per page: more than any screen holds, so one page fills it.
+const PAGE = 100
+const UNKNOWN = 'Clasificación desconocida'
 
 export default {
 	name: 'FeatureList',
@@ -130,13 +152,23 @@ export default {
 		// only while the retired list is the one on screen.
 		retiredFailed: { type: Boolean, default: false },
 		sectorId: { type: [String, Number], default: '' },
+		// The View's extent, { south, west, north, east }: what the map shows.
+		extent: { type: Object, default: null },
 	},
 
 	emits: ['select', 'create', 'retry', 'update:showRetired', 'update:sectorId'],
 
+	setup() {
+		return { mdiChevronDown, mdiChevronRight }
+	},
+
 	data() {
 		return {
 			sortCriteria: 'name:asc',
+			// The slugs of the Categories whose rows are hidden.
+			folded: [],
+			// How many entries are drawn so far.
+			shown: PAGE,
 			// Bound on the root, so each swatch's glyph wears the pin's ink (marks.js).
 			tileInks: TILE_INKS,
 		}
@@ -155,6 +187,53 @@ export default {
 			const [sortBy, sortOrder] = this.sortCriteria.split(':')
 			return sortAssets(this.features, { sortBy, sortOrder })
 		},
+
+		/** The live Features that intersect the View's extent. */
+		inView() {
+			if (this.extent === null) {
+				return []
+			}
+			const { south, west, north, east } = this.extent
+			const onScreen = { type: 'Polygon', coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]] }
+			return this.displayFeatures.filter((feature) => intersectsArea(feature.geometry, onScreen))
+		},
+
+		/** The Features in view under each Category, in the taxonomy's order. */
+		categories() {
+			const categories = new Map(this.taxonomy.map(({ slug, label }) => [slug, { slug, label, features: [] }]))
+			this.inView.forEach((feature) => {
+				const slug = this.subcategories.get(feature.subcategoryId)?.categorySlug ?? ''
+				if (!categories.has(slug)) {
+					categories.set(slug, { slug, label: UNKNOWN, features: [] })
+				}
+				categories.get(slug).features.push(feature)
+			})
+			return [...categories.values()].filter(({ features }) => features.length > 0)
+		},
+
+		/** What the list draws: a heading per Category and its rows, or the Retired records. */
+		entries() {
+			if (this.showRetired) {
+				return this.displayFeatures.map((feature) => ({ key: feature.id, feature }))
+			}
+			return this.categories.flatMap((category) => [
+				{ key: `category-${category.slug}`, category },
+				...(this.folded.includes(category.slug) ? [] : category.features.map((feature) => ({ key: feature.id, feature }))),
+			])
+		},
+	},
+
+	mounted() {
+		this.observer = new IntersectionObserver(([end]) => {
+			if (end.isIntersecting && this.shown < this.entries.length) {
+				this.shown += PAGE
+			}
+		})
+		this.observer.observe(this.$refs.more)
+	},
+
+	unmounted() {
+		this.observer.disconnect()
 	},
 
 	methods: {
@@ -181,7 +260,11 @@ export default {
 		 * @param feature
 		 */
 		subcategoryLabel(feature) {
-			return this.subcategories.get(feature.subcategoryId)?.label ?? 'Clasificación desconocida'
+			return this.subcategories.get(feature.subcategoryId)?.label ?? UNKNOWN
+		},
+
+		fold(slug) {
+			this.folded = this.folded.includes(slug) ? this.folded.filter((folded) => folded !== slug) : [...this.folded, slug]
 		},
 
 		/**
@@ -221,9 +304,16 @@ export default {
 	align-items: center;
 }
 
-.territorio-list__count {
+.territorio-list__in-view {
+	margin: 0;
+	padding: 8px 12px 4px;
 	color: var(--color-text-maxcontrast);
-	font-size: 0.9em;
+	font-size: var(--default-font-size);
+	font-weight: bold;
+}
+
+.territorio-list__more {
+	min-height: 1px;
 }
 
 .territorio-list__swatch {

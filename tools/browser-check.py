@@ -43,6 +43,7 @@ import unicodedata
 import uuid
 import zipfile
 import zlib
+from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -79,6 +80,8 @@ RUN = uuid.uuid4().hex[:6]
 # The redesign check's own token, so what it seeds is not found by the later checks
 # that search the list for RUN and count exactly this run's records.
 REDESIGN = uuid.uuid4().hex[:6]
+# The in-view checks' own token, for the same reason (#313).
+IN_VIEW = uuid.uuid4().hex[:6]
 
 # `--only redesign` runs the topbar check alone, which is the quick one, and
 # `--only extent` the opening-view checks alone and `--only tiles` the basemap checks
@@ -199,6 +202,12 @@ def log_in(page, user=USER, password=PASSWORD):
     page.fill("#password", password)
     page.click('button[type="submit"]')
     page.wait_for_url(f"{BASE}/apps/territorio/**", timeout=30_000)
+
+
+def _reload_map(page):
+    """Reload the page and wait until the map canvas is drawn."""
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
 
 
 def console_errors(page):
@@ -362,8 +371,7 @@ OSM_BANNER = "No se pudo cargar el fondo de mapa"
 def _settled_tile_requests(page, tiles):
     """Reload, wait for a tile to paint and the view to settle, and return the requests since."""
     first = len(tiles)
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_function(TILE_PAINTED, timeout=10_000, polling=500)
     page.wait_for_timeout(1500)
 
@@ -830,8 +838,7 @@ def the_map_opens_on_the_comuna_extent(page, tiles, failures):
 
     first = len(tiles)
     page.route("**/apps/territorio/", _serves_no_records, times=1)
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     try:
         page.wait_for_function(TILE_PAINTED, timeout=10_000, polling=500)
     except PlaywrightTimeout:
@@ -1210,8 +1217,7 @@ def the_locate_control_can_ask_where_the_person_is(page, errors, failures):
     # the map to zoom 16, and every check below clicks canvas pixels where the
     # install's own view puts things.
     page.context.clear_permissions()
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_timeout(1000)
 
 
@@ -1248,12 +1254,9 @@ def _opening_view(page):
 
 def _move_the_map(page, arrow):
     """Zoom in, then pan a long keyboard step; the view left. After `_opening_view`."""
-    seen = len(_views(page))
-    page.locator(".leaflet-control-zoom-in").click()
-    settles(page, lambda: len(_views(page)) == seen + 1)
+    _moved(page, lambda: page.locator(".leaflet-control-zoom-in").click())
     page.locator(".leaflet-container").focus()
-    page.keyboard.press(f"Shift+{arrow}")
-    settles(page, lambda: len(_views(page)) == seen + 2)
+    _moved(page, lambda: page.keyboard.press(f"Shift+{arrow}"))
     return _last_view(page)
 
 
@@ -1270,13 +1273,19 @@ def _opens_on(view, served):
     return bool(view and served) and _contains(view, served)
 
 
-def _served_bounds(page):
-    """The bounds of the live records the Registry serves, keyed like a view."""
-    live = [f["geometry"] for f in registry_features(page) if not f["retired"]]
-    positions = re.findall(r"\[(-?[\d.]+), (-?[\d.]+)", json.dumps(live))
+def _bounds_of(geometries):
+    """The box around GeoJSON geometries, keyed like a view; None without a position."""
+    positions = re.findall(r"\[(-?[\d.]+), (-?[\d.]+)", json.dumps(geometries))
     if not positions:
         return None
     return _extent({"coordinates": [[[float(n) for n in p] for p in positions]]})
+
+
+def _served_bounds(page):
+    """The bounds of the live records the Registry serves, keyed like a view."""
+    return _bounds_of(
+        [f["geometry"] for f in registry_features(page) if not f["retired"]]
+    )
 
 
 def _centre(view):
@@ -1426,12 +1435,13 @@ def largest(shapes):
 
 def rows_holding(page, text):
     """The list's rows that hold `text`. The search box leaves the list alone (#303),
-    so a check finds its record among every row Capas lets through."""
+    so a check finds its record among the Features in view (#313) that Capas lets through."""
     return page.locator(ROWS).filter(has_text=text)
 
 
 def open_row(page, text):
     """Open the first list row holding `text` as a form."""
+    bring_into_the_list(page, text)
     rows_holding(page, text).first.click()
     settles(page, lambda: page.locator(SHEET).count() > 0)
     edit(page)
@@ -1544,11 +1554,28 @@ def draw_a_sector(page, name, failures, colour="#16a34a", save_it=True):
     # Drawn on empty ground: see hide_divisions() for why, and why once at
     # start-up was not enough. Restored in the `finally` below, because every
     # check after this one reads a list that Capas filters.
+    centre_on_the_runs_places(page, failures)
     hidden = hide_divisions(page)
     try:
         return _draw(page, name, failures, colour, save_it)
     finally:
         show_divisions(page, hidden)
+
+
+def centre_on_the_runs_places(page, failures):
+    """Fly the map to this run's Places through the search box, as a person would.
+
+    The list holds the Features in view (#313): a record placed by clicking away from
+    the run's Places would leave the list at every zoom that shows them.
+    """
+    place = f"Plaza del Navegador {RUN}"
+    titles, problem = _omnibox_pick(page, place, place)
+    if problem:
+        failures.append(
+            f"the map could not fly to {place!r}: {problem} (offered {titles})"
+        )
+    dismiss(page)
+    page.locator(SEARCH).fill("")
 
 
 def clear_ground(page, canvas):
@@ -1772,9 +1799,8 @@ def a_save_that_lands_after_leaving_the_record_still_lists_it(page, failures):
         ):
             release()
 
-        if not settles(
-            page, lambda: rows_holding(page, name).count() > 0, timeout=1_500
-        ):
+        # The change feed is still held, so only the POST's answer can list it.
+        if not bring_into_the_list(page, name):
             failures.append(
                 f"{name!r} saved after its record was left is not in the list (#198)"
             )
@@ -2562,8 +2588,8 @@ def a_pin_opens_its_record_while_a_place_card_is_open(page, failures):
     title = page.locator(".territorio-detail__place-title")
     try:
         page.locator(SEARCH).fill(f"Pin {RUN}")
-        page.wait_for_timeout(700)
         row = page.locator(ROWS).filter(has=page.get_by_text(names[0], exact=True))
+        zoom_out_until(page, lambda: row.count() == 1)
         if row.count() != 1:
             failures.append(
                 f"{names[0]!r} is not in the list, so the read-only card pin check could not run"
@@ -2739,6 +2765,29 @@ def settles(page, predicate, timeout=15_000):
     return predicate()
 
 
+def _listed_names(page):
+    """The names on the list's rows, top to bottom."""
+    return [row.inner_text().splitlines()[0] for row in page.locator(ROWS).all()]
+
+
+def zoom_out_until(page, listed):
+    """The list holds the Features in view (#313): zoom out, as a person would, until it holds what is wanted."""
+    zoom_out = page.locator(".leaflet-control-zoom-out")
+    # Down to the least zoom if need be: a record opened at zoom 17 can sit more
+    # than six steps out from the one wanted.
+    while not settles(page, listed, timeout=1_500):
+        # At the least zoom Leaflet disables «Alejar»: wait there instead of clicking it.
+        if zoom_out.get_attribute("aria-disabled") == "true":
+            return settles(page, listed)
+        zoom_out.click()
+    return True
+
+
+def bring_into_the_list(page, text):
+    """Zoom out until a list row holds `text`; whether one does."""
+    return zoom_out_until(page, lambda: rows_holding(page, text).count() > 0)
+
+
 def painted(page):
     """Wait two frames: whatever a click set off has rendered by then."""
     page.evaluate(
@@ -2823,7 +2872,7 @@ def an_import_keeps_lookalikes_apart(page, failures):
     dismiss(page)
     page.wait_for_timeout(800)
 
-    if not settles(page, lambda: rows_holding(page, token).count() == 2):
+    if not zoom_out_until(page, lambda: rows_holding(page, token).count() == 2):
         failures.append(
             f"importing two records at one coordinate left {rows_holding(page, token).count()} in the list, expected 2",
         )
@@ -2933,8 +2982,7 @@ def exports_ask_for_a_password_only_when_earned(page, failures):
         failures.append(
             "a contact-bearing export did not ask for the password (ADR-0006)"
         )
-        page.reload(wait_until="domcontentloaded")
-        page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+        _reload_map(page)
     else:
         # Answered rather than dismissed, so the rest of the criterion — the file
         # carries the contacts, and the export is recorded — can be checked at
@@ -2956,8 +3004,7 @@ def exports_ask_for_a_password_only_when_earned(page, failures):
     # Reloaded before carrying on. Nextcloud's confirmation dialog belongs to the
     # server, not to this app, and whatever it leaves behind — an overlay, a
     # focus trap — is not this check's to unpick by guessing at its markup.
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_timeout(1000)
     page.locator(SEARCH).fill(contact)
     page.wait_for_timeout(600)
@@ -3078,8 +3125,7 @@ def an_export_of_osm_data_names_the_licence(page, failures):
         )
         return
 
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_timeout(1500)
 
     # Assert the record reached the Registry before asking what an export of it
@@ -3157,8 +3203,7 @@ def the_export_offers_the_live_set_with_retirados_on(page, failures):
     # Both names carry «Exportable» and the run stamp, so one search matches the
     # retired record in the list and the live record the export must still offer.
     page.locator(SEARCH).fill(f"Exportable {RUN}")
-    page.wait_for_timeout(600)
-    if not settles(page, lambda: page.locator(ROWS).count() > 0):
+    if not bring_into_the_list(page, gone):
         failures.append(
             "the retired record was not listed under «Ver retirados», so the export check did not run",
         )
@@ -3274,7 +3319,7 @@ def retire_the_runs_record(page, name):
     harmless; a boundary is not.
     """
     to_list(page)
-    if rows_holding(page, name).count() == 0:
+    if not bring_into_the_list(page, name):
         return
 
     open_row(page, name)
@@ -3332,7 +3377,7 @@ def reclaim_the_runs_category(page, category, *names):
                     timeout=6_000,
                 )
 
-        if rows_holding(page, name).count() == 0:
+        if not bring_into_the_list(page, name):
             # Absent from the active list: retired, or gone with a crashed run.
             # Retired must be restored first — the Guardar group is hidden while
             # the record is retired, and restoring closes the draft, so the
@@ -3368,7 +3413,7 @@ def reclaim_the_runs_category(page, category, *names):
             )
             page.wait_for_timeout(400)
 
-            if rows_holding(page, name).count() == 0:
+            if not bring_into_the_list(page, name):
                 continue  # the restore never landed; leave it for instance-clean
 
         # Reclassified through the door the refusal sentence itself names
@@ -3405,7 +3450,7 @@ def reclaim_the_runs_category(page, category, *names):
 
 def open_the_runs_sector(page, failures):
     """Open this run's own Sector."""
-    if rows_holding(page, f"Sector Navegador {RUN}").count() == 0:
+    if not bring_into_the_list(page, f"Sector Navegador {RUN}"):
         failures.append(f"'Sector Navegador {RUN}' is not in the list to edit")
         return False
 
@@ -3496,20 +3541,26 @@ def stored_times_are_shown_in_local_time(page, failures):
     if not settles(page, lambda: rows.count() > 0, timeout=10_000):
         failures.append("the Importar dialog lists no batch to read a time off (#211)")
     else:
-        batches = page.evaluate(
-            """async () => {
-                const response = await fetch(
-                    '/index.php/apps/territorio/import/batches',
-                    { headers: { requesttoken: window.OC.requestToken } },
-                )
-                return await response.json()
-            }""",
-        )
         says(
-            "the newest Import batch", rows.first.inner_text(), batches[0]["startedAt"]
+            "the newest Import batch",
+            rows.first.inner_text(),
+            _import_batches(page)[0]["startedAt"],
         )
     dismiss(page)
     page.wait_for_timeout(400)
+
+
+def _import_batches(page):
+    """The Import batches the Importar dialog lists, newest first."""
+    return page.evaluate(
+        """async () => {
+            const response = await fetch(
+                '/index.php/apps/territorio/import/batches',
+                { headers: { requesttoken: window.OC.requestToken } },
+            )
+            return await response.json()
+        }""",
+    )
 
 
 def an_imported_sector_reaches_the_registry(page, failures):
@@ -3555,8 +3606,7 @@ def an_imported_sector_reaches_the_registry(page, failures):
         skip("could not import a Sector through occ; the division check has no Sector")
         return
 
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_timeout(1500)
 
     stored = registry_feature(page, name)
@@ -3625,6 +3675,10 @@ def search_narrows_everything(page, failures):
     """
     box = page.locator(SEARCH)
     before = _list_and_pins(page)
+    # What Capas alone selects: the Tabla before any search.
+    _pane(page, "Tabla")
+    unsearched = len(_tabla_table(page)["rows"])
+    _pane(page, "Mapa")
 
     def tabla_after(typed, expected, what):
         box.fill(typed)
@@ -3674,13 +3728,13 @@ def search_narrows_everything(page, failures):
     ):
         failures.append("an empty search result said nothing")
 
-    # Clearing restores exactly what Capas alone selects: the list's set.
+    # Clearing restores exactly what Capas alone selects.
     box.fill("")
     if not settles(
-        page, lambda: len(_tabla_table(page)["rows"]) == before[0], timeout=5_000
+        page, lambda: len(_tabla_table(page)["rows"]) == unsearched, timeout=5_000
     ):
         failures.append(
-            f"clearing left the Tabla at {len(_tabla_table(page)['rows'])} rows, not the list's {before[0]}"
+            f"clearing left the Tabla at {len(_tabla_table(page)['rows'])} rows, not the {unsearched} it drew before the search"
         )
     _pane(page, "Mapa")
 
@@ -3801,6 +3855,10 @@ def the_tabla_reads_the_registry(page, failures):
     # that clicking a row OPENS one would then be true before it clicked: the
     # sidebar is already there, holding somebody else's name.
     dismiss(page)
+
+    # Datos holds the Features in view (#313): a Sector among them, or unticking
+    # Sector below leaves Datos as it was.
+    bring_into_the_list(page, f"Sector Navegador {RUN}")
 
     # This run's records and nothing else, so what follows is exact rather than
     # "whatever the instance has accumulated".
@@ -5249,8 +5307,7 @@ def a_cluster_says_what_is_under_it(page, failures):
     # Back to the view every later check was written against: this one zoomed in
     # to open the cluster, and a reload is what restores the comuna fit.
     _whole_map(page)
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_timeout(1000)
 
     for name in (
@@ -5333,8 +5390,7 @@ def a_sector_can_be_reached_and_opened_with_the_keyboard(page, failures):
     #
     # A reload also starts this check from stored data rather than from the draw
     # that just happened, which is the state every other visit to the map is in.
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_timeout(1500)
 
     # From the Registry, so the name this check compares against is the one the
@@ -5580,7 +5636,7 @@ def a_dragged_vertex_stays_with_its_own_record(page, failures):
         )
         return
 
-    if rows_holding(page, sector).count() == 0:
+    if not bring_into_the_list(page, sector):
         skip(
             "this run's Sector was not in the list, so the vertex-drag check did not run"
         )
@@ -5648,7 +5704,7 @@ def cancelling_an_edit_restores_the_stored_place(page, failures):
     failure, so a red run never presses «Guardar» on the cancelled name.
     """
     name = f"Plaza del Navegador {RUN}"
-    if rows_holding(page, name).count() == 0:
+    if not bring_into_the_list(page, name):
         failures.append(f"{name!r} is not in the list to edit (#195)")
         return
 
@@ -5764,7 +5820,7 @@ def a_read_only_sector_has_no_vertex_handles(page, failures):
     becomes editable.
     """
     name = f"Sector Navegador {RUN}"
-    if rows_holding(page, name).count() == 0:
+    if not bring_into_the_list(page, name):
         failures.append(f"{name!r} is not in the list to open (#195)")
         return
 
@@ -5871,8 +5927,7 @@ def a_division_renders_as_a_division(page, failures):
         )
         return
 
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_timeout(1500)
 
     # The Registry first: a shape drawn correctly for a record that is not there
@@ -5914,8 +5969,7 @@ def a_division_renders_as_a_division(page, failures):
     # several levels in to cross the threshold, and every later check that
     # clicks the canvas is written against the view the app opens on — which is
     # measured from the live records, one of which just went away.
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_timeout(1200)
 
 
@@ -6095,7 +6149,7 @@ def _the_list_draws_a_ring_and_the_form_offers_a_colour(page, uv, sector, failur
         (uv, "dashed", False),
         (sector, "solid", True),
     ):
-        if rows_holding(page, name).count() == 0:
+        if not bring_into_the_list(page, name):
             failures.append(
                 f"{name!r} is not in the list, so its swatch was not checked (#29)"
             )
@@ -6813,8 +6867,7 @@ def the_centre_button_brings_the_record_into_view(page, failures):
     )
 
     try:
-        page.reload(wait_until="domcontentloaded")
-        page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+        _reload_map(page)
         if not page.evaluate(VIEW_RECORDER):
             failures.append(
                 "the page has no window.L, so nothing could read where «Centrar» took the map"
@@ -6825,7 +6878,7 @@ def the_centre_button_brings_the_record_into_view(page, failures):
         for name, box, landed in records:
             to_list(page)
             rows = rows_holding(page, name)
-            if not settles(
+            if not zoom_out_until(
                 page,
                 lambda rows=rows, name=name: (
                     rows.count() > 0 and name in rows.first.inner_text()
@@ -6888,8 +6941,7 @@ def the_centre_button_brings_the_record_into_view(page, failures):
         retire_the_runs_record(page, sector)
         retire_the_runs_record(page, unidad)
         # The reload also resets the search and the Capas toggles: a View is per session.
-        page.reload(wait_until="domcontentloaded")
-        page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+        _reload_map(page)
 
 
 def _contrast(front, back):
@@ -7066,8 +7118,7 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
                 f"could not import {name!r}; that shape's above-the-fold measurement is unchecked"
             )
 
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_timeout(1200)
     # The Unidad Vecinal is only in the list while its division is shown, and
     # main() turns that toggle off before anything draws.
@@ -7086,7 +7137,7 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
         page.wait_for_timeout(400)
 
         for name in opened:
-            if rows_holding(page, name).count() == 0:
+            if not bring_into_the_list(page, name):
                 failures.append(
                     f"{name!r} is not in the list to open at {width}x{height} (#35)"
                 )
@@ -8986,8 +9037,7 @@ def the_redesigned_controls_work(page, errors, failures):
         )
         return
 
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_selector(SEARCH, timeout=10_000)
     if not page.evaluate(VIEW_RECORDER):
         failures.append(
@@ -9103,17 +9153,19 @@ def the_redesigned_controls_work(page, errors, failures):
             )
 
     # Choosing a Boundary feature narrows the Tabla alone (#303): on the same view, the
-    # list's rows and the map's pins stay what the empty box showed.
+    # list's rows and the map's pins stay what the empty box showed. The list holds the
+    # Features in view (#313): out from the Boundary feature until it lists this run's Place.
     to_list(page)
-    rows = page.locator(ROWS)
     page.locator(SEARCH).fill("")
-    if not settles(page, lambda: rows.count() > 0, timeout=5_000):
-        failures.append("emptying the search box left the list empty")
+    if not bring_into_the_list(page, place):
+        failures.append(f"zooming out from {street!r} never listed {place!r}")
     before = _list_and_pins(page)
     _, problem = _omnibox_pick(page, street, street, nth=1)
     if problem:
         failures.append(f"Omnibox, picking the Boundary feature again: {problem}")
     else:
+        # The pick flies back to the Boundary feature; the same zoom out lands on the same View.
+        bring_into_the_list(page, place)
         _narrows_the_tabla_alone(page, failures, street, before)
 
     # Focus stays in the box while the arrows move the highlight, so a screen reader hears
@@ -9275,8 +9327,7 @@ def the_redesigned_controls_work(page, errors, failures):
 
     # --- «Capas» ---
     # On a fresh page: an open record keeps its handles, and they are no pin.
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_selector(LAYERS_BUTTON, timeout=10_000)
     corner = page.locator(".leaflet-top.leaflet-right > .leaflet-control").evaluate_all(
         "(controls) => controls.map((control) => control.className)"
@@ -9591,8 +9642,7 @@ def the_map_controls_wear_the_theme(page, failures):
             failures,
         )
         draw.click()
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
 
 
 # The live sheet of the ODS template, by its header cells (OdsAssets::COLUMNS).
@@ -9682,8 +9732,7 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
             "the panels' theme check could not import its record through occ"
         )
         return
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     wear_the_stand_in_theme(page)
     theme = STAND_IN_THEME
     surface, ink = theme["--color-main-background"], theme["--color-main-text"]
@@ -9698,7 +9747,7 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
     history = re.compile(r"/apps/territorio/features/\d+/history")
     with expected_console_errors(errors, 500):
         page.route(history, lambda route: route.fulfill(status=500, body="{}"))
-        settles(page, lambda: rows_holding(page, name).count() == 1, timeout=5_000)
+        zoom_out_until(page, lambda: rows_holding(page, name).count() == 1)
         _wears(
             page,
             {
@@ -9926,8 +9975,7 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
         timeout=5_000,
     ):
         failures.append("«Cerrar» did not close the taxonomy drawer")
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
 
 
 def an_ods_import_is_reviewed_before_it_writes(page, failures):
@@ -10014,8 +10062,7 @@ def an_ods_import_is_reviewed_before_it_writes(page, failures):
     missing = [record for record in (ready, corrected) if record not in stored]
     if missing:
         failures.append(f"the reviewed ODS import did not write {missing}")
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
 
 
 def registered_assets(page):
@@ -10090,8 +10137,7 @@ def analytics_has_its_own_filters(page, failures):
         failures.append("Analytics fixtures could not be saved to the Registry")
         return
 
-    page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    _reload_map(page)
     page.wait_for_timeout(500)
     stored = [
         record
@@ -10214,12 +10260,12 @@ def analytics_has_its_own_filters(page, failures):
             failures.append(
                 "«Ver en el mapa» left a query in the search box that the list does not apply"
             )
-        if (
-            page.locator(ROWS).count() != 1
-            or token not in page.locator(ROWS).first.inner_text()
-        ):
+        # A record without a coordinate is in no View (#313): the Tabla holds the selection.
+        _pane(page, "Tabla")
+        drawn = [row["name"] for row in _tabla_table(page)["rows"]]
+        if len(drawn) != 1 or token not in drawn[0]:
             failures.append(
-                "explicit Analytics transfer did not replace the map/list selection"
+                f"explicit Analytics transfer did not replace the map/Tabla selection: {drawn}"
             )
         _pane(page, "Análisis")
         if total() != 1:
@@ -10268,8 +10314,7 @@ def analytics_has_its_own_filters(page, failures):
             lambda route: _serve_records(route, orphan),
             times=1,
         )
-        page.reload(wait_until="domcontentloaded")
-        page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+        _reload_map(page)
         _pane(page, "Análisis")
         offered = {}
 
@@ -10289,8 +10334,7 @@ def analytics_has_its_own_filters(page, failures):
             failures.append(
                 "«Dentro de» put two Zones of two Subcategories the taxonomy lacks in one group"
             )
-        page.reload(wait_until="domcontentloaded")
-        page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+        _reload_map(page)
         _pane(page, "Mapa")
         _a_places_sector_is_its_stored_assignment(page, token, stored, failures)
         page.locator(SEARCH).fill("")
@@ -10309,8 +10353,7 @@ def analytics_has_its_own_filters(page, failures):
                 failures.append(
                     f"Analytics fixture retirement failed: {record['id']} HTTP {status}"
                 )
-        page.reload(wait_until="domcontentloaded")
-        page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+        _reload_map(page)
 
 
 def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
@@ -10371,6 +10414,232 @@ def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
         failures.append("the Farmacia's details did not name its stored Sector")
     dismiss(page)
     pick.select_option("")
+
+
+def _seed_places(page, dataset, places):
+    """Import (name, lon, lat, category) Places as one Import batch through occ; its id, or None."""
+    geojson = json.dumps(
+        {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "id": f"{dataset}-{n}",
+                        "name": name,
+                        "category": category and category[0],
+                        "subcategory": category and category[1],
+                    },
+                    "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                }
+                for n, (name, lon, lat, category) in enumerate(places)
+            ],
+        }
+    )
+    if not import_dataset(geojson, dataset, boundary=False):
+        return None
+    newest = _import_batches(page)[0]
+    return newest["id"] if newest["created"] == len(places) else None
+
+
+def _undo_batch(page, batch, failures):
+    """Undo an Import batch through the route «Deshacer» calls: its Places are Retired."""
+    status = page.evaluate(
+        """async (id) => (await fetch(`/index.php/apps/territorio/import/${id}/revert`, {
+            method: 'POST',
+            headers: { requesttoken: window.OC.requestToken },
+        })).status""",
+        batch,
+    )
+    if status != 200:
+        failures.append(
+            f"undoing Import batch {batch} answered {status}: its Places stay live"
+        )
+
+
+@contextmanager
+def _at_seeded_places(page, dataset, places, failures):
+    """Import `places`, reload and fly to the first from the search box; undo the batch after.
+
+    Yields whether the map got there, with VIEW_RECORDER reading every View since.
+    """
+    batch = _seed_places(page, dataset, places)
+    if batch is None:
+        failures.append(f"could not import the Dataset {dataset!r} through occ (#313)")
+        yield False
+        return
+    try:
+        _reload_map(page)
+        name = places[0][0]
+        problem = "the page has no window.L, so nothing could read the View"
+        if page.evaluate(VIEW_RECORDER):
+            _, problem = _omnibox_pick(page, name, name)
+            dismiss(page)
+        if problem:
+            failures.append(
+                f"{name!r} could not be reached from the search box: {problem}"
+            )
+        yield problem is None
+    finally:
+        _undo_batch(page, batch, failures)
+
+
+def _moved(page, act):
+    """Do `act`, then wait for the map's next moveend."""
+    seen = len(_views(page))
+    act()
+    settles(page, lambda: len(_views(page)) > seen)
+
+
+def _listed_in_view(page):
+    """What the list says: its «En esta vista» line, each Category's count, its row names."""
+    headings = page.locator(".territorio-list__category").all_inner_texts()
+    counts = dict(text.strip().rsplit(" · ", 1) for text in headings)
+    return (
+        page.locator(".territorio-list__in-view").inner_text().strip(),
+        {label: int(count) for label, count in counts.items()},
+        sorted(_listed_names(page)),
+    )
+
+
+def _served_in_view(page):
+    """The same three readings, from what the Registry served inside the map's last View."""
+    view = _last_view(page)
+    labels = {
+        subcategory["id"]: category["label"]
+        for category in served_taxonomy(page)
+        for subcategory in category["subcategories"]
+    }
+    inside = [
+        feature
+        for feature in registry_features(page)
+        if not feature["retired"]
+        and (box := _bounds_of(feature["geometry"])) is not None
+        and _overlaps(view, box)
+    ]
+    counts = Counter(
+        labels.get(f["subcategoryId"], "Clasificación desconocida") for f in inside
+    )
+    said = f"En esta vista · {len(inside)} {'lugar' if len(inside) == 1 else 'lugares'}"
+    return said, dict(counts), sorted(feature["name"] for feature in inside)
+
+
+def the_list_holds_what_is_in_view(page, failures):
+    """#313: the list holds the live Features in the View, under a heading per Category.
+
+    Three Places far from every other record: «Centro» and «Norte», in two Categories, share the
+    first View; «Este» is a pan east. Each View's list is held against what the Registry served
+    inside the bounds VIEW_RECORDER read off Leaflet: the count, each Category's count and the rows.
+    Under Tabla the map is hidden, and the list keeps the last View.
+    """
+    centre, north, east = (
+        f"Vista {place} {IN_VIEW}" for place in ("Centro", "Norte", "Este")
+    )
+    lat, lon = -33.66, -70.30
+    places = [
+        (centre, lon, lat, None),
+        (north, lon, lat + 0.0003, (SEEDED_CATEGORY, SEEDED_SUB)),
+        (east, lon + 0.009, lat, None),
+    ]
+    with _at_seeded_places(page, f"vista-{IN_VIEW}", places, failures) as there:
+        if not there:
+            return
+        first = _served_in_view(page)
+        if not settles(page, lambda: _listed_in_view(page) == first, timeout=5_000):
+            failures.append(
+                f"the list said {_listed_in_view(page)}, the Registry served {first} in the View"
+            )
+
+        _moved(page, lambda: _pane(page, "Tabla"))
+        if _listed_in_view(page) != first:
+            failures.append(
+                f"under Tabla the list said {_listed_in_view(page)}, not {first}"
+            )
+        _moved(page, lambda: _pane(page, "Mapa"))
+
+        # Shift+arrow pans a long keyboard step east, until «Centro» is out of the View.
+        page.locator(".leaflet-container").focus()
+        for _ in range(12):
+            if _last_view(page)["west"] > lon:
+                break
+            _moved(page, lambda: page.keyboard.press("Shift+ArrowRight"))
+        then = _served_in_view(page)
+        if then == first or east not in then[2]:
+            failures.append(f"the pan east served {then}, so the pan was not checked")
+            return
+        if not settles(page, lambda: _listed_in_view(page) == then, timeout=5_000):
+            failures.append(
+                f"after a pan the list said {_listed_in_view(page)}, the Registry served {then}"
+            )
+
+        category = page.locator(".territorio-list__category").first
+        said = category.inner_text()
+        category.click()
+        settles(page, lambda: category.get_attribute("aria-expanded") == "false")
+        if (
+            page.locator(ROWS).filter(has_text=east).count()
+            or category.inner_text() != said
+        ):
+            failures.append(f"folding «{said}» left its rows or changed its count")
+        category.click()
+        if not settles(
+            page, lambda: page.locator(ROWS).filter(has_text=east).count() == 1
+        ):
+            failures.append(f"unfolding «{said}» did not bring {east!r} back")
+
+        page.locator(ROWS).filter(has_text=east).click()
+        title = page.locator(".territorio-detail__place-title")
+        selected = page.locator(f"{PIN}.territorio-pin__dot--selected")
+        if not settles(
+            page,
+            lambda: (
+                selected.count() == 1
+                and title.count() == 1
+                and title.inner_text().strip() == east
+            ),
+        ):
+            failures.append(
+                f"a click on {east!r} in the list did not select it on the map"
+            )
+        dismiss(page)
+
+
+def a_long_list_renders_as_it_scrolls(page, failures):
+    """#313: with 2,000 Places in the View the list draws a page of rows, and more as it scrolls."""
+    lat, lon = -33.68, -70.30
+    places = [
+        (
+            f"Lote {IN_VIEW} {n:04d}",
+            lon + n % 50 * 0.00006,
+            lat + n // 50 * 0.00006,
+            None,
+        )
+        for n in range(2000)
+    ]
+    with _at_seeded_places(page, f"lote-{IN_VIEW}", places, failures) as there:
+        if not there:
+            return
+        served = _served_in_view(page)
+        if len(served[2]) < len(places):
+            failures.append(
+                f"the View holds {len(served[2])} of the 2,000 Places, so nothing was checked"
+            )
+            return
+        line = page.locator(".territorio-list__in-view")
+        if not settles(
+            page, lambda: line.inner_text().strip() == served[0], timeout=5_000
+        ):
+            failures.append(
+                f"the list said {line.inner_text()!r}, the Registry served {served[0]!r}"
+            )
+        drawn = page.locator(ROWS).count()
+        if not 0 < drawn <= len(places) // 10:
+            failures.append(f"with 2,000 Places in view the list drew {drawn} rows")
+        page.locator(".territorio-list__more").evaluate("node => node.scrollIntoView()")
+        if not settles(page, lambda: drawn < page.locator(ROWS).count() < len(places)):
+            failures.append(
+                f"scrolling to the end of the list drew {page.locator(ROWS).count()} rows, after {drawn}"
+            )
 
 
 def main():
@@ -10466,8 +10735,7 @@ def main():
 
         # Reload rather than trust the screen: a record that only exists in the
         # browser's memory looks identical to one that was saved.
-        page.reload(wait_until="domcontentloaded")
-        page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+        _reload_map(page)
 
         for name in (f"Plaza del Navegador {RUN}", f"Sector Navegador {RUN}"):
             if page.get_by_text(name).count() == 0:
@@ -10562,8 +10830,7 @@ def main():
         # bounds: eleven metres is under a pixel there, so the three
         # records are one bubble. Left zoomed in by an earlier check they would
         # each draw their own pin, and the cluster check would measure nothing.
-        page.reload(wait_until="domcontentloaded")
-        page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+        _reload_map(page)
         page.wait_for_timeout(1000)
         run(the_exactitud_is_drawn_on_the_pin, page, failures)
         run(a_cluster_says_what_is_under_it, page, failures)
@@ -10630,6 +10897,8 @@ def main():
             failures,
         )
         occ_import_names_the_formats_it_takes(failures)
+        run(the_list_holds_what_is_in_view, page, failures)
+        run(a_long_list_renders_as_it_scrolls, page, failures)
         # Last of all: it leaves the Comuna chosen, which nothing in the app can unchoose,
         # and its two live Places join the bounds the map opens on.
         run(the_map_opens_on_the_comuna_extent, page, tiles, failures)

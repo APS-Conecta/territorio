@@ -111,7 +111,7 @@ export default {
 		mode: { type: String, default: null },
 	},
 
-	emits: ['select', 'mapClick', 'draw', 'reshape', 'drawModeChange', 'measure'],
+	emits: ['select', 'mapClick', 'draw', 'reshape', 'drawModeChange', 'measure', 'extent'],
 
 	data() {
 		return {
@@ -344,6 +344,8 @@ export default {
 		this.map.on('zoomend', () => this.updateGroundLabels())
 		// Every pan and zoom after the opening is this user's last extent.
 		this.map.on('moveend', () => keepLastExtent(this.map))
+		this.map.on('moveend', () => this.emitExtent())
+		this.emitExtent()
 		this.updateGroundLabels()
 
 		// A Leaflet map sized before its container settles renders grey. Nextcloud
@@ -779,6 +781,17 @@ export default {
 				iconSize: [36, 36],
 				iconAnchor: [18, 18],
 			})
+		},
+
+		/** Tell the list what the map shows: the View's extent (#313). */
+		emitExtent() {
+			// Hidden behind Tabla or Análisis the map has no size: the list keeps the last View.
+			const { x, y } = this.map.getSize()
+			if (x === 0 || y === 0) {
+				return
+			}
+			const shown = this.map.getBounds()
+			this.$emit('extent', { south: shown.getSouth(), west: shown.getWest(), north: shown.getNorth(), east: shown.getEast() })
 		},
 
 		/**

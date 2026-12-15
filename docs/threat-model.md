@@ -39,7 +39,6 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
 | Export: `POST /export`, **`POST /export/contacts`** (`ExportController`) | every logged-in user | contact export: `#[PasswordConfirmationRequired(strict: true)]` plus a log row (ADR-0006, ADR-0012) |
 | Export log: `GET /export/history` (`ExportController::history`) | **admins only** | no `#[NoAdminRequired]`, deliberately (`lib/Controller/ExportController.php:64-68`) |
 | Boundaries: `GET /boundaries`, `GET /boundaries/names`; changes: `GET /changes` | every logged-in user | `#[NoAdminRequired]` |
-| OCS `GET /api/v1/counts`, `/api/v1/features/{id}`, `/api/v1/subcategories/{category}/{subcategory}/features` (`ApiController`) | logged-in users | `#[NoAdminRequired]`, `#[UserRateLimit]` |
 | Admin settings: `PUT /settings/comuna` (`AdminSettingsController`) | **admins only** | no `#[NoAdminRequired]` and no `#[NoCSRFRequired]`, on purpose (see the `AdminSettingsController` class docblock) |
 | CLI `occ territorio:import` (`lib/Command/Import.php`) | server operators | shell access |
 

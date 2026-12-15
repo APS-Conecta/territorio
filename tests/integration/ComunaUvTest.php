@@ -12,7 +12,6 @@ use OCA\Territorio\Domain\Kind;
 use OCA\Territorio\Exception\InvalidImportException;
 use OCA\Territorio\Service\ComunaConfig;
 use OCA\Territorio\Service\ImportService;
-use OCA\Territorio\Service\RegistryService;
 use OCP\IDBConnection;
 use OCP\Server;
 use function Territorio\Tools\Comuna\cutComuna;
@@ -142,23 +141,6 @@ final class ComunaUvTest extends IntegrationTestCase {
 		$this->track();
 
 		self::assertSame(1, $batch->getCreated());
-	}
-
-	/**
-	 * Unidades Vecinales are records, so another app can count them.
-	 *
-	 * A delta, not a total: this runs against an instance somebody has been using,
-	 * and asserting an absolute number would only be measuring how empty the
-	 * database happened to be.
-	 */
-	public function testTheServiceCountsThem(): void {
-		$counted = static fn (): int => Server::get(RegistryService::class)
-			->counts()['categories']['division_territorial']['subcategories']['unidad_vecinal'];
-
-		$before = $counted();
-		$this->import();
-
-		self::assertSame($before + 2, $counted());
 	}
 
 	private function import(): \OCA\Territorio\Db\ImportBatch {

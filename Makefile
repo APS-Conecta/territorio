@@ -15,7 +15,7 @@ DOCKER := docker run --rm -v "$(CURDIR)":/app -v "$(APS)":/aps-common -w /app $(
 COMPOSE := docker compose -f compose.dev.yaml
 OCC := $(COMPOSE) exec --user www-data nextcloud php occ
 
-.PHONY: test test-image test-integration test-js test-browser deps build watch lint lint-js style format notices clean instance-up instance-occ instance-down instance-clean aps-sync aps-drift openapi
+.PHONY: test test-image test-integration test-js test-browser deps build watch lint lint-js style format notices clean instance-up instance-occ instance-down instance-clean aps-sync aps-drift
 
 test-image:
 	docker build -q -f Dockerfile.test -t $(IMG) . >/dev/null
@@ -60,14 +60,9 @@ test-browser:
 # cheap standing check that must fail loudly — exactly what this target is for.
 # It runs on the host, not in $(DOCKER): that image is PHP, and this is Python.
 #
-# tools/openapi is pruned: `make openapi` fetches the extractor and its vendor
-# tree there (gitignored, absent on CI), and that tree's own test fixtures do
-# not parse under PHP 8.3 — so `make lint` failed on every box that had ever
-# regenerated the spec, and passed on every box that had not.
-#
 # Its prerequisite, style, checks the code style first.
 lint: style
-	$(DOCKER) sh -c 'find lib tests tools -path tools/openapi -prune -o -name "*.php" -print0 | xargs -0 -n1 php -l > /dev/null'
+	$(DOCKER) sh -c 'find lib tests tools -name "*.php" -print0 | xargs -0 -n1 php -l > /dev/null'
 	python3 tools/ramp-check.py
 	python3 -I tools/comuna-extents.py --self-test
 
@@ -79,7 +74,7 @@ STYLE := status=0; \
 	vendor/bin/php-cs-fixer check --diff || status=1; \
 	ruff format --check --diff || status=1; \
 	ruff check || status=1; \
-	shellcheck scripts/*.sh tools/*.sh .githooks/pre-commit || status=1; \
+	shellcheck tools/*.sh .githooks/pre-commit || status=1; \
 	exit $$status
 
 style: deps
@@ -105,12 +100,6 @@ build:
 # CI runs it in the js job, right after the drift check that has already built them.
 notices: build
 	tools/notices.sh
-
-# Regenerate openapi.json from ApiController's attributes and docblocks
-# (farmacia's script, adapted). The extractor is fetched into tools/ on first
-# run; the file is committed and never hand-edited.
-openapi:
-	scripts/openapi.sh
 
 watch:
 	npm run watch

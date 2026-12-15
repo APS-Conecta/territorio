@@ -12,6 +12,9 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
   matches a record only on its exact external id. A migration drops the stored pairs, the Feature's
   `merged_into` and the import batch's duplicate count; a record merged before stays Retired with
   its history (#304).
+- The API for other apps: `RegistryService`, its three read-only OCS routes, the generated
+  `openapi.json` and the CI step that compared it with the routes. The routes the app's own page
+  calls stay (#305).
 
 ### Fixed
 

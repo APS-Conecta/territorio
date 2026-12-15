@@ -701,8 +701,8 @@ def _the_blocked_basemap_is_invisible_to_the_app(page, tiles, failures):
 def the_instance_starts_without_a_comuna(page, failures):
     """Whether the instance is the unprovisioned one the gate assumes; says so when it is not.
 
-    A chosen Comuna opens the map on its extent (ADR-0021) and every check below was written
-    for the map opening on the records it seeds. Nothing in the app can unchoose a Comuna, and
+    A chosen Comuna refuses the files of any other comuna, which every import below would
+    trip on. Nothing in the app can unchoose a Comuna, and
     the extent check leaves one chosen, so a second run on the same instance would fail
     somewhere far from the cause. Better to stop here and name it.
     """
@@ -748,8 +748,16 @@ def _tile_corners(url):
     return z, x / n * 360 - 180, lat(y + 1), (x + 1) / n * 360 - 180, lat(y)
 
 
+def _serves_no_records(route):
+    """The app's page as an install with no live records serves it: `[]` in base64."""
+    response = route.fetch()
+    features = r'(id="initial-state-territorio-features" value=")[^"]*'
+    body = re.sub(features, r"\g<1>W10=", response.text())
+    route.fulfill(response=response, body=body)
+
+
 def the_map_opens_on_the_comuna_extent(page, tiles, failures):
-    """With a Comuna chosen, the map opens on its extent (ADR-0021).
+    """With a Comuna chosen, the map opens on the live records served, else on its extent.
 
     Asserted on what the browser asked the tile service for, because that is the one
     thing a map that opened in the right place and one that merely looks right cannot
@@ -778,6 +786,7 @@ def the_map_opens_on_the_comuna_extent(page, tiles, failures):
         return
 
     first = len(tiles)
+    page.route("**/apps/territorio/", _serves_no_records, times=1)
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
     try:
@@ -819,6 +828,22 @@ def the_map_opens_on_the_comuna_extent(page, tiles, failures):
             f"lat {covered[1]:.3f}..{covered[3]:.3f}, which does not contain {name}'s "
             f"centre {centre[1]:.3f}, {centre[0]:.3f}",
         )
+
+    # Served, live records outrank it (#308): read off Leaflet after a zoom in and out.
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    live = [f["geometry"] for f in registry_features(page) if not f["retired"]]
+    positions = re.findall(r"\[(-?[\d.]+), (-?[\d.]+)", json.dumps(live))
+    if not positions or not page.evaluate(VIEW_RECORDER):
+        failures.append("no live record or no window.L to read the opening off")
+        return
+    served = _extent({"coordinates": [[[float(n) for n in p] for p in positions]]})
+    page.locator(".leaflet-control-zoom-in").click()
+    page.locator(".leaflet-control-zoom-out").click()
+    settles(page, lambda: len(page.evaluate("() => window.__territorioViews")) == 2)
+    view = _last_view(page)
+    if not view or not _contains(view, served):
+        failures.append(f"the map opened on {view}, not on the live records {served}")
 
 
 # What the gate wraps to count the GPS. `navigator.geolocation` is what Leaflet's
@@ -918,7 +943,7 @@ def the_locate_control_can_ask_where_the_person_is(page, errors, failures):
     Failed, not skipped, whatever is missing (#141): a `'none'` header, no
     control, no notice — each one is the finding. Runs first, before anything
     pans or draws: each press recentres to zoom 16, and this ends on a
-    reload that puts the view back on the comuna, the way main() does before
+    reload that puts the view back on the live records, the way main() does before
     the cluster checks.
     """
     page.add_init_script(GEOLOCATION_COUNTER)
@@ -5452,8 +5477,8 @@ def a_division_renders_as_a_division(page, failures):
     Subcategoría picker is hidden for a division precisely so nothing is
     reclassified into the cadastre by hand. It is sited away from this
     instance's data and retired on the way out: a live Unidad Vecinal claims
-    every Place it covers (ADR-0008) AND stretches the extent the map opens on,
-    which is measured from exactly these.
+    every Place it covers (ADR-0008) AND, as a live record, stretches the view
+    the map opens on.
     """
     uv = f"UV Navegador {RUN}"
     sector = f"Sector Catastro {RUN}"
@@ -5538,7 +5563,7 @@ def a_division_renders_as_a_division(page, failures):
     # Reload rather than click back out. The label check above zooms the map
     # several levels in to cross the threshold, and every later check that
     # clicks the canvas is written against the view the app opens on — which is
-    # measured from the Unidades Vecinales, one of which just went away.
+    # measured from the live records, one of which just went away.
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
     page.wait_for_timeout(1200)
@@ -5591,8 +5616,10 @@ def _the_ground_label_waits_for_its_zoom(page, uv, failures):
         page.locator(".leaflet-control-zoom-out"),
         page.locator(".leaflet-control-zoom-in"),
     )
+    # Forced: the live records' bounds can open the map at its minimum zoom, where
+    # Leaflet disables «Alejar» and ignores the click.
     for _ in range(4):
-        out.click()
+        out.click(force=True)
         page.wait_for_timeout(250)
 
     if label.first.is_visible():
@@ -9850,8 +9877,8 @@ def main():
             3,
             failures,
         )
-        # Reloaded first, which is what puts the view back on the comuna the
-        # install serves: eleven metres is under a pixel there, so the three
+        # Reloaded first, which is what puts the view back on the live records'
+        # bounds: eleven metres is under a pixel there, so the three
         # records are one bubble. Left zoomed in by an earlier check they would
         # each draw their own pin, and the cluster check would measure nothing.
         page.reload(wait_until="domcontentloaded")

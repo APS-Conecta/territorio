@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CHILE_BOUNDS, initialView } from '../../src/extent.js'
 
 /**
- * Where the map opens: the Comuna extent, then the Unidad Vecinal bounds, then
+ * Where the map opens: the records, the Comuna extent, the Unidad Vecinal bounds, then
  * continental Chile. Every number below is deliberately different from its
  * neighbours (and |south| != |west|) so a south/west or north/east swap changes
  * the answer instead of hiding in a symmetric box.
@@ -32,14 +32,14 @@ describe('initialView precedence', () => {
 			.toEqual({ bounds: RECORDS, source: 'records' })
 	})
 
-	it('prefers the Unidad Vecinal bounds over the records', () => {
+	it('prefers the records over the Unidad Vecinal bounds', () => {
 		expect(initialView({ extent: null, unitBounds: UNITS, recordBounds: RECORDS }))
-			.toEqual({ bounds: UNITS, source: 'units' })
+			.toEqual({ bounds: RECORDS, source: 'records' })
 	})
 
-	it('prefers the Comuna extent over everything else', () => {
+	it('prefers the records over everything else', () => {
 		expect(initialView({ extent: EXTENT, unitBounds: UNITS, recordBounds: RECORDS }))
-			.toEqual({ bounds: EXTENT, source: 'extent' })
+			.toEqual({ bounds: RECORDS, source: 'records' })
 	})
 
 	it('falls back to Chile when it has nothing', () => {

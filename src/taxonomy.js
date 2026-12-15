@@ -182,9 +182,8 @@ export function boundsOf(features, subcategories, slug) {
 
 /**
  * The extent of every record that has a geometry, whatever its Subcategory, or
- * null when none does. The opening view's rung for an install with records but
- * no chosen Comuna and no imported Unidades Vecinales: it should open where its
- * data is. A lone Point answers a zero-size box, which `initialView` refuses.
+ * null when none does. The opening view's first rung, so an install opens where
+ * its data is. A lone Point answers a zero-size box, which `initialView` refuses.
  *
  * @param features
  */

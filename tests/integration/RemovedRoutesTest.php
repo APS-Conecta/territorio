@@ -7,8 +7,6 @@ declare(strict_types=1);
 
 namespace OCA\Territorio\Tests\Integration;
 
-use OCP\Http\Client\IClientService;
-use OCP\Server;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -30,12 +28,7 @@ final class RemovedRoutesTest extends IntegrationTestCase {
 
 	#[DataProvider('removed')]
 	public function testItAnswers404(string $method, string $path): void {
-		$response = Server::get(IClientService::class)->newClient()->request($method, 'http://localhost' . sprintf($path, $this->place('Lugar leído')), [
-			'auth' => ['admin', 'dev'],
-			'headers' => ['OCS-APIRequest' => 'true'],
-			'http_errors' => false,
-			'nextcloud' => ['allow_local_address' => true],
-		]);
+		$response = $this->request($method, sprintf($path, $this->place('Lugar leído')), ['http_errors' => false]);
 
 		self::assertSame(404, $response->getStatusCode());
 		self::assertStringNotContainsString('application/json', $response->getHeader('Content-Type'));

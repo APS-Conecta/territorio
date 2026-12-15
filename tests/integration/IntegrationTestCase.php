@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace OCA\Territorio\Tests\Integration;
 
+use OC\DB\Connection;
+use OC\DB\MigrationService;
 use OCA\Territorio\Db\DatasetMapper;
 use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Db\SubcategoryMapper;
 use OCA\Territorio\Service\FeatureService;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\Http\Client\IClientService;
+use OCP\Http\Client\IResponse;
 use OCP\IDBConnection;
 use OCP\Server;
 use PHPUnit\Framework\TestCase;
@@ -163,5 +167,23 @@ abstract class IntegrationTestCase extends TestCase {
 		$this->created[] = $id;
 
 		return $id;
+	}
+
+	/**
+	 * A request to this instance, signed in as the admin.
+	 *
+	 * @param array<string, mixed> $options further client options, such as `json` or `http_errors`
+	 */
+	protected function request(string $method, string $path, array $options = []): IResponse {
+		return Server::get(IClientService::class)->newClient()->request($method, 'http://localhost' . $path, $options + [
+			'auth' => ['admin', 'dev'],
+			'headers' => ['OCS-APIRequest' => 'true'],
+			'nextcloud' => ['allow_local_address' => true],
+		]);
+	}
+
+	/** Runs one of the app's migration steps, named as `MigrationService::executeStep()` names it. */
+	protected function migrate(string $step): void {
+		(new MigrationService('territorio', Server::get(Connection::class)))->executeStep($step);
 	}
 }

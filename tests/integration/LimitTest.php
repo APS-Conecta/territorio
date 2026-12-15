@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace OCA\Territorio\Tests\Integration;
 
-use OC\DB\Connection;
-use OC\DB\MigrationService;
 use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Exception\InvalidFeatureException;
 use OCA\Territorio\Service\ExportService;
 use OCA\Territorio\Service\FeatureService;
-use OCP\Http\Client\IClientService;
 use OCP\Server;
 
 /** A Sector's Limit: the short text the team types (#306). The geometry is where the line runs. */
@@ -38,11 +35,8 @@ final class LimitTest extends IntegrationTestCase {
 	public function testTheLimitRoundTripsThroughRest(): void {
 		$id = $this->sector('Sector por REST');
 
-		$response = Server::get(IClientService::class)->newClient()->put('http://localhost/index.php/apps/territorio/features/' . $id, [
-			'auth' => ['admin', 'dev'],
-			'headers' => ['OCS-APIRequest' => 'true'],
+		$response = $this->request('PUT', '/index.php/apps/territorio/features/' . $id, [
 			'json' => ['name' => 'Sector por REST', 'subcategoryId' => $this->subcategoryIdBySlug('sector'), 'limit' => self::TEXT],
-			'nextcloud' => ['allow_local_address' => true],
 		]);
 
 		self::assertSame(self::TEXT, json_decode((string)$response->getBody(), true)['limit']);
@@ -103,10 +97,9 @@ final class LimitTest extends IntegrationTestCase {
 		], JSON_UNESCAPED_UNICODE)]);
 		$typed = $this->sector('Sector de ahora', ['limit' => self::TEXT]);
 
-		$migrations = new MigrationService('territorio', Server::get(Connection::class));
-		$migrations->executeStep('002000Date20261215030600');
+		$this->migrate('002000Date20261215030600');
 		// Again: the text the first run wrote is not parts, so nothing changes.
-		$migrations->executeStep('002000Date20261215030600');
+		$this->migrate('002000Date20261215030600');
 
 		self::assertSame('Avenida Vicuña Mackenna, Canal San Carlos, por detrás del colegio', $this->stored($structured)['limit']);
 		self::assertSame(self::TEXT, $this->stored($typed)['limit']);

@@ -5,9 +5,9 @@ work.*
 
 ## Data this repository holds
 
-- **Territorial records:** features, categories, subcategories, boundaries, duplicates, import
+- **Territorial records:** features, categories, subcategories, boundaries, import
   batches, revisions and a change cursor. Tables: `territorio_feature`, `territorio_category`,
-  `territorio_subcategory`, `territorio_dataset`, `territorio_duplicate`, `territorio_import`,
+  `territorio_subcategory`, `territorio_dataset`, `territorio_import`,
   `territorio_revision`, `territorio_cursor` (`lib/Migration/`).
 - **Personal data:** the names, mobile numbers and e-mail addresses of junta de vecinos presidents
   and secretaries — "personal data under Chilean law"
@@ -38,7 +38,6 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
 | Import: `POST /import`, `GET /import/batches`, `POST /import/{id}/revert` (`ImportController`) | every logged-in user | `#[NoAdminRequired]`; parsers `KmlReader` (`LIBXML_NONET`, #153), `CsvReader`, `Kmz` |
 | Export: `POST /export`, **`POST /export/contacts`** (`ExportController`) | every logged-in user | contact export: `#[PasswordConfirmationRequired(strict: true)]` plus a log row (ADR-0006, ADR-0012) |
 | Export log: `GET /export/history` (`ExportController::history`) | **admins only** | no `#[NoAdminRequired]`, deliberately (`lib/Controller/ExportController.php:64-68`) |
-| Duplicates: list, merge, dismiss (`DuplicateController`) | every logged-in user | `#[NoAdminRequired]` |
 | Boundaries: `GET /boundaries`, `GET /boundaries/names`; changes: `GET /changes` | every logged-in user | `#[NoAdminRequired]` |
 | OCS `GET /api/v1/counts`, `/api/v1/features/{id}`, `/api/v1/subcategories/{category}/{subcategory}/features` (`ApiController`) | logged-in users | `#[NoAdminRequired]`, `#[UserRateLimit]` |
 | Admin settings: `PUT /settings/comuna` (`AdminSettingsController`) | **admins only** | no `#[NoAdminRequired]` and no `#[NoCSRFRequired]`, on purpose (see the `AdminSettingsController` class docblock) |

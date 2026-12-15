@@ -71,7 +71,7 @@ class BoundaryService {
 				],
 				$this->features->findBoundariesIn($south, $west, $north, $east),
 			),
-			// Cited minus live, so retired, merged away and never-existed all land
+			// Cited minus live, so retired and never-existed both land
 			// in one answer — the editor has the same thing to say about each.
 			'gone' => array_values(array_diff($cited, $this->features->findLiveAmong($cited))),
 		];
@@ -126,9 +126,7 @@ class BoundaryService {
 	 * ways one row, while two pasajes a kilometre apart stay two.
 	 *
 	 * ponytail: every pair within one name, no grid. La Florida's worst name is
-	 * 128 ways, about eight thousand comparisons; `DuplicateFinder::neighbours()`
-	 * is the grid to reach for if a cadastre ever holds one name thousands of
-	 * times.
+	 * 128 ways, about eight thousand comparisons.
 	 *
 	 * @param non-empty-list<array{name: string, box: BoundingBox}> $ways in id order
 	 * @return list<array{name: string, south: float, west: float, north: float, east: float, count: int}>

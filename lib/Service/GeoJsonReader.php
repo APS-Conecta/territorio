@@ -117,7 +117,7 @@ class GeoJsonReader {
 		$name = $this->text($properties['name'] ?? null) ?? '';
 		if ($name === '') {
 			// Refused rather than imported blank: a nameless row is unfindable in
-			// the list and unidentifiable in the duplicate queue, and importing
+			// the list, and importing
 			// hundreds of them is worse than telling someone the file is wrong.
 			throw new InvalidImportException(sprintf('El feature %d no tiene nombre.', $index + 1));
 		}

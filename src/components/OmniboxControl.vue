@@ -82,16 +82,6 @@
 				@click="$emit('changePane', 'analisis')">
 				Análisis
 			</NcButton>
-			<NcButton
-				role="tab"
-				class="territorio-omnibox__tab"
-				:class="{ 'territorio-omnibox__tab--active': pane === 'duplicados' }"
-				:variant="pane === 'duplicados' ? 'secondary' : 'tertiary'"
-				size="small"
-				:aria-selected="pane === 'duplicados' ? 'true' : 'false'"
-				@click="$emit('changePane', 'duplicados')">
-				Posibles duplicados
-			</NcButton>
 		</div>
 
 		<!-- Said when the dropdown has nothing to offer: loading, failed, no streets imported, no such street. -->
@@ -377,7 +367,7 @@ export default {
 	border-bottom-right-radius: var(--border-radius-large);
 }
 
-/* Four tabs in the box's 392px: the theme's small text and one grid step of padding. */
+/* Three tabs in the box's 392px: the theme's small text and one grid step of padding. */
 .territorio-omnibox__tabs .territorio-omnibox__tab {
 	--button-padding-default: var(--default-grid-baseline);
 	font-size: var(--font-size-small);

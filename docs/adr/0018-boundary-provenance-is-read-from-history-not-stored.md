@@ -36,7 +36,7 @@ This is still not a column. `datasetId` was already there, already read by the c
 answer to a different question — which Dataset owns this record — that provenance merely consults.
 
 A column would also not have been the truth. `faceAround()` runs in the browser, so the server
-never witnesses "generated" — `Action` has created, updated, retired, restored and merged and
+never witnesses "generated" — `Action` has created, updated, retired and restored and
 nothing else — and a stored flag would be the client's word for exactly what history already
 holds, with a second way for the two to disagree.
 

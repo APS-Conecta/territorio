@@ -32,10 +32,8 @@ use OCA\Territorio\Migration\EnsureSeedData;
  * Three rules do most of the work here, and all three are ADRs rather than
  * preferences:
  *
- *  - Matching is on `(Dataset, external id)`, so importing the same file twice
- *    updates rather than duplicates. Anything that merely LOOKS the same is
- *    flagged for a person and never merged (issue #16) — a wrong merge is the
- *    one failure nobody notices until they phone the wrong place.
+ *  - Matching is on `(Dataset, external id)` and nothing else, so importing the
+ *    same file twice updates rather than duplicates.
  *  - A record a person has edited is never overwritten (ADR-0003). The incoming
  *    official value is stored beside the override so the two stay comparable and
  *    the override can be undone.
@@ -69,7 +67,6 @@ class ImportService {
 		private RevisionLog $revisions,
 		private ImportBatchMapper $batches,
 		private ComunaConfig $comuna,
-		private DuplicateService $duplicates,
 	) {
 	}
 
@@ -90,8 +87,7 @@ class ImportService {
 	 * ORDER, because a failure part-way leaves different debris at each step:
 	 *   1. the comuna claim is refused first, before a single row is written
 	 *      (a file cut for another comuna is a mistake, not a partial import);
-	 *   2. rows that name the same place collapse (see `collapseDuplicates()`),
-	 *      and the count is reported;
+	 *   2. rows that name the same place collapse (see `collapseDuplicates()`);
 	 *   3. the Dataset is found or created — the first write of the run;
 	 *   4. the ImportBatch is written BEFORE the first row, per ADR-0009: each
 	 *      row commits its own transaction, so a file that fails at row 400
@@ -100,8 +96,7 @@ class ImportService {
 	 *      id's width and «ubicación» run with the rest, in `prepare()`, before
 	 *      any of them is (L1-15);
 	 *   6. counts are recorded in a `finally`, so a run that threw still says
-	 *      what it did;
-	 *   7. the duplicate scan runs last, after the batch has closed.
+	 *      what it did.
 	 *
 	 * SIZE is NOT capped here. `ImportFiles::MAX_BYTES` caps what the browser
 	 * sends — an upload or a Files path alike — at 8 MiB; `occ territorio:import`
@@ -190,7 +185,7 @@ class ImportService {
 	): ImportBatch {
 		$this->refuseAnotherComuna($rows);
 
-		[$rows, $duplicates] = $this->collapseDuplicates($rows);
+		$rows = $this->collapseDuplicates($rows);
 		[$prepared, $unsupported] = $this->prepare($rows);
 
 		// The Dataset is created only once the whole file has been read and
@@ -202,7 +197,7 @@ class ImportService {
 			$boundary,
 		);
 
-		return $this->apply($dataset, $prepared, $duplicates, $unsupported, $actor);
+		return $this->apply($dataset, $prepared, $unsupported, $actor);
 	}
 
 	/**
@@ -281,23 +276,18 @@ class ImportService {
 	 *
 	 * The La Florida catastro contains 18 of these across 865 features —
 	 * "Balneario Municipal" three times with the same address and coordinate,
-	 * inherited from FONASA. Collapsing them is right; doing it silently is not,
-	 * so the count is reported on the batch.
+	 * inherited from FONASA, and collapsing them is right.
 	 *
 	 * @param list<array<string, mixed>> $rows
-	 * @return array{0: array<string, array<string, mixed>>, 1: int}
+	 * @return array<string, array<string, mixed>>
 	 */
 	private function collapseDuplicates(array $rows): array {
 		$byId = [];
-		$duplicates = 0;
 		foreach ($rows as $row) {
-			if (isset($byId[$row['externalId']])) {
-				$duplicates++;
-			}
 			$byId[$row['externalId']] = $row;
 		}
 
-		return [$byId, $duplicates];
+		return $byId;
 	}
 
 	/**
@@ -424,7 +414,6 @@ class ImportService {
 	private function apply(
 		Dataset $dataset,
 		array $rows,
-		int $duplicates,
 		int $unsupported,
 		?string $actor,
 	): ImportBatch {
@@ -439,7 +428,6 @@ class ImportService {
 		$batch->setStartedAt(new DateTime());
 		$batch->setRevisionFrom($this->revisions->current());
 		$batch->setRevisionTo($this->revisions->current());
-		$batch->setDuplicates($duplicates);
 		$batch->setUnsupported($unsupported);
 		$batch = $this->batches->insert($batch);
 
@@ -479,12 +467,6 @@ class ImportService {
 			$batch->setRevisionTo($this->revisions->current());
 			$this->batches->update($batch);
 		}
-
-		// Candidate pairs, flagged and never merged (issue #16). Deliberately
-		// AFTER the batch is closed and outside duringImport(): this writes no
-		// Revisions, so stamping it with the batch would be a lie, and a revert
-		// that undid the flagging would take a person's decisions with it.
-		$this->duplicates->scan();
 
 		return $batch;
 	}

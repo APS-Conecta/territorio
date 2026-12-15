@@ -39,8 +39,6 @@ use OCP\AppFramework\Db\Entity;
  * @method void setUpdated(int $updated)
  * @method int getSkipped()
  * @method void setSkipped(int $skipped)
- * @method int getDuplicates()
- * @method void setDuplicates(int $duplicates)
  * @method int getUnsupported()
  * @method void setUnsupported(int $unsupported)
  * @method int getUnchanged()
@@ -63,7 +61,6 @@ class ImportBatch extends Entity {
 	protected $created = 0;
 	protected $updated = 0;
 	protected $skipped = 0;
-	protected $duplicates = 0;
 	protected $unsupported = 0;
 	protected $unchanged = 0;
 	protected $revertsId = null;
@@ -76,7 +73,6 @@ class ImportBatch extends Entity {
 		$this->addType('created', 'integer');
 		$this->addType('updated', 'integer');
 		$this->addType('skipped', 'integer');
-		$this->addType('duplicates', 'integer');
 		$this->addType('unsupported', 'integer');
 		$this->addType('unchanged', 'integer');
 		$this->addType('revertsId', 'integer');
@@ -94,7 +90,6 @@ class ImportBatch extends Entity {
 			'created' => $this->getCreated(),
 			'updated' => $this->getUpdated(),
 			'skipped' => $this->getSkipped(),
-			'duplicates' => $this->getDuplicates(),
 			'unsupported' => $this->getUnsupported(),
 			'unchanged' => $this->getUnchanged(),
 			'revertsId' => $this->getRevertsId(),

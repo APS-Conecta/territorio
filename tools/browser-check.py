@@ -1093,9 +1093,8 @@ def save(page, failures, what):
 
     # In the panel only: the map's own notice about an unreachable basemap is a
     # warning too, and it is not the app refusing the record.
-    # The duplicate shield is a warning about a neighbour, shown while typing; saving goes ahead.
     refusal = page.locator(".territorio-docked-panel").locator(
-        ".notecard--error, .notecard--warning:not(.territorio-detail__duplicate-alert)",
+        ".notecard--error, .notecard--warning",
     )
     if refusal.count() > 0:
         failures.append(
@@ -2151,7 +2150,7 @@ def a_pin_opens_its_record_while_a_place_card_is_open(page, failures):
     record», never a placement; were it one, every pin click made with a card
     open would move the Place behind it.
 
-    Two Places of its own 167 m apart (past the duplicate shield's 150 m), off
+    Two Places of its own 167 m apart, off
     the diagonal the run's other Places sit on: at the zoom 17 a row flies to,
     that is two pins and never one bubble.
     """
@@ -2553,32 +2552,16 @@ def hold(page, url_glob, method):
         page.unroute(url_glob, handler)
 
 
-def the_duplicate_queue_works(page, failures):
-    """#16: an import FLAGS two records that look like one place, and merges none.
+def an_import_keeps_lookalikes_apart(page, failures):
+    """#304: two records at one coordinate import as two, and nothing asks about them.
 
-    Driven through a real import, because "Import flags candidate pairs" is the
-    criterion — creating the pair by hand would check the queue's rendering while
-    leaving the sentence in the ticket unexercised.
-
-    The twins are put at a coordinate this run picks, far from the cadastre this
-    instance already holds, so the pair the queue is asked about is this run's
-    and not one of the real ones.
+    No «Posibles duplicados» tab, and a new Place typed at their coordinate
+    under one of their names gets no warning.
     """
-    # Two different names sharing one token nothing else in this run carries —
-    # different names is the point (that is the shape being detected), and the
-    # shared token is how the check finds both of them again.
     token = f"Gemelo{RUN}"
     twin = f"Balneario {token}"
     partner = f"Piscina {token}"
-    # Half a degree apart between runs, not a ten-thousandth. Every run leaves its
-    # records behind, and at 11 m apart one run's twins are inside the 150 m rule
-    # of the last run's — so the queue legitimately offered this run's record
-    # paired with an older leftover, and merging one card left the other standing.
-    # Detection was right; the check was reading the wrong card.
     lat, lon = -33.47 - NUDGE / 200, -70.47 - NUDGE / 200
-
-    # Two records, one coordinate, two names — the first of the two shapes the
-    # real data actually contains.
     geojson = json.dumps(
         {
             "type": "FeatureCollection",
@@ -2616,64 +2599,34 @@ def the_duplicate_queue_works(page, failures):
     dismiss(page)
     page.wait_for_timeout(800)
 
-    # Both are in the Registry. The criterion that matters most: nothing was
-    # merged on similarity, so both are still there for somebody to look at.
     page.locator(SEARCH).fill(token)
     if not settles(page, lambda: page.locator(ROWS).count() == 2):
         failures.append(
             f"importing two records at one coordinate left {page.locator(ROWS).count()} in the list, expected 2",
         )
     page.locator(SEARCH).fill("")
-    page.wait_for_timeout(300)
-
-    _pane(page, "Posibles duplicados")
-    page.wait_for_timeout(500)
-
-    # Scoped to BOTH of this run's names. A card naming one of them and a record
-    # from some earlier run is a real candidate pair and none of this check's
-    # business; asserting on "any card mentioning this name" made the check fail
-    # for a queue that was working correctly.
-    card = (
-        page.locator(".territorio-duplicados__pair")
-        .filter(has_text=twin)
-        .filter(has_text=partner)
-    )
-    if card.count() == 0:
-        failures.append("the imported pair was not offered in the queue")
-        _pane(page, "Mapa")
-        return
-
-    card = card.first
-    if "coordenada" not in card.locator(".territorio-duplicados__why").inner_text():
-        failures.append("the pair does not say why it was offered")
-
-    # Keep one. The other leaves the Registry, and the pair leaves the queue.
-    card.locator(".territorio-duplicados__side").first.get_by_role(
-        "button",
-        name="Revisar fusión con esta ficha",
-    ).click()
-    card.get_by_role("button", name="Confirmar fusión", exact=True).click()
-
-    if not settles(
-        page,
-        lambda: (
-            page.locator(".territorio-duplicados__pair")
-            .filter(has_text=twin)
-            .filter(has_text=partner)
-            .count()
-            == 0
-        ),
-    ):
-        failures.append("the pair is still in the queue after being merged")
-
-    _pane(page, "Mapa")
-    page.locator(SEARCH).fill(token)
-    if not settles(page, lambda: page.locator(ROWS).count() == 1):
+    live = [
+        f for f in registry_features(page) if token in f["name"] and not f["retired"]
+    ]
+    if len(live) != 2:
         failures.append(
-            f"merging left {page.locator(ROWS).count()} visible records, expected 1",
+            f"the Registry holds {len(live)} live records of the import, expected 2"
         )
-    page.locator(SEARCH).fill("")
-    page.wait_for_timeout(300)
+    tabs = page.locator(".territorio-omnibox__tab")
+    tabs.filter(has_text="Mapa").wait_for()
+    if tabs.filter(has_text="Posibles duplicados").count():
+        failures.append("the «Posibles duplicados» tab is still offered")
+
+    to_list(page)
+    page.get_by_role("button", name="Agregar", exact=True).click()
+    page.get_by_label("Nombre").fill(twin)
+    open_optional_fields(page)
+    page.get_by_label("Latitud").fill(str(lat))
+    page.get_by_label("Longitud").fill(str(lon))
+    page.get_by_role("status").filter(has_text="Pin colocado en el mapa.").wait_for()
+    if page.get_by_text("Existe un registro similar").count():
+        failures.append("the Place form warns of a similar record")
+    to_list(page)
 
 
 def exports_ask_for_a_password_only_when_earned(page, failures):
@@ -9827,7 +9780,6 @@ def the_redesigned_controls_work(page, errors, failures):
     tabs = {
         "Índice": INDICE,
         "Análisis": ".territorio-fullscreen-view",
-        "Posibles duplicados": ".territorio-fullscreen-view",
         "Mapa": '[data-testid="map-canvas"]',
     }
     for tab, shown in tabs.items():
@@ -10165,7 +10117,7 @@ def ods_workbook(rows):
 
 
 def the_panels_and_views_wear_the_theme(page, errors, failures):
-    """#266: the record, its history, the Índice, Posibles duplicados, Análisis and the taxonomy drawer.
+    """#266: the record, its history, the Índice, Análisis and the taxonomy drawer.
 
     Under the stand-in theme, every button they draw is an NcButton, and their
     surfaces, text and sizes are the theme's. The Category colours keep their own:
@@ -10330,24 +10282,6 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
         failures.append("«Volver al mapa» did not leave the Índice")
     dismiss(page)
 
-    # Posibles duplicados: «Volver al mapa» leaves.
-    _pane(page, "Posibles duplicados")
-    page.wait_for_selector(".territorio-duplicados", timeout=5_000)
-    _wears(
-        page,
-        {
-            ".territorio-duplicados": (None, surface, None, None),
-            ".territorio-duplicados__back-btn": (True, None, None, font),
-        },
-        failures,
-    )
-    page.screenshot(path=str(SHOTS / "panels-duplicados.png"), full_page=False)
-    page.locator(".territorio-duplicados__back-btn").click()
-    if not settles(
-        page, lambda: page.locator(".territorio-duplicados").count() == 0, timeout=5_000
-    ):
-        failures.append("«Volver al mapa» did not leave Posibles duplicados")
-
     # Análisis: a bar filters, a chip and «Limpiar filtros» clear it, «Volver al mapa» leaves.
     _pane(page, "Análisis")
     analysis = page.locator(".territorio-analisis")
@@ -10473,13 +10407,11 @@ def an_ods_import_is_reviewed_before_it_writes(page, failures):
     """#266: the ODS review's buttons are NcButtons under the stand-in theme, and they work.
 
     A two-row sheet: one row ready, one under a Subcategory the taxonomy does not
-    hold. «Omitir todos» unselects both, «Seleccionar válidos sin posibles
-    duplicados» selects the ready one, «Aplicar clasificación» corrects the other,
-    and «Confirmar importación» writes the two.
+    hold. «Omitir todos» unselects both, «Seleccionar válidos» selects the ready
+    one, «Aplicar clasificación» corrects the other, and «Confirmar importación»
+    writes the two: one coordinate, and no duplicate checkbox (#304).
     """
     ready, corrected = f"Sede Planilla {REDESIGN}", f"Club Planilla {REDESIGN}"
-    # A latitude of this run's own (NUDGE), as the duplicate queue's twins have, so no earlier
-    # run's rows stand within the review's duplicate distance of this run's.
     lat = f"{-33.72 - NUDGE / 200:.4f}"
     workbook = ods_workbook(
         [
@@ -10491,7 +10423,7 @@ def an_ods_import_is_reviewed_before_it_writes(page, failures):
                 "salud",
                 f"inexistente-{REDESIGN}",
                 lat,
-                "-70.74",
+                "-70.72",
                 *[""] * 9,
             ],
         ]
@@ -10528,15 +10460,11 @@ def an_ods_import_is_reviewed_before_it_writes(page, failures):
         page, lambda: tally.inner_text().startswith("0 por añadir"), timeout=2_000
     ):
         failures.append(f"«Omitir todos» left «{tally.inner_text()}»")
-    review.get_by_role(
-        "button", name="Seleccionar válidos sin posibles duplicados", exact=True
-    ).click()
+    review.get_by_role("button", name="Seleccionar válidos", exact=True).click()
     if not settles(
         page, lambda: tally.inner_text().startswith("1 por añadir"), timeout=2_000
     ):
-        failures.append(
-            f"«Seleccionar válidos sin posibles duplicados» left «{tally.inner_text()}»"
-        )
+        failures.append(f"«Seleccionar válidos» left «{tally.inner_text()}»")
     review.get_by_label("Corregir clasificación de fila 3").select_option(index=1)
     review.get_by_role("button", name="Aplicar clasificación", exact=True).click()
     if not settles(
@@ -10548,6 +10476,9 @@ def an_ods_import_is_reviewed_before_it_writes(page, failures):
             "«Aplicar clasificación» did not correct the row's classification"
         )
     review.get_by_text(f"Fila 3 · {corrected}").click()
+    settles(page, lambda: tally.inner_text().startswith("2 por añadir"), timeout=2_000)
+    if review.locator('input[type="checkbox"]').count() != 2:
+        failures.append("the ODS review shows a checkbox beyond each row's own")
     page.screenshot(path=str(SHOTS / "panels-ods-review.png"), full_page=False)
     page.get_by_role("button", name="Confirmar importación", exact=True).click()
     settles(page, lambda: review.count() == 0, timeout=10_000)
@@ -10875,7 +10806,7 @@ def main():
         run(search_narrows_everything, page, failures)
         run(a_failed_catastro_can_be_retried, page, errors, failures)
         run(the_limit_can_be_picked, page, failures)
-        run(the_duplicate_queue_works, page, failures)
+        run(an_import_keeps_lookalikes_apart, page, failures)
         # After it, which imports through the dialog: the batch list needs one to
         # show, and this run's Sector already has a history.
         run(stored_times_are_shown_in_local_time, page, failures)

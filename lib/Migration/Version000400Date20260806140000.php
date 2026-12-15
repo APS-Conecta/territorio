@@ -15,8 +15,7 @@ use OCP\Migration\SimpleMigrationStep;
  *
  * ADR-0005: deleting a Feature retires it. It leaves the map and every default
  * listing, keeps its history, and can be brought back — which is also what makes
- * a merge (issue #16) and an import revert (ADR-0009) reversible for free, since
- * both are expressed as retirement rather than removal.
+ * an import revert (ADR-0009) reversible for free, since it is retirement rather than removal.
  *
  * The history columns go onto `territorio_revision`, not a new table. That log
  * already exists and already carries the Revision and the moment; adding the

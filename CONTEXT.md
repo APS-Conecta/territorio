@@ -151,19 +151,6 @@ The state of a record a person has deleted. It leaves the map and every default 
 its history, and can be brought back.
 _Avoid_: deleted, archived, inactive, soft-deleted
 
-**Candidate pair**:
-Two records that might be the same place, put together for somebody to decide about. Nothing is
-merged on similarity (ADR-0011): both stay visible and usable until the pair is resolved, either
-by merging them or by saying they are different places.
-_Avoid_: calling an unresolved pair "a duplicate" — in prose or on screen. Whether the two are one
-place is the question, not the answer, which is why the pane says "Posibles duplicados".
-_Avoid_: match, conflict
-
-**Merged**:
-The state of a record somebody decided was the same place as another one. It is retired and points
-at the survivor, so it can be brought back like any retired record and the mapping is kept.
-_Avoid_: deduplicated, absorbed, deleted
-
 **Export log**:
 The record of who took contact details out of the app, when, in what format and how many records.
 Kept forever (ADR-0006) and separate from the change log, because an export changes nothing
@@ -182,7 +169,7 @@ _Avoid_: using "unidad vecinal" to mean the organisation
 **Throw at the write door, null at the read helper.**
 A mapper's `find()` that guards a WRITE throws (`FeatureMapper::find()` — writing to a
 record nobody holds must fail loudly). A mapper's read that merely ENRICHES answers
-null (`DuplicateMapper::findMergeOf()`, `ImportBatchMapper::findRevertOf()`) — a read
+null (`ImportBatchMapper::findRevertOf()`) — a read
 helper has a caller that can say "then none". Batch walkers choose the fail mode by
 what the batch is: an import fails HARD (the whole file is refused before a single
 row is written — "imports nothing" is a promise), and a revert fails SOFT (each

@@ -36,13 +36,6 @@ return [
 		// (issue #12) — once, the first time somebody focuses the search box.
 		['name' => 'boundary#names', 'url' => '/boundaries/names', 'verb' => 'GET'],
 
-		// The review queue (issue #16). Import never merges on similarity, so
-		// deciding is a request of its own — and both decisions it offers are
-		// undoable by restoring the record (ADR-0005).
-		['name' => 'duplicate#index', 'url' => '/duplicates', 'verb' => 'GET'],
-		['name' => 'duplicate#merge', 'url' => '/duplicates/{id}/merge', 'verb' => 'POST'],
-		['name' => 'duplicate#dismiss', 'url' => '/duplicates/{id}/dismiss', 'verb' => 'POST'],
-
 		// Exports (ADR-0006). Two routes for one operation because
 		// #[PasswordConfirmationRequired] is an attribute on a method: the
 		// confirmed one is the only one that can carry contact details, and the

@@ -199,19 +199,6 @@ def main():
             updated["phone"] == "+56911111111" and updated["notes"] == "Conservar nota"
         ), "Blank cells erased optional details"
         close_dialog(page)
-        # Re-uploading a new row that matches an existing address must require review.
-        values[2] = updated_name
-        preview(page, dataset, with_rows(template, [headers, values]))
-        expect(
-            page.get_by_text("Posibles duplicados — comprueba antes de importar")
-        ).to_be_visible()
-        expect(
-            page.get_by_role("button", name="Confirmar importación", exact=True)
-        ).to_be_disabled()
-        page.screenshot(
-            path=str(gate.SHOTS / "ods-duplicate-review.png"), full_page=False
-        )
-        close_dialog(page)
         # Test data is retired through the public door, preserving history like a user edit.
         response = page.evaluate(
             """async id => {
@@ -225,7 +212,7 @@ def main():
         assert not errors, f"Browser errors: {errors[:3]}"
         browser.close()
     print(
-        "OK ODS template, no-write preview, selected import, stable export/update, blank preservation and duplicate review"
+        "OK ODS template, no-write preview, selected import, stable export/update and blank preservation"
     )
     return 0
 

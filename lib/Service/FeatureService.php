@@ -6,8 +6,6 @@ namespace OCA\Territorio\Service;
 
 use DateTime;
 use JsonException;
-use OCA\Territorio\Db\Duplicate;
-use OCA\Territorio\Db\DuplicateMapper;
 use OCA\Territorio\Db\Feature;
 use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Db\ImportBatch;
@@ -80,7 +78,6 @@ class FeatureService {
 		private SubcategoryMapper $subcategories,
 		private RevisionLog $revisions,
 		private AssignmentService $assignments,
-		private DuplicateMapper $duplicates,
 		// The sweep's own machinery (L1-13/L1-16): batches for the synthetic
 		// reassignment-sweep row, session for who swept. FeatureService was
 		// already the write door; the sweep is a write-door consequence.
@@ -148,43 +145,6 @@ class FeatureService {
 	 * @throws DoesNotExistException
 	 */
 	public function retire(int $id): Feature {
-		return $this->withdraw($id, null);
-	}
-
-	/**
-	 * Retire one of two records as the same place as the other (issue #16).
-	 *
-	 * The survivor is checked before anything is written, because a merge into a
-	 * record that is itself retired would take both off the map and leave the
-	 * pointer aimed at something nobody can see.
-	 *
-	 * @throws DoesNotExistException when either record is gone
-	 */
-	public function merge(int $loserId, int $survivorId): Feature {
-		if ($loserId === $survivorId) {
-			throw new InvalidFeatureException('Un registro no se puede fusionar consigo mismo.');
-		}
-
-		$survivor = $this->features->find($survivorId);
-		if ($survivor->getRetired()) {
-			throw new InvalidFeatureException(
-				'El registro que se conserva está retirado; restáuralo antes de fusionar.',
-			);
-		}
-
-		return $this->withdraw($loserId, $survivorId);
-	}
-
-	/**
-	 * A record leaves the map, either withdrawn or merged into another.
-	 *
-	 * One path for both because everything after the reason is identical, and
-	 * because the assignment cleanup below is the kind of thing that gets added
-	 * to one of two copies and not the other.
-	 *
-	 * @throws DoesNotExistException
-	 */
-	private function withdraw(int $id, ?int $into): Feature {
 		$feature = $this->features->find($id);
 		if ($feature->getRetired()) {
 			// History is append-only and never tidied, so a no-op that still logged
@@ -192,9 +152,7 @@ class FeatureService {
 			throw new InvalidFeatureException('El registro ya estaba retirado.');
 		}
 
-		$gone = $into === null
-			? $this->features->retire($feature)
-			: $this->features->merge($feature, $into);
+		$gone = $this->features->retire($feature);
 
 		// A retired Sector is gone from every read that resolves an assignment, so
 		// everything it held has to be let go of — otherwise a record keeps an id
@@ -207,11 +165,6 @@ class FeatureService {
 
 	/** @throws DoesNotExistException */
 	public function restore(int $id): Feature {
-		return $this->restoreWithReport($id)['feature'];
-	}
-
-	/** @return array{feature: Feature, notice: ?string} */
-	public function restoreWithReport(int $id): array {
 		$this->db->beginTransaction();
 		try {
 			$this->revisions->lockCurrent();
@@ -220,48 +173,16 @@ class FeatureService {
 				throw new InvalidFeatureException('El registro no está retirado.');
 			}
 
-			$mergedInto = $feature->getMergedInto();
-			$merge = $mergedInto === null ? null : $this->duplicates->findMergeOf($id, $mergedInto);
-			$notice = $merge === null ? null : $this->undoMergeSurvivor($merge, $mergedInto);
 			$this->assignments->assign($feature);
 			$restored = $this->features->restore($feature);
 			$this->reassignAround($restored, null, $this->assignments->divisionOf($restored));
-
-			// ADR-0011: undo reopens only the pair this record lost, not another pair it won.
-			if ($merge !== null) {
-				$merge->setStatus(Duplicate::PENDING);
-				$merge->setResolvedBy(null);
-				$merge->setMergeSnapshot(null);
-				$this->duplicates->update($merge);
-			}
 			$this->db->commit();
 
-			return ['feature' => $restored, 'notice' => $notice];
+			return $restored;
 		} catch (Throwable $e) {
 			$this->db->rollBack();
 			throw $e;
 		}
-	}
-
-	/** Undo only the exact survivor revision this merge wrote; later fieldwork wins. */
-	private function undoMergeSurvivor(Duplicate $merge, int $survivorId): ?string {
-		if ($merge->getMergeSnapshot() === null) {
-			return null;
-		}
-		$snapshot = json_decode($merge->getMergeSnapshot(), true, 512, JSON_THROW_ON_ERROR);
-		if (($snapshot['survivorId'] ?? null) !== $survivorId || !is_array($snapshot['before'] ?? null)) {
-			throw new InvalidFeatureException('No se pudo verificar la información anterior a esta fusión.');
-		}
-		$survivor = $this->features->find($survivorId);
-		if ($survivor->getRetired() || $survivor->getRevision() !== ($snapshot['revision'] ?? null)) {
-			return 'Se restauró la ficha. La ficha conservada cambió después de la fusión; sus datos actuales se mantuvieron. Revisa ambas fichas.';
-		}
-
-		// Undo must restore cadastral stewardship too, rather than create a new Local override.
-		$survivor->setOverridden($snapshot['overridden']);
-		$this->write($survivor, $snapshot['before'], null, markOverride: false);
-
-		return null;
 	}
 
 	/**

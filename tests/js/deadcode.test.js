@@ -15,8 +15,8 @@ import * as glyphs from '../../src/glyphs.js'
  * deletion below was checked by exact-symbol search over src, lib, tests,
  * tools, templates, docs and the README before it was made.
  *
- * Not here, on purpose: the exports that tests import (`metresBetween`,
- * `normalizeName`, `levenshteinDistance`, `clusterRing`) stay exported.
+ * Not here, on purpose: the export that tests import (`clusterRing`) stays
+ * exported.
  */
 
 const source = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
@@ -39,18 +39,8 @@ describe('src/assets.js', () => {
 		expect(assets).not.toHaveProperty('filterAssets')
 	})
 
-	it('no longer exports isPotentialDuplicate, which only tests called', () => {
-		expect(assets).not.toHaveProperty('isPotentialDuplicate')
-	})
-
-	it('keeps its thresholds to itself', () => {
-		for (const name of ['METRES_PER_DEGREE', 'SAME_PLACE_METRES', 'SAME_BLOCK_METRES', 'ALIKE_THRESHOLD']) {
-			expect(assets, name).not.toHaveProperty(name)
-		}
-	})
-
 	it('still exports what production and the tests use', () => {
-		for (const name of ['findDuplicateCandidate', 'alike', 'metresBetween', 'normalizeName', 'levenshteinDistance', 'sortAssets', 'viewTargetOf', 'matchOmnibox']) {
+		for (const name of ['sortAssets', 'viewTargetOf', 'matchOmnibox']) {
 			expect(assets, name).toHaveProperty(name)
 		}
 	})

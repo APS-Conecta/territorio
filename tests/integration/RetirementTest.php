@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace OCA\Territorio\Tests\Integration;
 
 use BadFunctionCallException;
+use OC\DB\Connection;
+use OC\DB\MigrationService;
+use OC\DB\SchemaWrapper;
 use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Db\RevisionLog;
 use OCA\Territorio\Db\SubcategoryMapper;
 use OCA\Territorio\Domain\Action;
 use OCA\Territorio\Exception\InvalidFeatureException;
 use OCA\Territorio\Service\FeatureService;
+use OCP\IDBConnection;
 use OCP\Server;
 
 /**
@@ -200,5 +204,31 @@ final class RetirementTest extends IntegrationTestCase {
 		self::assertSame('900000000', $changes['phone']['from']);
 		self::assertArrayNotHasKey('address', $changes, 'address was never sent, so it did not change');
 		self::assertSame('Dirección original', $this->features->find($id)->getAddress());
+	}
+
+	/** #304: the step drops `territorio_duplicate`, `merged_into` and `duplicates`; a record merged before stays Retired, with its history. */
+	public function testARecordMergedBeforeTheStepStaysRetiredWithItsHistory(): void {
+		$survivor = $this->place('Conservado');
+		$merged = $this->place('Fusionado');
+		$this->service->retire($merged);
+		// The schema before the step, which this code cannot read: step 001300 adds `territorio_duplicate` and `merged_into` back.
+		$migrations = new MigrationService('territorio', Server::get(Connection::class));
+		$migrations->executeStep('001300Date20260808140000');
+		$db = Server::get(IDBConnection::class);
+		foreach (['territorio_feature' => ['merged_into', $survivor, $merged], 'territorio_revision' => ['action', 'merged', $this->revisions->current()]] as $table => [$column, $value, $id]) {
+			$qb = $db->getQueryBuilder();
+			$qb->update($table)->set($column, $qb->createNamedParameter($value))->where($qb->expr()->eq('id', $qb->createNamedParameter($id)))->executeStatement();
+		}
+
+		$migrations->executeStep('001900Date20261215000000');
+		// Again: on a schema the step already left, every guard finds nothing to drop.
+		$migrations->executeStep('001900Date20261215000000');
+
+		$schema = new SchemaWrapper(Server::get(Connection::class));
+		self::assertFalse($schema->hasTable('territorio_duplicate'));
+		self::assertFalse($schema->getTable('territorio_feature')->hasColumn('merged_into'));
+		self::assertFalse($schema->getTable('territorio_import')->hasColumn('duplicates'));
+		self::assertTrue($this->features->find($merged)->getRetired());
+		self::assertSame(['merged', 'created'], array_column($this->service->history($merged), 'action'));
 	}
 }

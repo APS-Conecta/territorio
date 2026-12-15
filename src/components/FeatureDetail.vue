@@ -140,12 +140,6 @@
 
 		<!-- Edit Mode Fields -->
 		<template v-if="editing || draft.id === null">
-			<!-- Proactive Duplicate Shield Warning -->
-			<NcNoteCard v-if="duplicateCandidate" type="warning" class="territorio-detail__duplicate-alert">
-				<strong>⚠️ Posible duplicado detectado:</strong>
-				Existe un registro similar («{{ duplicateCandidate.feature.name }}») a {{ Math.round(duplicateCandidate.distance) }} metros.
-			</NcNoteCard>
-
 			<NcTextField v-model="draft.name" label="Nombre" required />
 
 			<!-- Nothing constrains the name. A CESFAM may call its sectores "3",
@@ -282,7 +276,6 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import FeatureHistory from './FeatureHistory.vue'
-import { findDuplicateCandidate } from '../assets.js'
 import { nameOf as boundaryName } from '../boundaries.js'
 import { provenance } from '../limit.js'
 import {
@@ -318,7 +311,6 @@ export default {
 		editing: { type: Boolean, default: false },
 		taxonomy: { type: Array, required: true },
 		divisions: { type: Array, default: () => [] },
-		features: { type: Array, default: () => [] },
 		saving: { type: Boolean, default: false },
 		error: { type: String, default: '' },
 	},
@@ -332,13 +324,6 @@ export default {
 	},
 
 	computed: {
-		duplicateCandidate() {
-			if (!this.features || this.features.length === 0) {
-				return null
-			}
-			return findDuplicateCandidate(this.draft, this.features)
-		},
-
 		subcategories() {
 			return indexSubcategories(this.taxonomy)
 		},
@@ -673,9 +658,5 @@ export default {
 	font-weight: 600;
 	color: var(--color-text-maxcontrast);
 	min-width: 75px;
-}
-
-.territorio-detail__duplicate-alert {
-	margin-bottom: 12px;
 }
 </style>

@@ -181,7 +181,7 @@ class CsvReader {
 	 * A row whose known columns are all empty is a spreadsheet's leftover rather
 	 * than a record. A row that HAS a value and no name is passed on and refused
 	 * downstream, which is the same rule GeoJSON and KML rows meet: a nameless
-	 * record is unfindable in the list and unidentifiable in the duplicate queue.
+	 * record is unfindable in the list.
 	 *
 	 * @param array<int, string> $columns
 	 * @param list<?string> $cells

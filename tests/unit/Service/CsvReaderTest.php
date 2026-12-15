@@ -260,8 +260,7 @@ final class CsvReaderTest extends TestCase {
 
 	/**
 	 * A row that HAS cells but no name is refused, by the same rule that refuses
-	 * a nameless GeoJSON feature — it is unfindable in the list and
-	 * unidentifiable in the duplicate queue.
+	 * a nameless GeoJSON feature — it is unfindable in the list.
 	 */
 	public function testARowWithCellsButNoNameIsRefused(): void {
 		$this->expectException(InvalidImportException::class);

@@ -94,14 +94,13 @@ class Import extends Command {
 
 		$output->writeln(sprintf(
 			'Importado a "%s": %d creados, %d actualizados, %d sin cambios, '
-			. '%d omitidos por edición local, %d duplicados en el archivo, '
+			. '%d omitidos por edición local, '
 			. '%d con geometría no soportada',
 			$dataset,
 			$batch->getCreated(),
 			$batch->getUpdated(),
 			$batch->getUnchanged(),
 			$batch->getSkipped(),
-			$batch->getDuplicates(),
 			$batch->getUnsupported(),
 		));
 		$output->writeln(sprintf(

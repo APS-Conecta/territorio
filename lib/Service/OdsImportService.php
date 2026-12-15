@@ -12,7 +12,6 @@ use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Db\ImportBatch;
 use OCA\Territorio\Db\ImportBatchMapper;
 use OCA\Territorio\Db\RevisionLog;
-use OCA\Territorio\Domain\DuplicateFinder;
 use OCA\Territorio\Domain\Geometry;
 use OCA\Territorio\Domain\Provenance;
 use OCA\Territorio\Exception\InvalidFeatureException;
@@ -32,7 +31,6 @@ class OdsImportService {
 		private RevisionLog $revisions,
 		private DatasetMapper $datasets,
 		private ImportBatchMapper $batches,
-		private DuplicateService $duplicates,
 		private IDBConnection $db,
 		private IConfig $config,
 	) {
@@ -42,7 +40,7 @@ class OdsImportService {
 		return OdsAssets::write([], $this->taxonomy->subcategoryIndex(), false);
 	}
 
-	/** Reads and validates; no Dataset, batch or candidate pair is written here. */
+	/** Reads and validates; no Dataset or batch is written here. */
 	public function preview(string $bytes, string $dataset, array $corrections = []): array {
 		if (trim($dataset) === '' || mb_strlen($dataset) > 64) {
 			throw new InvalidImportException('Indica un conjunto de datos de hasta 64 caracteres.');
@@ -73,7 +71,7 @@ class OdsImportService {
 				$row['values']['subcategory'] = $pair['subcategory'];
 			}
 			$entry = ['row' => $row['row'], 'name' => $row['values']['name'] ?? '',
-				'status' => 'invalid', 'errors' => [], 'candidates' => [], 'changes' => []];
+				'status' => 'invalid', 'errors' => [], 'changes' => []];
 			try {
 				[$id, $input, $current] = $this->prepare($row['values'], $taxonomy);
 				$entry += ['id' => $id, 'input' => $input];
@@ -105,7 +103,6 @@ class OdsImportService {
 				}
 			}
 		}
-		$this->suggest($rows);
 		$classifications = [];
 		foreach ($taxonomy as $id => $pair) {
 			if ($pair['category'] !== 'division_territorial') {
@@ -137,9 +134,6 @@ class OdsImportService {
 				$row = $byRow[$number];
 				if ($row['status'] === 'invalid') {
 					throw new InvalidImportException('Corrige los errores de la fila ' . $number . ' antes de importarla.');
-				}
-				if ($row['candidates'] !== [] && ($decision['confirmDuplicates'] ?? false) !== true) {
-					throw new InvalidImportException('Revisa los posibles duplicados de la fila ' . $number . '.');
 				}
 				$clear = $decision['clear'] ?? [];
 				if (!is_array($clear)) {
@@ -180,7 +174,6 @@ class OdsImportService {
 			$batch->setSkipped(count($preview['rows']) - count($selected));
 			$batch->setRevisionTo($this->revisions->current());
 			$this->batches->update($batch);
-			$this->duplicates->scan();
 			$this->db->commit();
 			return $batch;
 		} catch (Throwable $e) {
@@ -265,63 +258,5 @@ class OdsImportService {
 
 	private function matches(string $value, string $slug, string $label): bool {
 		return Text::fold($value) === Text::fold($slug) || Text::fold($value) === Text::fold($label);
-	}
-
-	/** Adds candidate labels without persisting them; upload rows use negative IDs. */
-	private function suggest(array &$rows): void {
-		$records = [];
-		$lookup = [];
-		foreach ($this->features->findPlaces() as $feature) {
-			$point = $feature->anchor();
-			$records[] = ['id' => (int)$feature->getId(), 'name' => $feature->getName(), 'lon' => $point[0] ?? null,
-				'lat' => $point[1] ?? null, 'address' => $feature->getAddress() ?? ''];
-		}
-		$existing = array_column($records, null, 'id');
-		foreach ($rows as $index => $row) {
-			if ($row['status'] === 'invalid') {
-				continue;
-			}
-			$current = $existing[$row['id']] ?? [];
-			$point = $row['input']['geometry']['coordinates'] ?? [$current['lon'] ?? null, $current['lat'] ?? null];
-			$records[] = ['id' => -$row['row'], 'name' => $row['name'], 'lon' => $point[0] ?? null,
-				'lat' => $point[1] ?? null, 'address' => $row['input']['address'] ?? $current['address'] ?? ''];
-			$lookup[-$row['row']] = $index;
-		}
-		$named = array_column($records, null, 'id');
-		$add = function (int $one, int $other) use (&$rows, $lookup, $named): void {
-			if (!isset($lookup[$one])) {
-				return;
-			}
-			$index = $lookup[$one];
-			if (($rows[$index]['id'] ?? null) === $other) {
-				return;
-			}
-			$label = $other < 0 ? 'Fila ' . -$other . ': ' : 'Activo #' . $other . ': ';
-			if (count($rows[$index]['candidates']) < 5) {
-				$rows[$index]['candidates'][$other] = $label . $named[$other]['name'];
-			}
-		};
-		foreach (DuplicateFinder::pairs($records) as $pair) {
-			$add($pair->firstId, $pair->secondId);
-			$add($pair->secondId, $pair->firstId);
-		}
-		$byAddress = [];
-		foreach ($records as $record) {
-			if (trim($record['name']) !== '' && ($record['lat'] === null || $record['address'] !== '')) {
-				$key = Text::fold($record['name'] . '|' . $record['address']);
-				foreach ($byAddress[$key] ?? [] as $other) {
-					if ($record['lat'] === null || $named[$other]['lat'] === null) {
-						$add($record['id'], $other);
-						$add($other, $record['id']);
-					}
-				}
-				if (count($byAddress[$key] ?? []) < 5) {
-					$byAddress[$key][] = $record['id'];
-				}
-			}
-		}
-		foreach ($rows as &$row) {
-			$row['candidates'] = array_values($row['candidates']);
-		}
 	}
 }

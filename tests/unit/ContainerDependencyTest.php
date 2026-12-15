@@ -16,8 +16,7 @@ use PHPUnit\Framework\TestCase;
  * A scalar defaulted to null (`?string $x = null`) is not a dependency.
  *
  * `OCP\ILogger` declares only the log level constants since Nextcloud 31;
- * logging goes through `Psr\Log\LoggerInterface`, as
- * RemoveRetiredTileSettings does.
+ * logging goes through `Psr\Log\LoggerInterface`.
  */
 final class ContainerDependencyTest extends TestCase {
 	/** @return array<string, array{string, string}> */

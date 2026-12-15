@@ -16,7 +16,7 @@ import { UNKNOWN_COLOUR } from './taxonomy.js'
  *
  * @param value
  */
-export function escapeHtml(value) {
+function escapeHtml(value) {
 	return String(value).replace(
 		/[&<>"']/g,
 		(character) => ({

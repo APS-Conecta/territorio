@@ -1,10 +1,6 @@
 # The basemap is OpenStreetMap's tile service, used as its policy asks
 
 - **Status:** accepted (2026-10-18)
-- **Supersedes:** [ADR-0019](0019-the-basemap-is-a-self-hosted-pmtiles-archive.md), which made the
-  basemap a self-hosted PMTiles archive and kept a raster URL as an administrator setting.
-- **Amends:** [ADR-0004](0004-openstreetmap-is-tiles-and-offline-imports-only.md), only its
-  consequence that the tile URL is a runtime setting. "Tiles and offline imports only" stands.
 
 ## Context
 
@@ -12,10 +8,9 @@ Two things were true at once. The development map was grey: `make instance-up` f
 setting to a PMTiles archive on a host that dev machines cannot always reach, and
 `protomaps-leaflet` paints blank tiles on failure and never raises `tileerror`, so nothing said so.
 And the stack carried a second basemap path (archive, extract timer, `/tiles/` route, an
-administrator setting, a CSP branch per form) to avoid depending on a service
-[ADR-0019](0019-the-basemap-is-a-self-hosted-pmtiles-archive.md) had called best-effort.
+administrator setting, a CSP branch per form) to avoid depending on a best-effort public service.
 
-The 403 that started ADR-0019 had a cause this app could fix: tile requests left the browser with
+That service answered 403 for a cause this app could fix: tile requests left the browser with
 no `Referer`. `referrerPolicy: 'origin'` fixed it, and the raster form has run that way since.
 What remains is whether the app should keep an alternative to the public service at all.
 
@@ -41,7 +36,7 @@ in one place. There is no setting.
   traffic from every user of an instance would reach OSM from one address, and the instance would
   take on a server-side fetch of a URL it chose, which is a surface the app does not have today.
 - **Vector rendering from OSM data.** It needs a tile source, which is the problem being solved,
-  and it rewrites every layer above the basemap (see ADR-0019 on why that is not on offer).
+  and it rewrites every layer above the basemap.
 - **Keeping PMTiles.** It works, and a clinic that has it keeps working until the release that
   removes it (below). It costs a 1 GB archive that cannot be re-fetched from a pinned URL
   (Protomaps builds expire), a timer, a route, a second code path and a second CSP branch, all to
@@ -105,9 +100,6 @@ outside the comuna: a referral hospital, a neighbouring comuna's boundary, a rou
   client with a valid PNG image, which the browser loads without error, so the app raises no
   banner and no `tileerror`. A basemap showing a "blocked" image, with no warning on screen, is
   how a block looks.
-- **A stored `tile_url` is deleted on upgrade**, in the release that removes the setting, by one
-  idempotent repair step that logs the old values first. Nextcloud cannot downgrade an app, so
-  the log is the only record of what was there.
 - **Privacy.** Every tile request carries the tile coordinates, which place a viewport to roughly
   300 m at zoom 17, and the instance's origin as `Referer`. Both reach OpenStreetMap's servers. No
   record, name or contact detail does. The threat model records this when the removal ships.

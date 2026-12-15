@@ -95,9 +95,6 @@ class DatasetMapper extends QBMapper {
 			$dataset = new Dataset();
 			$dataset->setSlug($slug);
 			$dataset->setLabel($label);
-			// ponytail: only an import creates a Dataset, and every one is
-			// Cadastral. Takes a parameter again when a Curated one can be created.
-			$dataset->setOrigin(Origin::Cadastral->value);
 			$dataset->setBoundary($boundary === true);
 			$dataset->setCreatedAt(new DateTime());
 

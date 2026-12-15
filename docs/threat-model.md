@@ -59,8 +59,8 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
 - **Tile privacy:** each tile request tells OpenStreetMap which tile is wanted and which instance
   asked. A tile coordinate places a viewport to roughly 300 m at zoom 17, and the instance's origin
   travels as `Referer` (`referrerPolicy: 'origin'`, which the Tile Usage Policy asks for). No record,
-  name or contact detail does. This is accepted with the dependency; the alternative was a
-  self-hosted archive (ADR-0019, superseded).
+  name or contact detail does. This is accepted with the dependency; ADR-0021 rejects the
+  alternative, a self-hosted archive.
 - **The platform (Nextcloud)** owns authentication, sessions, CSRF tokens and password confirmation.
 
 ## Accepted risks

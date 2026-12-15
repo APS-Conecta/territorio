@@ -72,9 +72,8 @@ final class CsvImportTest extends IntegrationTestCase {
 	/**
 	 * Fifteen «Multicancha» rows, one per address, none located: the file #202
 	 * reported, where fourteen places were never imported. Row N is at «Pasaje N».
-	 * Public so the re-key test imports the same file.
 	 */
-	public static function multicanchas(): string {
+	private static function multicanchas(): string {
 		$csv = "Nombre,Latitud,Longitud,Dirección,Teléfono\n";
 		for ($row = 1; $row <= 15; $row++) {
 			$csv .= sprintf("Multicancha,,,Pasaje %d,2290000%02d\n", $row, $row);

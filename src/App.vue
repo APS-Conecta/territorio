@@ -1128,7 +1128,7 @@ export default {
 		 * `forgetRemoved()` is the part a swap alone does not do. The filter is
 		 * this browser's own and records what is HIDDEN, so a Subcategory that
 		 * was ticked off and then removed leaves an id naming nothing: the
-		 * «N ocultas» badge counts it and «Ver todo» stays offering to reveal it.
+		 * filter still counts as narrowing, so `isFiltered()` stays true for it.
 		 *
 		 * The records are not refetched, and they do not need to be: a removal
 		 * only gets this far when nothing is filed under the row, so no Feature

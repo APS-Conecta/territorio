@@ -52,7 +52,7 @@ export function matches(feature, query, subcategories) {
 }
 
 /**
- * Whether anything is being narrowed at all — what "Ver todo" keys off, and what
+ * Whether anything is being narrowed at all — what marks the list as filtered and
  * tells Análisis its numbers describe a slice rather than the Registry.
  *
  * A typed query counts. Someone who searched and found little needs the same way
@@ -98,8 +98,8 @@ export function toggleSubcategory(filter, subcategoryId) {
  * The filter records what is HIDDEN, which is what makes a row ADDED to the
  * taxonomy appear on its own — and the same choice means a row REMOVED from it
  * leaves an id behind that names nothing. Invisible, and not harmless: the
- * «N ocultas» badge counts it and «Ver todo» stays on screen offering to reveal
- * something that is gone.
+ * filter still counts as narrowing, so `isFiltered()` keeps the list marked as
+ * filtered and Análisis keeps calling its numbers a slice of the Registry.
  *
  * Called where the tree is swapped in, not from a watcher. The taxonomy also
  * changes on a rename and on an add, where there is nothing to forget, and a

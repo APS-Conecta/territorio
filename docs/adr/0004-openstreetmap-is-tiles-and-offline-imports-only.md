@@ -17,30 +17,12 @@ become a runtime failure mode inside a clinic, and write-back via API v0.6 is a 
 altogether — OAuth against osm.org, changesets, conflict resolution, and permanent public edits
 under a named account.
 
-The tile URL is an administrator setting defaulting to the public OSM tile service, with
-attribution and a Content-Security-Policy allowance for the tile host. A clinic that later loses
-internet access repoints that one setting at a self-hosted tile server; no code changes.
-
-**Superseded in part (2026-09-18) by
-[ADR-0019](0019-the-basemap-is-a-self-hosted-pmtiles-archive.md).** The public OSM tile service
-answered 403 — it is a best-effort service whose own policy asks heavy users to host their own — so
-the default is now a self-hosted PMTiles archive, and a basemap URL may be either form. The
-mechanism this paragraph describes is exactly what made that a configuration change instead of a
-rewrite; it was right. Only the default moved.
+The basemap is OpenStreetMap's tile service, loaded as
+[ADR-0021](0021-the-basemap-is-openstreetmaps-tile-service-used-as-its-policy-asks.md) decides.
 
 ## Consequences
 
 - Refreshing OSM-derived data is a re-import, governed by ADR-0003.
 - taginfo is a research aid used while choosing which OSM tags to query. It is not a dependency.
-- ~~Out of the box, client browsers need internet for the basemap.~~ **No longer true as of
-  ADR-0019**: the archive is served beside the app, so the basemap reaches exactly as far as the
-  app does. The second half stands and is load-bearing — the map must stay usable, with features
-  and geometry intact, when the basemap fails to load.
-
-## Addendum (2026-10-18): the runtime-tiles consequence is amended by ADR-0021
-
-[ADR-0021](0021-the-basemap-is-openstreetmaps-tile-service-used-as-its-policy-asks.md) supersedes
-ADR-0019 and, with it, the first paragraph's mechanism: the tile URL stops being an administrator
-setting, and the PMTiles route is gone. The basemap is OpenStreetMap's tile service, loaded by the
-browser as that service's policy asks. What this ADR decided about OSM and the app still stands:
-tiles and offline imports only, no Overpass calls of the app's own, no write-back to OSM.
+- Client browsers need internet for the basemap. The map must stay usable, with features and
+  geometry intact, when the basemap fails to load.

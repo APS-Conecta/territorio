@@ -14,8 +14,6 @@ use OCP\AppFramework\Db\Entity;
  * @method void setSlug(string $slug)
  * @method string getLabel()
  * @method void setLabel(string $label)
- * @method string getOrigin()
- * @method void setOrigin(string $origin)
  * @method \DateTime getCreatedAt()
  * @method void setCreatedAt(\DateTime $createdAt)
  * @method bool getBoundary()
@@ -24,7 +22,6 @@ use OCP\AppFramework\Db\Entity;
 class Dataset extends Entity {
 	protected $slug = '';
 	protected $label = '';
-	protected $origin = '';
 	protected $createdAt = null;
 	/**
 	 * Whether this Dataset holds Boundary features (CONTEXT.md).

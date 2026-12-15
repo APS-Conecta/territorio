@@ -18,6 +18,9 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 - The Limit picker: «Generar», the Boundary features drawn over an open Sector and
   `@turf/polygonize`. A Sector's «Límite» is one text field; a migration turns each stored Limit
   into its names (#306).
+- Code nothing read: the Dataset's `origin` column (a migration drops it), the two repair steps
+  every upgrade ran (retired tile settings, re-keying records without a coordinate) and the export
+  of `escapeHtml` from `src/pins.js` (#307).
 
 ### Fixed
 

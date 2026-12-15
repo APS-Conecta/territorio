@@ -211,8 +211,7 @@ class GeoJsonReader {
 	 *
 	 * A coordinate-bearing row, and a coordinate-less one with neither address
 	 * nor notes, hash exactly as they did before ADR-0022, so their stored ids
-	 * still match. `RekeyCoordinateLessRecords` calls this too, so the repair and
-	 * the import cannot disagree about the new id.
+	 * still match.
 	 *
 	 * ponytail: a correction upstream to a name, a coordinate or (without a
 	 * coordinate) an address reads as a new record. That is the price of a file

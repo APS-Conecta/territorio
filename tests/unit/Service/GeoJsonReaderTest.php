@@ -208,7 +208,7 @@ final class GeoJsonReaderTest extends TestCase {
 
 	/**
 	 * Pinned to main at c2b163e: with no address and no notes there is nothing
-	 * new to hash, so such a record is not re-keyed and old exports still match.
+	 * new to hash, so such a record keeps its id and old exports still match.
 	 */
 	public function testACoordinateLessIdWithNoAddressOrNotesKeepsItsBytes(): void {
 		self::assertSame(

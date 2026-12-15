@@ -7,12 +7,15 @@ namespace OCA\Territorio\Tests\Integration;
 use BadFunctionCallException;
 use OC\DB\Connection;
 use OC\DB\SchemaWrapper;
+use OC\Repair\Events\RepairStepEvent;
 use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Db\RevisionLog;
 use OCA\Territorio\Db\SubcategoryMapper;
 use OCA\Territorio\Domain\Action;
 use OCA\Territorio\Exception\InvalidFeatureException;
 use OCA\Territorio\Service\FeatureService;
+use OCP\App\IAppManager;
+use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IDBConnection;
 use OCP\Server;
 
@@ -228,5 +231,24 @@ final class RetirementTest extends IntegrationTestCase {
 		self::assertFalse($schema->getTable('territorio_import')->hasColumn('duplicates'));
 		self::assertTrue($this->features->find($merged)->getRetired());
 		self::assertSame(['merged', 'created'], array_column($this->service->history($merged), 'action'));
+	}
+
+	/** #307: an upgrade from 0.82.0, the last release, runs EnsureSeedData alone and drops the Dataset's `origin`. */
+	public function testAnUpgradeFromTheLastReleaseRunsOnlyTheSeedStepAndDropsTheOriginColumn(): void {
+		$db = Server::get(IDBConnection::class);
+		// 0.82.0's schema: the Dataset has `origin`, and step 001900 has not run.
+		$db->executeStatement('ALTER TABLE *PREFIX*territorio_dataset ADD COLUMN IF NOT EXISTS origin VARCHAR(16)');
+		$db->executeStatement("DELETE FROM *PREFIX*migrations WHERE app = 'territorio' AND version = '001900Date20261215000000'");
+		$steps = [];
+		$listener = function (RepairStepEvent $event) use (&$steps): void {
+			$steps[] = $event->getStepName();
+		};
+		$dispatcher = Server::get(IEventDispatcher::class);
+		$dispatcher->addListener(RepairStepEvent::class, $listener);
+		Server::get(IAppManager::class)->upgradeApp('territorio');
+		$dispatcher->removeListener(RepairStepEvent::class, $listener);
+
+		self::assertSame(['Territorio: ensure the taxonomy and the revision cursor exist'], $steps);
+		self::assertFalse((new SchemaWrapper(Server::get(Connection::class)))->getTable('territorio_dataset')->hasColumn('origin'));
 	}
 }

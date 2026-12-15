@@ -1994,6 +1994,10 @@ def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
     Every map click reached App's `placeDraft` as `map-click`, vertex clicks
     included, so drawing a Sector with a Place open moved the Place, and
     «Cancelar Dibujo» took the drawing away and left the move behind.
+
+    #309: the map has one mode at a time. Starting a draw leaves placing, so a
+    click after the cancel places nothing; «Agregar» leaves drawing; Esc leaves
+    either.
     """
     hidden = hide_divisions(page)
     draw = page.locator(".territorio-draw-sector__button")
@@ -2021,6 +2025,43 @@ def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
                     f"drawing a Sector and cancelling it changed the open Place's «{label}» "
                     f"from {typed[label]!r} to {kept!r}",
                 )
+
+        def placed_by_a_click():
+            canvas.click(position={"x": MAP_CLEAR["x"] + 220, "y": 300})
+            painted(page)
+            return page.get_by_label("Latitud").input_value() != typed["Latitud"]
+
+        if placed_by_a_click():
+            failures.append(
+                "a map click after a cancelled drawing placed the Place: drawing did not leave placing"
+            )
+
+        def drawing():
+            return "Cancelar Dibujo" in draw.inner_text()
+
+        # «Agregar» sits in the list, which an open Place replaces.
+        dismiss(page)
+        draw.click()
+        settles(page, drawing)
+        page.get_by_role("button", name="Agregar", exact=True).click()
+        if not settles(page, lambda: not drawing()):
+            failures.append("«Agregar» while drawing left the drawing on")
+        typed["Latitud"] = page.get_by_label("Latitud").input_value()
+
+        draw.click()
+        settles(page, drawing)
+        page.keyboard.press("Escape")
+        if not settles(page, lambda: not drawing()):
+            failures.append("Esc did not leave drawing")
+
+        dismiss(page)
+        page.get_by_role("button", name="Agregar", exact=True).click()
+        typed["Latitud"] = page.get_by_label("Latitud").input_value()
+        page.keyboard.press("Escape")
+        if placed_by_a_click():
+            failures.append(
+                "a map click after Esc placed the Place: Esc did not leave placing"
+            )
         # Nothing is saved, as in clicking_places_the_coordinate.
         dismiss(page)
     finally:
@@ -2356,6 +2397,13 @@ def settles(page, predicate, timeout=15_000):
         waited += 250
 
     return predicate()
+
+
+def painted(page):
+    """Wait two frames: whatever a click set off has rendered by then."""
+    page.evaluate(
+        "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    )
 
 
 @contextmanager

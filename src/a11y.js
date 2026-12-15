@@ -17,7 +17,7 @@
  * Make one shape operable from the keyboard.
  *
  * `activate` must be the SAME function the layer's click handler runs, not a
- * parallel emit: the click handler holds the `placing` guard that lets a click
+ * parallel emit: the click handler holds the map-mode guard that lets a click
  * through to the map while a draft is waiting for its coordinate, and a second
  * path around it would select a Sector at the one moment selecting one moves
  * the open record.

@@ -62,8 +62,8 @@ Each row is something the code does or a test asserts; none is left to configura
 
 ## Where the map opens
 
-The map opens on the bounds of the install's live records, so a person starts where the data is and
-not on the whole comuna; while those bounds are empty or zero-size (a lone Place), on the **Comuna
+The map reopens on the person's last extent (CONTEXT.md «View»). The first time, it opens on the
+bounds of the install's live records, so a person starts where the data is and not on the whole comuna; while those bounds are empty or zero-size (a lone Place), on the **Comuna
 extent**, then on a Chile-wide bounds constant, the middle of Chile at the widest zoom the map
 allows (a country fact, not a clinic fact).
 

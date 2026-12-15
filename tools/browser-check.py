@@ -50,6 +50,21 @@ from playwright.sync_api import sync_playwright
 
 BASE = "http://localhost:8083"
 USER, PASSWORD = "admin", "dev"
+# A command in the instance's Nextcloud container, as the web server's user.
+NEXTCLOUD_EXEC = [
+    "docker",
+    "compose",
+    "-f",
+    "compose.dev.yaml",
+    "exec",
+    "-T",
+    "-u",
+    "www-data",
+    "nextcloud",
+]
+OCC = [*NEXTCLOUD_EXEC, "php", "occ"]
+# Where the app keeps a user's last extent in the browser, followed by the user id (#308).
+LAST_EXTENT_KEY = "territorio.lastExtent."
 SHOTS = Path(__file__).parent / ".browser-check"
 
 # Every run leaves its records behind — ADR-0005 means nothing here can be
@@ -65,7 +80,7 @@ RUN = uuid.uuid4().hex[:6]
 REDESIGN = uuid.uuid4().hex[:6]
 
 # `--only redesign` runs the topbar check alone, which is the quick one, and
-# `--only extent` the opening-view check alone and `--only tiles` the basemap checks
+# `--only extent` the opening-view checks alone and `--only tiles` the basemap checks
 # (the topbar check seeds the records they search for). The rest
 # drives the navigation: `to_list()` puts every check back on the list, and the
 # helpers above it (`open_first_row`, `edit`, `open_capas`, `toggle_division`)
@@ -155,32 +170,17 @@ def dismiss_first_run_wizard():
     modal reads — and neither call is fatal: a Nextcloud without the app, or a
     container that is not running, both fail later and more honestly than here.
     """
-    container = [
-        "docker",
-        "compose",
-        "-f",
-        "compose.dev.yaml",
-        "exec",
-        "-T",
-        "-u",
-        "www-data",
-        "nextcloud",
-        "php",
-        "occ",
-    ]
     for args in (
         ["app:disable", "firstrunwizard"],
         ["user:setting", USER, "firstrunwizard", "show", "0"],
     ):
         try:
-            subprocess.run(
-                [*container, *args], capture_output=True, timeout=120, check=False
-            )
+            subprocess.run([*OCC, *args], capture_output=True, timeout=120, check=False)
         except (subprocess.SubprocessError, OSError):
             return
 
 
-def log_in(page):
+def log_in(page, user=USER, password=PASSWORD):
     dismiss_first_run_wizard()
     page.goto(f"{BASE}/apps/territorio/", wait_until="domcontentloaded")
     if "/login" not in page.url:
@@ -188,8 +188,8 @@ def log_in(page):
     # Nextcloud's login form is Vue-rendered, so wait for the field rather than
     # the load event.
     page.wait_for_selector("#user", timeout=30_000)
-    page.fill("#user", USER)
-    page.fill("#password", PASSWORD)
+    page.fill("#user", user)
+    page.fill("#password", password)
     page.click('button[type="submit"]')
     page.wait_for_url(f"{BASE}/apps/territorio/**", timeout=30_000)
 
@@ -202,9 +202,21 @@ def console_errors(page):
     somebody guessing.
     """
     found = []
-    page.on("console", lambda m: found.append(m.text) if m.type == "error" else None)
+
+    def console(message):
+        source = f"{message.text} [{message.location.get('url', '')}]"
+        if message.type == "error" and not any(n in source for n in CORE_NOISE):
+            found.append(message.text)
+
+    page.on("console", console)
     page.on("pageerror", lambda e: found.append((e.stack or str(e))[:2000]))
     return found
+
+
+# Nextcloud's own noise, not the app's: on a user's first visit the header asks for
+# the user status before one exists, gets a 404 and logs it twice. Matched by where it
+# came from, so a 404 of the app's own still fails the check.
+CORE_NOISE = ("/ocs/v2.php/apps/user_status/api/", "Failed to load user status")
 
 
 # OpenStreetMap's tile service. Its Tile Usage Policy forbids scraping, and a gate that
@@ -843,19 +855,102 @@ def the_map_opens_on_the_comuna_extent(page, tiles, failures):
     create_a_place(page, f"Apertura Sur {RUN}", failures, "-33.54", "-70.59")
     create_a_place(page, f"Apertura Norte {RUN}", failures, "-33.51", "-70.57")
     page.reload(wait_until="domcontentloaded")
-    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
-    live = [f["geometry"] for f in registry_features(page) if not f["retired"]]
-    positions = re.findall(r"\[(-?[\d.]+), (-?[\d.]+)", json.dumps(live))
-    if not positions or not page.evaluate(VIEW_RECORDER):
-        failures.append("no live record or no window.L to read the opening off")
-        return
-    served = _extent({"coordinates": [[[float(n) for n in p] for p in positions]]})
-    page.locator(".leaflet-control-zoom-in").click()
-    page.locator(".leaflet-control-zoom-out").click()
-    settles(page, lambda: len(_views(page)) == 2)
-    view = _last_view(page)
-    if not view or not _contains(view, served):
+    view = _opening_view(page)
+    served = _served_bounds(page)
+    if not _opens_on(view, served):
         failures.append(f"the map opened on {view}, not on the live records {served}")
+
+
+# A browser that refuses the app's storage: reading or writing a last extent throws.
+STORAGE_REFUSES = f"""
+(() => {{
+    for (const name of ['getItem', 'setItem']) {{
+        const original = Storage.prototype[name]
+        Storage.prototype[name] = function (key, ...rest) {{
+            if (String(key).startsWith({json.dumps(LAST_EXTENT_KEY)})) {{
+                throw new DOMException('refused', 'SecurityError')
+            }}
+            return original.call(this, key, ...rest)
+        }}
+    }}
+}})()
+"""
+
+
+def _store_last_extent(page, value):
+    """Write `value` as USER's last extent in this browser's storage."""
+    page.evaluate(
+        "([key, value]) => localStorage.setItem(key, value)",
+        [LAST_EXTENT_KEY + USER, value],
+    )
+
+
+def the_map_reopens_where_each_user_left_it(browser, failures):
+    """#308: the map reopens where each user left it in this browser, and only for them.
+
+    A context of its own, because the main one forgets the last extent on every
+    navigation. The second user, added through occ, shares this browser's storage with
+    the first. A last extent the app cannot read, and storage that refuses, both open
+    the first-visit view: one holding the live records the Registry served.
+    """
+    other, password = f"vista{RUN}", f"Vista-{RUN}-{uuid.uuid4().hex}"
+    added = subprocess.run(
+        [*NEXTCLOUD_EXEC, "env", f"OC_PASS={password}", "php", "occ", "user:add"]
+        + ["--password-from-env", other],
+        capture_output=True,
+        timeout=120,
+        check=False,
+    )
+    if added.returncode != 0:
+        failures.append(f"occ user:add {other} exited {added.returncode}")
+        return
+
+    context = browser.new_context(viewport={"width": 1400, "height": 900})
+    mock_osm(context)
+    page = context.new_page()
+    errors = console_errors(page)
+
+    log_in(page)
+    _opening_view(page)
+    left = _move_the_map(page, "ArrowRight")
+    page.reload(wait_until="domcontentloaded")
+    if not _same_view(reopened := _opening_view(page), left):
+        failures.append(f"after a reload the map opened on {reopened}, not on {left}")
+
+    context.clear_cookies()
+    log_in(page, other, password)
+    view, served = _opening_view(page), _served_bounds(page)
+    if not _opens_on(view, served):
+        failures.append(f"{other} opened on {view}, not on the live records {served}")
+    right = _move_the_map(page, "ArrowLeft")
+    page.reload(wait_until="domcontentloaded")
+    if not _same_view(reopened := _opening_view(page), right):
+        failures.append(f"after a reload {other} opened on {reopened}, not on {right}")
+
+    context.clear_cookies()
+    log_in(page)
+    if not _same_view(reopened := _opening_view(page), left):
+        failures.append(
+            f"{USER}, back after {other}, opened on {reopened}, not on {left}"
+        )
+
+    for garbled in ("{", json.dumps({"lat": "-20.2", "lng": -70.1, "zoom": 15})):
+        _store_last_extent(page, garbled)
+        page.reload(wait_until="domcontentloaded")
+        if not _opens_on(view := _opening_view(page), served):
+            failures.append(f"the stored {garbled!r} opened the map on {view}")
+
+    lat, lng = _centre(left)
+    _store_last_extent(page, json.dumps({"lat": lat, "lng": lng, "zoom": left["zoom"]}))
+    refused = context.new_page()
+    refused.add_init_script(STORAGE_REFUSES)
+    refused_errors = console_errors(refused)
+    refused.goto(f"{BASE}/apps/territorio/", wait_until="domcontentloaded")
+    if not _opens_on(view := _opening_view(refused), served) or _same_view(view, left):
+        failures.append(f"with storage refused the map opened on {view}")
+    if errors or refused_errors:
+        failures.append(f"console errors: {(errors + refused_errors)[:5]}")
+    context.close()
 
 
 # What the gate wraps to count the GPS. `navigator.geolocation` is what Leaflet's
@@ -1117,6 +1212,50 @@ def _views(page):
 def _last_view(page):
     views = _views(page)
     return views[-1] if views else None
+
+
+def _opening_view(page):
+    """The view the page opened on, read off Leaflet after a zoom in and out."""
+    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    if not page.evaluate(VIEW_RECORDER):
+        return None
+    page.locator(".leaflet-control-zoom-in").click()
+    page.locator(".leaflet-control-zoom-out").click()
+    settles(page, lambda: len(_views(page)) == 2)
+    return _last_view(page)
+
+
+def _move_the_map(page, arrow):
+    """Zoom in, then pan a long keyboard step; the view left. After `_opening_view`."""
+    seen = len(_views(page))
+    page.locator(".leaflet-control-zoom-in").click()
+    settles(page, lambda: len(_views(page)) == seen + 1)
+    page.locator(".leaflet-container").focus()
+    page.keyboard.press(f"Shift+{arrow}")
+    settles(page, lambda: len(_views(page)) == seen + 2)
+    return _last_view(page)
+
+
+def _same_view(view, left):
+    """The same zoom, and a centre within 1 % of the view's width."""
+    if not view or not left or view["zoom"] != left["zoom"]:
+        return False
+    slack = (left["east"] - left["west"]) / 100
+    return all(abs(a - b) <= slack for a, b in zip(_centre(view), _centre(left)))
+
+
+def _opens_on(view, served):
+    """Whether a view holds the whole of the live records' bounds."""
+    return bool(view and served) and _contains(view, served)
+
+
+def _served_bounds(page):
+    """The bounds of the live records the Registry serves, keyed like a view."""
+    live = [f["geometry"] for f in registry_features(page) if not f["retired"]]
+    positions = re.findall(r"\[(-?[\d.]+), (-?[\d.]+)", json.dumps(live))
+    if not positions:
+        return None
+    return _extent({"coordinates": [[[float(n) for n in p] for p in positions]]})
 
 
 def _centre(view):
@@ -3114,19 +3253,8 @@ def import_dataset(geojson, dataset, boundary):
     ordinary read — including an export — so a check about what an export
     carries has to ask for an ordinary one.
     """
-    container = [
-        "docker",
-        "compose",
-        "-f",
-        "compose.dev.yaml",
-        "exec",
-        "-T",
-        "-u",
-        "www-data",
-        "nextcloud",
-    ]
     written = subprocess.run(
-        [*container, "sh", "-c", f"cat > /tmp/{dataset}.geojson"],
+        [*NEXTCLOUD_EXEC, "sh", "-c", f"cat > /tmp/{dataset}.geojson"],
         input=geojson.encode(),
         capture_output=True,
         timeout=120,
@@ -3137,9 +3265,7 @@ def import_dataset(geojson, dataset, boundary):
 
     done = subprocess.run(
         [
-            *container,
-            "php",
-            "occ",
+            *OCC,
             "territorio:import",
             f"/tmp/{dataset}.geojson",
             f"--dataset={dataset}",
@@ -4273,21 +4399,7 @@ def occ_import_names_the_formats_it_takes(failures):
     is told, and only the command can say what it prints.
     """
     printed = subprocess.run(
-        [
-            "docker",
-            "compose",
-            "-f",
-            "compose.dev.yaml",
-            "exec",
-            "-T",
-            "-u",
-            "www-data",
-            "nextcloud",
-            "php",
-            "occ",
-            "territorio:import",
-            "--help",
-        ],
+        [*OCC, "territorio:import", "--help"],
         capture_output=True,
         timeout=120,
         check=False,
@@ -9863,6 +9975,10 @@ def main():
             ]
         )
         context = browser.new_context(viewport={"width": 1400, "height": 900})
+        # Every navigation here opens on the first-visit view these checks expect.
+        context.add_init_script(
+            f"localStorage.removeItem({json.dumps(LAST_EXTENT_KEY + USER)})"
+        )
         tiles = mock_osm(context)
         page = context.new_page()
         errors = console_errors(page)
@@ -9876,6 +9992,7 @@ def main():
         # `--only extent` is the quick check of where the map opens on a chosen Comuna.
         if ONLY == "extent":
             run(the_map_opens_on_the_comuna_extent, page, tiles, failures)
+            the_map_reopens_where_each_user_left_it(browser, failures)
             browser.close()
             return _report(errors, failures)
 
@@ -10103,6 +10220,7 @@ def main():
         # Last of all: it leaves the Comuna chosen, which nothing in the app can unchoose,
         # and its two live Places join the bounds the map opens on.
         run(the_map_opens_on_the_comuna_extent, page, tiles, failures)
+        the_map_reopens_where_each_user_left_it(browser, failures)
         browser.close()
 
     return _report(errors, failures)
@@ -10131,7 +10249,9 @@ def _report(errors, failures):
         return 0
 
     if ONLY == "extent":
-        print("OK    the map opens on the chosen Comuna's extent")
+        print(
+            "OK    the map opens on the chosen Comuna's extent and reopens where you left it"
+        )
         return 0
 
     if ONLY == "tiles":

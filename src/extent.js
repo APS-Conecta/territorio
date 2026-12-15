@@ -1,5 +1,5 @@
 /**
- * Where the map opens (ADR-0021, CONTEXT.md "Comuna extent"): the bounds of the
+ * Where the map opens the first time (ADR-0021, CONTEXT.md "Comuna extent"): the bounds of the
  * live records first, so a person starts where the data is; while those are
  * empty or zero-size (a lone Place), the Comuna extent, then continental Chile.
  * Pure on purpose: no

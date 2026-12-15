@@ -48,9 +48,7 @@ def main():
         assert saved["phone"] == "+56 9 1234 5678"
         coordinates = saved["geometry"]["coordinates"]
         check.to_list(page)
-        page.locator(check.SEARCH).fill(token + " pin")
-        page.wait_for_timeout(500)
-        check.open_first_row(page)
+        check.open_row(page, token + " pin")
         page.get_by_label("Nombre", exact=True).fill(token + " edited")
         expect(page.get_by_label("Teléfono", exact=True)).not_to_be_visible()
         check.save(page, failures, "asset with closed optional sections")
@@ -59,14 +57,12 @@ def main():
         assert saved["phone"] == "+56 9 1234 5678"
         assert saved["notes"] == "Información que debe conservarse"
         check.to_list(page)
-        page.locator(check.SEARCH).fill("")
         page.get_by_role("button", name="Agregar", exact=True).click()
         page.get_by_label("Nombre", exact=True).fill(token + " unlocated")
         check.save(page, failures, "asset awaiting location")
         assert check.registry_feature(page, token + " unlocated")["geometry"] is None
         for index in range(2):
             check.to_list(page)
-            page.locator(check.SEARCH).fill("")
             page.get_by_label("Más opciones de dibujo", exact=True).click()
             page.get_by_role(
                 "button", name="Dibujar área personalizada", exact=True
@@ -92,8 +88,6 @@ def main():
         ]
         assert len(stored) == 4
         check.to_list(page)
-        page.locator(check.SEARCH).fill(token)
-        page.wait_for_timeout(500)
         page.screenshot(path=str(check.SHOTS / "inventory-pin-areas.png"))
         for record in stored:
             status = page.evaluate(

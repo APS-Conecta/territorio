@@ -217,7 +217,7 @@ class GeoJsonReader {
 	 * coordinate) an address reads as a new record. That is the price of a file
 	 * with no ids; a Dataset that carries real ones is matched on those instead.
 	 */
-	public static function derivedId(
+	private static function derivedId(
 		string $source,
 		string $name,
 		mixed $coordinates,

@@ -9,8 +9,7 @@
 /**
  * Continental Chile, `[[south, west], [north, east]]` as Leaflet wants it.
  *
- * What an install with no known Comuna and no imported Unidades Vecinales opens
- * on: the middle of the country at the widest zoom the map allows. fitBounds
+ * What an install with no known Comuna and no records opens on: the middle of the country at the widest zoom the map allows. fitBounds
  * runs before the basemap exists; when the OSM tile layer (minZoom 8) is added,
  * Leaflet's Map._updateZoomLevels raises the zoom to that minimum (only while
  * the map sets no minZoom of its own), so any Chile-sized box ends on its
@@ -50,8 +49,7 @@ function isUsable(bounds) {
 
 /**
  * `extent` is the Comuna extent the server derived from the CUT, or null.
- * `unitBounds` is what `boundsOf` answers and `recordBounds` what
- * `boundsOfRecords` answers: `[[s, w], [n, e]]` or null. A lone Point makes a
+ * `recordBounds` is what `boundsOfRecords` answers: `[[s, w], [n, e]]` or null. A lone Point makes a
  * zero-size `recordBounds`, which is skipped like any box without area.
  * The source is returned so a caller (and a test) can tell which one won.
  *
@@ -60,20 +58,15 @@ function isUsable(bounds) {
  *
  * @param root0
  * @param root0.extent
- * @param root0.unitBounds
  * @param root0.recordBounds
  */
-export function initialView({ extent, unitBounds, recordBounds } = {}) {
+export function initialView({ extent, recordBounds } = {}) {
 	if (isUsable(recordBounds)) {
 		return { bounds: recordBounds, source: 'records' }
 	}
 
 	if (isUsable(extent)) {
 		return { bounds: extent, source: 'extent' }
-	}
-
-	if (isUsable(unitBounds)) {
-		return { bounds: unitBounds, source: 'units' }
 	}
 
 	return { bounds: CHILE_BOUNDS, source: 'chile' }

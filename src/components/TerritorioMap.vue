@@ -49,11 +49,9 @@ import { diffLayers, pointSignature, shapeSignature } from '../mapdiff.js'
 import { labelOptions, shapeStyle, showsGroundLabels, TILE_INKS } from '../marks.js'
 import { clusterIcon, isApproximate, pinIcon } from '../pins.js'
 import {
-	boundsOf,
 	boundsOfRecords,
 	colourOf,
 	indexSubcategories,
-	UNIDAD_VECINAL_SLUG,
 	UNKNOWN_COLOUR,
 } from '../taxonomy.js'
 
@@ -276,11 +274,8 @@ export default {
 		// map is already gone. Moving the view first means there is nothing to
 		// animate over. The map is created without a view, so this call is also what
 		// gives the layers added below something to join.
-		// The Unidad Vecinal is the division whose boundaries describe the comuna
-		// (CONTEXT.md).
 		const { bounds } = initialView({
 			extent: this.comuna.extent,
-			unitBounds: boundsOf(this.features, this.subcategories, UNIDAD_VECINAL_SLUG),
 			recordBounds: boundsOfRecords(this.features),
 		})
 		this.map.fitBounds(bounds, { padding: [16, 16], animate: false })

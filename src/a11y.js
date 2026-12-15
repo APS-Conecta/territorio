@@ -18,9 +18,9 @@
  *
  * `activate` must be the SAME function the layer's click handler runs, not a
  * parallel emit: the click handler holds the map-mode guard that lets a click
- * through to the map while a draft is waiting for its coordinate, and a second
- * path around it would select a Sector at the one moment selecting one moves
- * the open record.
+ * through to the map while the map is in a mode (placing or drawing), and a
+ * second path around it would select a Sector at the one moment selecting one
+ * moves the open record.
  *
  * @param {Element|null} element the layer's SVG element, `getElement()`
  * @param {string} name what a screen reader announces — the Feature's name

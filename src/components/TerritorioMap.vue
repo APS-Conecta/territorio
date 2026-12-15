@@ -493,11 +493,11 @@ export default {
 				layer.bindTooltip(document.createTextNode(feature.name), labelOptions(slug))
 				// One function for both ways in. A keydown that emitted `select`
 				// itself would go round the map-mode guard below, which is exactly
-				// the guard that keeps a click during placement belonging to the map —
-				// and with it the protection of whatever draft is open.
+				// the guard that keeps a click belonging to the map while the map is
+				// in a mode (placing or drawing) — and with it whatever draft is open.
 				const select = (event) => {
-					// While a draft is waiting for its coordinate, the click belongs to
-					// the map: let it through untouched. Once a comuna's Unidades
+					// While the map is in a mode (placing or drawing), the click belongs
+					// to the map: let it through untouched. Once a comuna's Unidades
 					// Vecinales are imported they tile the whole view, so swallowing
 					// the click here would make it impossible to place a record by
 					// clicking — and worse, it would select a cadastre boundary and

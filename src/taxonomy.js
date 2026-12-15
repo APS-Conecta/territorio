@@ -159,38 +159,6 @@ export function isSectorSubcategory(taxonomy, subcategoryId) {
 	return subcategoryId !== null && subcategoryId === sectorSubcategoryId(taxonomy)
 }
 
-/**
- * The extent of everything filed under one Subcategory, as Leaflet wants it:
- * `[[south, west], [north, east]]`, or null when there is nothing to measure.
- *
- * Used to open the map on the comuna the install actually serves, from the
- * Unidades Vecinales it imported. Computed here rather than asked of the server
- * because the client already holds those polygons — they are ordinary Features —
- * so a round trip would buy nothing.
- *
- * ponytail: walks every position of every matching Feature. One comuna is a few
- * dozen polygons and it runs once per page load; store a bounding box on the
- * Dataset if a national install ever appears.
- *
- * @param features
- * @param subcategories
- * @param slug
- */
-export function boundsOf(features, subcategories, slug) {
-	return boundsWhere(features, (feature) => subcategories.get(feature.subcategoryId)?.slug === slug)
-}
-
-/**
- * The extent of every record that has a geometry, whatever its Subcategory, or
- * null when none does. The opening view's first rung, so an install opens where
- * its data is. A lone Point answers a zero-size box, which `initialView` refuses.
- *
- * @param features
- */
-export function boundsOfRecords(features) {
-	return boundsWhere(features, () => true)
-}
-
 class Extent {
 	constructor() {
 		this.south = Infinity
@@ -228,15 +196,17 @@ class Extent {
 }
 
 /**
+ * The extent of every record that has a geometry, whatever its Subcategory, or
+ * null when none does. The opening view's first rung, so an install opens where
+ * its data is. A lone Point answers a zero-size box, which `initialView` refuses.
  *
  * @param features
- * @param keep
  */
-function boundsWhere(features, keep) {
+export function boundsOfRecords(features) {
 	const extent = new Extent()
 
 	features.forEach((feature) => {
-		if (feature.geometry && keep(feature)) {
+		if (feature.geometry) {
 			extent.stretch(feature.geometry.coordinates)
 		}
 	})

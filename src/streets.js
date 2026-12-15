@@ -42,8 +42,7 @@ export function hintFor(place, unidades) {
 /**
  * Only a ring can hold a point. Anything else is skipped rather than handed to
  * turf — a `coordinates: null` the reader let through throws there, and one
- * broken Unidad Vecinal must not take the search down with it (the same guard
- * `boundsOf()` keeps in taxonomy.js).
+ * broken Unidad Vecinal must not take the search down with it.
  *
  * @param geometry
  */

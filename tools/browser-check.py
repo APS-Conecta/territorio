@@ -2859,9 +2859,8 @@ def retire_the_runs_record(page, name):
 
     Called for every Sector a run draws, at the end. A Sector left behind claims
     every Place it covers on the dev instance — which is what a Sector is FOR,
-    and exactly why a run must not leave one lying about. It broke two integration tests that way before this existed, and broke
-    the same two again when the hand-drawn Sector of #48 was left behind for five
-    runs (issue #58). A Place left behind is harmless; a boundary is not.
+    and exactly why a run must not leave one lying about. A Place left behind is
+    harmless; a boundary is not.
     """
     to_list(page)
     page.locator(SEARCH).fill(name)

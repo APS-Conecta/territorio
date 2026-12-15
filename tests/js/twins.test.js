@@ -13,7 +13,7 @@ import { DIVISIONS_SLUG } from '../../src/taxonomy.js'
  *    `Text::fold`) — two sources disagreeing about an accent are
  *    not describing two places, and both sides must keep agreeing about it.
  *
- * Until now the twins were held together by comments. Comments drift
+ * Comments alone do not hold the twins together. Comments drift
  * silently; these tests fail loudly. Like `pins.test.js` and
  * `glyphs.test.js`, they read the PHP source and build assertions out of what
  * they find there — a rewrite on either side breaks the tripwire and names

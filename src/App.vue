@@ -682,14 +682,13 @@ export default {
 		},
 
 		/**
-		 * Typing narrows the same set the toggles narrow. A new object rather than
+		 * Typing narrows the Tabla alone (#303). A new object rather than
 		 * a mutation, like every other filter change, so nothing downstream has to
 		 * wonder who else might be holding it.
 		 *
-		 * Debounced (~150ms, L1-36): every keystroke rebuilt the whole marker and
-		 * shape layer groups — the watcher's own comment counted the cost — and a
-		 * burst collapses to one redraw. Toggles stay immediate: they are discrete
-		 * clicks, and the same timer would only add latency to them.
+		 * Debounced (~150ms, L1-36): a burst of keystrokes collapses to one Tabla
+		 * redraw. Toggles stay immediate: they are discrete clicks, and the same
+		 * timer would only add latency to them.
 		 *
 		 * @param query
 		 */

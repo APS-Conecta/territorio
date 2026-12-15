@@ -83,7 +83,7 @@ REDESIGN = uuid.uuid4().hex[:6]
 # `--only extent` the opening-view checks alone and `--only tiles` the basemap checks
 # (the topbar check seeds the records they search for). The rest
 # drives the navigation: `to_list()` puts every check back on the list, and the
-# helpers above it (`open_first_row`, `edit`, `open_capas`, `toggle_division`)
+# helpers above it (`open_row`, `edit`, `open_capas`, `toggle_division`)
 # are the new layout's way to what the old sidebar and Capas column showed at once.
 ONLY = None
 if "--only" in sys.argv:
@@ -124,6 +124,8 @@ ROWS = ".app-content-list .list-item"
 MARKERS = ".leaflet-marker-icon"
 # One record's own pin; MARKERS matches the cluster bubbles too.
 PIN = ".territorio-pin__dot"
+# The open record's sheet, which App.vue renders while a draft is open.
+SHEET = ".territorio-navigation__sheet"
 # The one search box, floating at the top left of the map (#311). Typing there narrows
 # the Tabla alone (#303), and offers records and Boundary features to jump to.
 SEARCH = ".territorio-omnibox__input"
@@ -1407,13 +1409,6 @@ def largest(shapes):
     return shapes.nth(areas.index(max(areas)))
 
 
-def open_first_row(page):
-    """Open the list's first record as a form, the way the old sidebar showed it."""
-    page.locator(ROWS).first.click()
-    page.wait_for_timeout(300)
-    edit(page)
-
-
 def rows_holding(page, text):
     """The list's rows that hold `text`. The search box leaves the list alone (#303),
     so a check finds its record among every row Capas lets through."""
@@ -1423,7 +1418,7 @@ def rows_holding(page, text):
 def open_row(page, text):
     """Open the first list row holding `text` as a form."""
     rows_holding(page, text).first.click()
-    page.wait_for_timeout(300)
+    settles(page, lambda: page.locator(SHEET).count() > 0)
     edit(page)
 
 
@@ -5580,7 +5575,7 @@ def cancelling_a_dragged_sector_restores_its_shape(page, failures):
 def a_read_only_sector_has_no_vertex_handles(page, failures):
     """#195: a Sector shown in the read-only card cannot be reshaped; after «Editar» it can.
 
-    Opened by its row alone, because open_first_row() presses «Editar», which is
+    Opened by its row alone, because open_row() presses «Editar», which is
     the second half. That half catches a map that never redraws when the record
     becomes editable.
     """
@@ -6657,7 +6652,7 @@ def the_centre_button_brings_the_record_into_view(page, failures):
                 )
                 continue
 
-            # The row is FeatureList's `@select="selectAndPan"`; not open_first_row,
+            # The row is FeatureList's `@select="selectAndPan"`; not open_row,
             # whose «Editar» swaps «Centrar» for «Guardar».
             before = len(views())
             rows.first.click()
@@ -6957,7 +6952,7 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
                 # The navigation's sheet is the element that scrolls: it is
                 # `overflow-y: auto` in App.vue and holds the whole record. If it
                 # stops being the scroller the branch below says so.
-                sidebar = page.locator(".territorio-navigation__sheet")
+                sidebar = page.locator(SHEET)
                 if sidebar.count() == 0:
                     failures.append(
                         f"no panel sheet to scroll for {name!r} at {width}x{height}, so "
@@ -8861,11 +8856,7 @@ def the_redesigned_controls_work(page, errors, failures):
         lat, lon = _centre(view) if view else (None, None)
         if view is None or abs(lat - point[0]) > 0.005 or abs(lon - point[1]) > 0.005:
             failures.append(f"picking the Place left the map on {view}, not on {point}")
-        if (
-            not page.locator(".territorio-navigation__sheet")
-            .get_by_text(place)
-            .first.is_visible()
-        ):
+        if not page.locator(SHEET).get_by_text(place).first.is_visible():
             failures.append(
                 "picking the Place did not open its record in the side panel"
             )

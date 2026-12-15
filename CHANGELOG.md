@@ -5,6 +5,13 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ## [Unreleased]
 
+### Added
+
+- «Medir» on the map: each click shows the running distance, and closing the ring shows its area,
+  in m or km and m² or ha. `@turf/length` and `@turf/area` measure it in the browser and nothing
+  goes to the server; Esc or «Cancelar» ends it. `js/territorio-main.js` goes from 1,793,450 to
+  1,800,811 bytes (#322).
+
 ### Changed
 
 - The app uses Nextcloud's app layout: the navigation switches between Mapa, Tabla and Análisis,

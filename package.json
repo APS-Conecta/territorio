@@ -23,7 +23,9 @@
         "@nextcloud/password-confirmation": "^6.2.1",
         "@nextcloud/router": "^3.0.1",
         "@nextcloud/vue": "^9.14.1",
+        "@turf/area": "^7.4.0",
         "@turf/boolean-point-in-polygon": "^7.4.0",
+        "@turf/length": "^7.4.0",
         "leaflet": "^1.9.4",
         "leaflet.markercluster": "^1.5.3",
         "vue": "^3.5.46"

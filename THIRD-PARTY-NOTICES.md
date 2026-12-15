@@ -108,7 +108,9 @@ and `nextcloud/ocp` are `require-dev` and are not distributed.
 | MIT | `@geoman-io/leaflet-geoman-free` |
 | MIT | `leaflet.markercluster` |
 | MIT | `@nextcloud/password-confirmation` |
+| MIT | `@turf/area` |
 | MIT | `@turf/boolean-point-in-polygon` |
+| MIT | `@turf/length` |
 | MIT | `vue` |
 
 `@mapbox/maki` is the probed one: eleven of its icons are imported by `src/glyphs.js` and are

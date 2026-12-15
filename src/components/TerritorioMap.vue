@@ -69,6 +69,10 @@ import 'leaflet.markercluster/dist/MarkerCluster.css'
 import '@geoman-io/leaflet-geoman-free'
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css'
 
+// «Medir»'s Geoman draw: the Polygon draw under a name of its own, so its events
+// are told apart from a Sector's and never become a draft (#322).
+const MEASURE = 'Measure'
+
 export default {
 	name: 'TerritorioMap',
 
@@ -101,13 +105,13 @@ export default {
 		// permanent label — «a Sector carries a permanent label at its centroid»
 		// (#21) being false for precisely the record being worked on.
 		draftName: { type: String, default: '' },
-		// App's one map mode: 'placing', 'drawing' or null. In a mode a click
+		// App's one map mode: 'placing', 'drawing', 'measuring' or null. In a mode a click
 		// belongs to the map — including on top of a Sector or a Unidad Vecinal,
 		// which otherwise swallow the click to select themselves.
 		mode: { type: String, default: null },
 	},
 
-	emits: ['select', 'mapClick', 'draw', 'reshape', 'drawModeChange'],
+	emits: ['select', 'mapClick', 'draw', 'reshape', 'drawModeChange', 'measure'],
 
 	data() {
 		return {
@@ -175,6 +179,20 @@ export default {
 	},
 
 	watch: {
+		// Measuring arms the MEASURE draw; leaving it takes its drawing off the map.
+		mode(now, before) {
+			if (before === 'measuring') {
+				this.map.pm.Draw[MEASURE].disable()
+				this.measuredLayer?.remove()
+				this.measuredLayer = null
+			}
+			if (now === 'measuring') {
+				this.$emit('measure', null)
+				// Each vertex lands where the click is, not on one snapped 20 px away.
+				this.map.pm.enableDraw(MEASURE, { snappable: false })
+			}
+		},
+
 		// Not deep, for the reason `boundaries()` below gives: `mappable` filters a
 		// prop that is itself a filter, so both hand back a new array on every
 		// recompute and a shallow watcher already sees every change. `mergeFeature`
@@ -242,6 +260,7 @@ export default {
 		this.pointLayers = new Map()
 		this.shapeLayers = new Map()
 		this.draftLayer = null
+		this.measuredLayer = null
 		this.resizeObserver = null
 	},
 
@@ -567,13 +586,26 @@ export default {
 			// layer, drawn from the geometry the parent now holds. One round trip
 			// instead of two layers to keep in step — and if the parent refuses the
 			// draft, nothing is left stranded on the map.
-			this.map.on('pm:drawstart', () => {
+			this.map.pm.Draw.createNewDrawInstance(MEASURE, 'Polygon')
+			this.map.on('pm:drawstart', ({ shape, workingLayer }) => {
+				if (shape === MEASURE) {
+					workingLayer.on('pm:vertexadded', () => this.$emit('measure', workingLayer.toGeoJSON()))
+					return
+				}
 				this.$emit('drawModeChange', true)
 			})
-			this.map.on('pm:drawend', () => {
-				this.$emit('drawModeChange', false)
+			this.map.on('pm:drawend', ({ shape }) => {
+				if (shape !== MEASURE) {
+					this.$emit('drawModeChange', false)
+				}
 			})
-			this.map.on('pm:create', ({ layer }) => {
+			this.map.on('pm:create', ({ shape, layer }) => {
+				// The closed ring stays on the map until measuring ends.
+				if (shape === MEASURE) {
+					this.measuredLayer = layer
+					this.$emit('measure', layer.toGeoJSON())
+					return
+				}
 				const geometry = layer.toGeoJSON().geometry
 				layer.remove()
 				this.$emit('draw', geometry)
@@ -794,7 +826,8 @@ export default {
 			if (!this.map || !this.map.pm) {
 				return
 			}
-			if (this.map.pm.globalDrawModeEnabled()) {
+			// The Polygon tool alone, not any draw: during «Medir» this enables it, and Geoman ends the measure.
+			if (this.map.pm.Draw.Polygon.enabled()) {
 				this.map.pm.disableDraw()
 			} else {
 				this.map.pm.enableDraw('Polygon', {

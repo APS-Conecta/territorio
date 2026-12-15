@@ -259,7 +259,7 @@
 							@keydown.esc="cancel"
 							@blur="cancel">
 						<template v-else>
-							<span class="territorio-capas__name">{{ subcategory.label }}</span>
+							<span class="territorio-capas__child-name">{{ subcategory.label }}</span>
 							<NcButton
 								v-if="crud"
 								class="territorio-capas__rename"
@@ -948,7 +948,8 @@ export default {
 	flex: 0 0 auto;
 }
 
-.territorio-capas__name {
+.territorio-capas__name,
+.territorio-capas__child-name {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;

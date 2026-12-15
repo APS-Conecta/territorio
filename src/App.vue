@@ -928,7 +928,7 @@ export default {
 		 * that can disagree.
 		 *
 		 * Nothing else is refetched. A rename does not advance the Revision
-		 * cursor — see the dated correction on ADR-0002 — so a colleague's browser
+		 * cursor — see ADR-0002's Consequences — so a colleague's browser
 		 * reads the new label on its next load.
 		 *
 		 * @param root0
@@ -953,7 +953,7 @@ export default {
 		 * once — all three read it out of this one property through
 		 * `indexSubcategories()`, so none of them holds a copy that can disagree.
 		 * Nothing else is refetched and the Revision cursor is not advanced (see
-		 * the dated correction on ADR-0002).
+		 * ADR-0002's Consequences).
 		 *
 		 * A 422 carries a message naming what to fix — a rename's clash, a
 		 * removal's refusal with how many records and where to see them
@@ -1128,7 +1128,7 @@ export default {
 		 *
 		 * ponytail: nothing tells the browsers that are already open. Adding does
 		 * not advance the Revision cursor, for the same reason a rename does not
-		 * (the dated correction on ADR-0002: the counter hangs on a Feature id and
+		 * (ADR-0002's Consequences: the counter hangs on a Feature id and
 		 * a Subcategory is not a Feature) — but a rename only leaves a colleague
 		 * reading a stale label, and this leaves them with no entry for the new id
 		 * at all. `poll()` delivers the first record filed under it within seconds,

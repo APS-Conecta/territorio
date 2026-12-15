@@ -14,52 +14,16 @@
 				</NcAppNavigationItem>
 			</NcAppNavigationList>
 
-			<!-- The record and the list's actions, until #312 and #314 move them. -->
-			<!-- When a draft is open (Inspecting or Editing an Asset or Sector) -->
-			<div v-if="draft !== null" class="territorio-navigation__sheet">
-				<!--
-					The second boundary (L0-02). FeatureDetail draws geometry-derived
-					drafts, and a render error there would blank the whole page. Around
-					the CONTENT only: the topbar, the map and the navigation stay up
-					for a crashed record.
-				-->
-				<ErrorBoundary>
-					<NcNoteCard v-if="selectedIsRetired" type="warning" class="territorio-restore-card">
-						Este registro está retirado: no aparece en el mapa ni en la lista de activos.
-						<NcButton class="territorio-restore" variant="primary" @click="restore">
-							Restaurar
-						</NcButton>
-					</NcNoteCard>
-
-					<FeatureDetail
-						:draft="draft"
-						:editing="editing"
-						:taxonomy="taxonomy"
-						:divisions="divisions"
-						:saving="saving"
-						:error="error"
-						:history="history"
-						:historyFailed="historyFailed"
-						:retired="selectedIsRetired"
-						@update:editing="setEditing"
-						@save="save"
-						@retire="retire"
-						@retry="loadHistory(selectedId)"
-						@center="centerSelected"
-						@cancel="closeDraft" />
-				</ErrorBoundary>
-			</div>
-
-			<!-- When no draft is open: FeatureList with Assets Directory -->
-			<div v-else class="territorio-navigation__list">
+			<!-- The list of the Features in view and its actions. -->
+			<div class="territorio-navigation__list">
 				<!--
 					A refusal that happens before there is a draft has nowhere else to
-					go: the sheet that normally shows `error` only exists while one is
+					go: the sidebar that normally shows `error` only exists while one is
 					open, so a failure in startSector() was written to a component that
 					was not mounted and the drawn polygon vanished with no explanation.
 				-->
 				<NcNoteCard
-					v-if="error !== ''"
+					v-if="draft === null && error !== ''"
 					type="error"
 					class="territorio-main__error">
 					{{ error }}
@@ -239,6 +203,60 @@
 			</ErrorBoundary>
 		</NcAppContent>
 
+		<!-- Record details and forms (#314): Detalles, and Historial once the record exists. -->
+		<NcAppSidebar
+			v-if="draft !== null"
+			v-model:active="sidebarTab"
+			:name="draft.name"
+			@close="closeDraft">
+			<!--
+				The second boundary (L0-02). FeatureDetail draws geometry-derived
+				drafts, and a render error there would blank the whole page. Around
+				the sidebar only: the map and the navigation stay up for a crashed record.
+			-->
+			<ErrorBoundary>
+				<NcAppSidebarTab id="detalles" name="Detalles" :order="0">
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiInformationOutline" />
+					</template>
+					<NcNoteCard v-if="selectedIsRetired" type="warning" class="territorio-restore-card">
+						Este registro está retirado: no aparece en el mapa ni en la lista de activos.
+						<NcButton class="territorio-restore" variant="primary" @click="restore">
+							Restaurar
+						</NcButton>
+					</NcNoteCard>
+
+					<FeatureDetail
+						:draft="draft"
+						:editing="editing"
+						:taxonomy="taxonomy"
+						:divisions="divisions"
+						:saving="saving"
+						:error="error"
+						:retired="selectedIsRetired"
+						@update:editing="setEditing"
+						@save="save"
+						@retire="retire"
+						@center="centerSelected" />
+				</NcAppSidebarTab>
+				<NcAppSidebarTab
+					v-if="draft.id !== null"
+					id="historial"
+					name="Historial"
+					:order="1">
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiHistory" />
+					</template>
+					<FeatureHistory
+						:entries="history"
+						:taxonomy="taxonomy"
+						:divisions="divisions"
+						:failed="historyFailed"
+						@retry="loadHistory(selectedId)" />
+				</NcAppSidebarTab>
+			</ErrorBoundary>
+		</NcAppSidebar>
+
 		<ImportDialog v-if="importing" @close="importing = false" @imported="poll" />
 
 		<!--
@@ -257,7 +275,7 @@
 </template>
 
 <script>
-import { mdiChartBar, mdiExport, mdiImport, mdiMapOutline, mdiRuler, mdiTable } from '@mdi/js'
+import { mdiChartBar, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiRuler, mdiTable } from '@mdi/js'
 import axios from '@nextcloud/axios'
 import { emit } from '@nextcloud/event-bus'
 import { loadState } from '@nextcloud/initial-state'
@@ -269,6 +287,8 @@ import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
 import NcAppNavigationList from '@nextcloud/vue/components/NcAppNavigationList'
+import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
+import NcAppSidebarTab from '@nextcloud/vue/components/NcAppSidebarTab'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -279,6 +299,7 @@ import DrawSectorButton from './components/DrawSectorButton.vue'
 import ErrorBoundary from './components/ErrorBoundary.vue'
 import ExportDialog from './components/ExportDialog.vue'
 import FeatureDetail from './components/FeatureDetail.vue'
+import FeatureHistory from './components/FeatureHistory.vue'
 import FeatureList from './components/FeatureList.vue'
 import ImportDialog from './components/ImportDialog.vue'
 import OmniboxControl from './components/OmniboxControl.vue'
@@ -350,6 +371,7 @@ export default {
 		ErrorBoundary,
 		ExportDialog,
 		FeatureDetail,
+		FeatureHistory,
 		FeatureList,
 		ImportDialog,
 		TablaView,
@@ -359,6 +381,8 @@ export default {
 		NcAppNavigation,
 		NcAppNavigationItem,
 		NcAppNavigationList,
+		NcAppSidebar,
+		NcAppSidebarTab,
 		NcButton,
 		NcContent,
 		NcIconSvgWrapper,
@@ -369,7 +393,7 @@ export default {
 	},
 
 	setup() {
-		return { PANES, measureLine, mdiExport, mdiImport, mdiRuler }
+		return { PANES, measureLine, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiRuler }
 	},
 
 	data() {
@@ -419,6 +443,8 @@ export default {
 			exporting: false,
 			importing: false,
 			history: [],
+			// The open sidebar tab: every other record opens on Detalles.
+			sidebarTab: 'detalles',
 			selectedId: null,
 			draft: null,
 			// The record form's edit mode, here because `waitingPlace` (#194) and
@@ -619,6 +645,7 @@ export default {
 		// select(), which clears it itself («Cancelar», #195).
 		'draft.id': function() {
 			this.editing = false
+			this.sidebarTab = 'detalles'
 		},
 
 		// By identity: a draft that Esc or a draw took out of placing stays out.
@@ -1475,7 +1502,6 @@ export default {
 	}
 }
 
-.territorio-navigation__sheet,
 .territorio-navigation__list {
 	display: flex;
 	flex-direction: column;

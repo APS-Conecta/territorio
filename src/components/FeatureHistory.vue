@@ -1,6 +1,5 @@
 <template>
 	<section class="territorio-history">
-		<h4>Historial</h4>
 
 		<!-- Three states, not two (L1-28): a history that failed to load is not a
 		     history that says nothing happened — «Sin movimientos» over a network
@@ -174,12 +173,6 @@ export default {
 </script>
 
 <style scoped>
-.territorio-history {
-	margin-top: 24px;
-	border-top: 1px solid var(--color-border);
-	padding-top: 12px;
-}
-
 .territorio-history__empty,
 .territorio-history__who {
 	color: var(--color-text-maxcontrast);

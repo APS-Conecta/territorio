@@ -29,6 +29,10 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 - The navigation's list holds the live Features in view, «En esta vista · N lugares», under a
   heading per Category with its count that folds its rows away. Rows render a page at a time as the
   list scrolls, and a row click selects the Feature on the map. The list's record count goes (#313).
+- A record's details and forms open in Nextcloud's sidebar, with Detalles and Historial tabs; its
+  close button replaces «← Volver a la lista» and gives the map its full width. `NcAppSidebar`
+  ships `@vueuse/components` and `linkifyjs`; `js/territorio-main.js` goes from 1,793,527 to
+  1,901,185 bytes (#314).
 
 ### Removed
 

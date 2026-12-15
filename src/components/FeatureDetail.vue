@@ -11,19 +11,6 @@
 			the thing that was broken for eight slices, and the confirm step keeps
 			working exactly as it did beside it.
 		-->
-		<!--
-			The way back to the list. The navigation shows the list OR a record, so with
-			nothing here an opened record — and a retired one, which has no action
-			group — could not be left: App.vue listened for `cancel` and nothing
-			ever sent it. Outside the action group because a retired record has none.
-		-->
-		<NcButton
-			class="territorio-detail__back"
-			variant="tertiary"
-			type="button"
-			@click="$emit('cancel')">
-			← Volver a la lista
-		</NcButton>
 		<div v-if="!retired" class="territorio-detail__actions">
 			<!-- `type`, not `native-type`. In @nextcloud/vue 9 `type` IS the native
 			     button type and `variant` carries the appearance; `nativeType` was the
@@ -246,14 +233,6 @@
 				<NcTextArea v-model="draft.notes" class="territorio-detail__field" label="Notas" />
 			</details>
 		</template>
-
-		<FeatureHistory
-			v-if="draft.id !== null"
-			:entries="history"
-			:taxonomy="taxonomy"
-			:divisions="divisions"
-			:failed="historyFailed"
-			@retry="$emit('retry')" />
 	</form>
 </template>
 
@@ -263,7 +242,6 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
-import FeatureHistory from './FeatureHistory.vue'
 import { nameOf as boundaryName } from '../boundaries.js'
 import {
 	DEFAULT_SECTOR_COLOUR,
@@ -284,11 +262,9 @@ const QUALITIES = [
 export default {
 	name: 'FeatureDetail',
 
-	components: { FeatureHistory, NcButton, NcNoteCard, NcSelect, NcTextArea, NcTextField },
+	components: { NcButton, NcNoteCard, NcSelect, NcTextArea, NcTextField },
 
 	props: {
-		history: { type: Array, default: () => [] },
-		historyFailed: { type: Boolean, default: false },
 		retired: { type: Boolean, default: false },
 		draft: { type: Object, required: true },
 		// App's, not this form's: whether the next map click places the record
@@ -302,7 +278,7 @@ export default {
 		error: { type: String, default: '' },
 	},
 
-	emits: ['save', 'retire', 'retry', 'center', 'cancel', 'update:editing'],
+	emits: ['save', 'retire', 'center', 'update:editing'],
 
 	data() {
 		return {
@@ -489,10 +465,9 @@ export default {
 }
 
 /*
- * Stuck under the sidebar header. `.app-sidebar` is the element that scrolls —
- * the header scrolls with the content — so `top: 0` pins this bar to the top of
- * the sidebar as soon as the header has passed it, and the form's height stops
- * deciding whether a person can reach the controls (issue #35). Same shape as
+ * Stuck at the top of the Detalles tab. The tab (`.app-sidebar__tab`) is the
+ * element that scrolls, so `top: 0` pins this bar there, and the form's height
+ * stops deciding whether a person can reach the controls (issue #35). Same shape as
  * the sticky summary in CapasPanel.vue.
  *
  * This only holds while the form is the whole of what scrolls, because sticky is

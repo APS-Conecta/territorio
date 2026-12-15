@@ -128,8 +128,6 @@ ROWS = ".app-content-list .list-item"
 MARKERS = ".leaflet-marker-icon"
 # One record's own pin; MARKERS matches the cluster bubbles too.
 PIN = ".territorio-pin__dot"
-# The open record's sheet, which App.vue renders while a draft is open.
-SHEET = ".territorio-navigation__sheet"
 # The one search box, floating at the top left of the map (#311). Typing there narrows
 # the Tabla alone (#303), and offers records and Boundary features to jump to.
 SEARCH = ".territorio-omnibox__input"
@@ -154,6 +152,11 @@ PANE_NAMES = f"{PANE_LINKS} .app-navigation-entry__name"
 NAVIGATION_CLOSED = ".territorio-navigation.app-navigation--closed"
 PANE_ACTIVE = f'{PANE_LINKS}[aria-current="page"]'
 TABLA_COLUMNS = ".territorio-tabla__columns"
+# NcAppSidebar, where a record's details and forms open (#314), its close button,
+# and the map pane it takes its width from.
+SIDEBAR = ".app-sidebar"
+SIDEBAR_CLOSE = ".app-sidebar__close"
+MAP_PANE = ".territorio-map-container"
 
 # The Capas panel's own rename affordance (#41): the pencil per row, and the
 # field it turns the label into.
@@ -1302,9 +1305,9 @@ def save(page, failures, what):
     page.get_by_role("button", name="Guardar").click()
     page.wait_for_timeout(800)
 
-    # In the navigation only: the map's own notice about an unreachable basemap is a
+    # In the sidebar only: the map's own notice about an unreachable basemap is a
     # warning too, and it is not the app refusing the record.
-    refusal = page.locator(".territorio-navigation").locator(
+    refusal = page.locator(SIDEBAR).locator(
         ".notecard--error, .notecard--warning",
     )
     if refusal.count() > 0:
@@ -1327,16 +1330,12 @@ def create_a_place(page, name, failures, lat=None, lon=None):
     """
     to_list(page)
     page.get_by_role("button", name="Agregar", exact=True).click()
-    page.get_by_label("Nombre").fill(name)
+    form_field(page, "Nombre").fill(name)
     open_optional_fields(page)
     page.get_by_label("Latitud").fill(lat or f"-33.5{300 + NUDGE}")
     page.get_by_label("Longitud").fill(lon or f"-70.5{300 + NUDGE}")
     save(page, failures, "the Place")
-    # Dismiss the sidebar so it does not overlay the map for the next click.
-    #
-    # Escape rather than its close button, deliberately: closing it properly
-    # widens the map canvas, and every position-based click after that lands
-    # somewhere else than the one before it. Escape leaves the geometry alone.
+    # Closed, so the next check starts with the map at its full width.
     dismiss(page)
     page.wait_for_timeout(400)
 
@@ -1359,27 +1358,57 @@ def click_layer(page, label):
     layer_row(page, label).locator(".checkbox-radio-switch__text").click()
 
 
-def dismiss(page):
-    """Leave whatever is open for the list: Escape, then «← Volver a la lista».
+# For `evaluate_all`: each element's [left, top, right, bottom] on the page.
+BOXES = "els => els.map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom] })"
 
-    The old sidebar closed on Escape. The navigation shows the list OR a record
-    and only the back button leaves a record, so both are pressed: Escape for a
-    dropdown or a mode, the button for the record.
-    """
+
+def dismiss(page):
+    """Leave whatever is open: Escape for a dropdown or a mode, then the
+    sidebar's close button for a record (#314)."""
     page.keyboard.press("Escape")
-    back = page.locator(".territorio-detail__back")
-    if back.count() > 0 and back.first.is_visible():
-        back.first.click()
-        page.wait_for_timeout(300)
+    close = page.locator(SIDEBAR_CLOSE)
+    if close.count() > 0 and close.first.is_visible():
+        close.first.click()
+        settles(page, lambda: page.locator(SIDEBAR).count() == 0, timeout=2_000)
+        # The map takes the sidebar's width back on a later frame and keeps its
+        # centre, so what it draws moves: wait until it is where the last look saw it.
+        drawn = page.locator(f".leaflet-map-pane, {OVERLAY_PATHS}")
+        seen = []
+
+        def holds_still():
+            seen.append(drawn.evaluate_all(BOXES))
+            return len(seen) > 1 and seen[-1] == seen[-2]
+
+        settles(page, holds_still, timeout=2_000)
+
+
+def form_field(page, label):
+    """A field of the record form, in the sidebar: the list's «Ordenar» beside it offers «Nombre (A-Z)»."""
+    return page.locator(SIDEBAR).get_by_label(label)
+
+
+def open_history(page):
+    """The open record's Historial tab in the sidebar (#314)."""
+    page.locator(SIDEBAR).get_by_role("tab", name="Historial").click()
+
+
+def served_history(page, feature_id):
+    """One record's Revisions as the Registry serves them, newest first."""
+    return page.evaluate(
+        """async (id) => {
+            const response = await fetch(
+                `/index.php/apps/territorio/features/${id}/history`,
+                { headers: { requesttoken: window.OC.requestToken } },
+            )
+            return await response.json()
+        }""",
+        feature_id,
+    )
 
 
 def to_list(page):
-    """The state a check starts from: the map pane, the list in the navigation.
-
-    The old layout showed the list and a record side by side, so whatever one
-    check left open the next still found the list. The navigation shows one or
-    the other, and the checks below all begin by looking for the list.
-    """
+    """The state a check starts from: the map pane, the list in the navigation,
+    and no record open in the sidebar."""
     # A dialog left open (an import that was only read, say) swallows every click.
     dialog = page.get_by_role("dialog")
     if dialog.count() > 0:
@@ -1443,7 +1472,7 @@ def open_row(page, text):
     """Open the first list row holding `text` as a form."""
     bring_into_the_list(page, text)
     rows_holding(page, text).first.click()
-    settles(page, lambda: page.locator(SHEET).count() > 0)
+    settles(page, lambda: page.locator(SIDEBAR).count() > 0)
     edit(page)
 
 
@@ -1590,7 +1619,7 @@ def clear_ground(page, canvas):
     """
     box = canvas.bounding_box()
     blockers = page.locator(f"{MARKERS}, .leaflet-control").evaluate_all(
-        "els => els.map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom] })",
+        BOXES,
     )
 
     def clear(x, y):
@@ -1686,7 +1715,7 @@ def _draw(page, name, failures, colour, save_it):
     if page.locator(".territorio-history").count() > 0:
         failures.append(
             "the draw did not take: the sidebar holds an existing record, not a new Sector — "
-            f"refusing to rename {page.get_by_label('Nombre').input_value().strip()!r}",
+            f"refusing to rename {form_field(page, 'Nombre').input_value().strip()!r}",
         )
         dismiss(page)
         page.wait_for_timeout(400)
@@ -1697,7 +1726,7 @@ def _draw(page, name, failures, colour, save_it):
     if page.locator(".leaflet-marker-pane .marker-icon").count() == 0:
         failures.append("a Sector drawn a moment ago has no draggable vertices (#195)")
 
-    page.get_by_label("Nombre").fill(name)
+    form_field(page, "Nombre").fill(name)
     # The colour input is native, so set it directly — a colour picker cannot be
     # driven by clicking.
     page.locator('input[type="color"]').fill(colour)
@@ -1759,7 +1788,7 @@ def a_save_that_lands_after_leaving_the_record_still_lists_it(page, failures):
     """#198: a new record left for the list while its POST is in flight is listed.
 
     `save()` applied the response to whichever draft was open when it arrived, and
-    after «← Volver a la lista» none is. Reading its picks threw, the catch called a
+    after the sidebar closes none is. Reading its picks threw, the catch called a
     save the server had accepted «No se pudo guardar», and the record stayed out of
     the list until the next poll, so people saved it again and made a duplicate.
 
@@ -1768,7 +1797,7 @@ def a_save_that_lands_after_leaving_the_record_still_lists_it(page, failures):
     """
     name = f"Guardado tardío {RUN}"
     page.get_by_role("button", name="Agregar", exact=True).click()
-    page.get_by_label("Nombre").fill(name)
+    form_field(page, "Nombre").fill(name)
     # Clear of this run's other typed records: create_a_place and the Cúmulo
     # pins sit at 300, the export pair at 600 and 700.
     open_optional_fields(page)
@@ -1863,7 +1892,7 @@ def a_save_that_lands_on_another_record_leaves_it_alone(page, failures):
             release()
         page.wait_for_timeout(600)
 
-    field = page.get_by_label("Nombre")
+    field = form_field(page, "Nombre")
     shown = field.input_value() if field.count() > 0 else None
     if shown != b:
         failures.append(
@@ -1888,7 +1917,7 @@ def clicking_places_the_coordinate(page, failures):
     One Unidad Vecinal was renamed that way before this was fixed.
     """
     page.get_by_role("button", name="Agregar", exact=True).click()
-    page.get_by_label("Nombre").fill(f"Prueba de clic {RUN}")
+    form_field(page, "Nombre").fill(f"Prueba de clic {RUN}")
 
     page.locator('[data-testid="map-canvas"]').click(
         position={"x": MAP_CLEAR["x"] + 100, "y": 300}
@@ -1897,7 +1926,7 @@ def clicking_places_the_coordinate(page, failures):
 
     if page.get_by_label("Latitud").input_value().strip() == "":
         failures.append("clicking the map did not fill the open draft's coordinate")
-    if page.get_by_label("Nombre").input_value() != f"Prueba de clic {RUN}":
+    if form_field(page, "Nombre").input_value() != f"Prueba de clic {RUN}":
         failures.append("clicking the map replaced the open draft with another record")
 
     # Nothing is saved: this is about where the click went, and leaving a record
@@ -1988,7 +2017,7 @@ def clicking_places_the_coordinate(page, failures):
         show_divisions(page, hidden)
         canvas.click(position={"x": MAP_CLEAR["x"] + 100, "y": 300})
         page.wait_for_timeout(400)
-        field = page.get_by_label("Nombre")
+        field = form_field(page, "Nombre")
         if field.count() == 0 or field.input_value() != name:
             failures.append(
                 f"a map click after «Editar» on {name!r} did not stay with its form"
@@ -2014,37 +2043,63 @@ def clicking_places_the_coordinate(page, failures):
             return
 
         # The search box flew to the Place at zoom 17, where this run's Sector is off
-        # screen (Leaflet leaves it an empty path), so zoom out the way a person
-        # would until all of it is on the map beside the navigation.
+        # screen (Leaflet leaves it an empty path). Zoomed out far enough to show it,
+        # the run's pins cluster on it, so a person zooms out until it shows, then
+        # zooms in on it with the wheel, which keeps it under the pointer, until a
+        # point of it is clear of what is drawn over it.
         shape = page.locator('.leaflet-overlay-pane path[stroke="#16a34a"]')
 
-        def on_the_map():
+        def middle_on_the_map():
+            """The Sector's middle, while it is on the pane clear of the topbar
+            (MAP_CLEAR), the zoom buttons and the credit; else None."""
+            box = largest(shape).bounding_box() if shape.count() > 0 else None
+            if not box or box["width"] < 1:
+                return None
+            pane = page.locator(MAP_PANE).bounding_box()
+            x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+            if (
+                pane["x"] <= x <= pane["x"] + pane["width"] - 60
+                and MAP_CLEAR["y"] <= y <= pane["y"] + pane["height"] - 40
+            ):
+                return x, y
+            return None
+
+        def clear_spot():
+            """A point the Sector itself receives, not a pin or a control drawn over it."""
             if shape.count() == 0:
-                return False
-            box, view = largest(shape).bounding_box(), page.viewport_size
-            # Clear of the navigation and the topbar (MAP_CLEAR), the zoom buttons and the credit.
-            return (
-                box["width"] >= 8
-                and box["x"] >= MAP_CLEAR["x"]
-                and box["y"] >= MAP_CLEAR["y"]
-                and box["x"] + box["width"] <= view["width"] - 60
-                and box["y"] + box["height"] <= view["height"] - 40
+                return None
+            return largest(shape).evaluate(
+                """(el) => {
+                const b = el.getBoundingClientRect()
+                for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) {
+                    const x = b.left + (b.width * i) / 8, y = b.top + (b.height * j) / 8
+                    if (document.elementFromPoint(x, y) === el) return { x, y }
+                }
+                return null
+            }"""
             )
 
-        for _ in range(9):
-            if on_the_map():
+        spot = clear_spot()
+        for _ in range(15):
+            if spot is not None:
                 break
-            page.locator(".leaflet-control-zoom-out").click()
+            middle = middle_on_the_map()
+            if middle is None:
+                page.locator(".leaflet-control-zoom-out").click()
+            else:
+                page.mouse.move(*middle)
+                page.mouse.wheel(0, -100)
             page.wait_for_timeout(600)
-        if not on_the_map():
+            spot = clear_spot()
+        if spot is None:
             failures.append(
-                f"Sector Navegador {RUN} is not on the map, so the Sector click check could not run"
+                f"no point of Sector Navegador {RUN} is clear of what is drawn over it"
             )
             page.screenshot(
                 path=str(SHOTS / "read-only-card-sector-click.png"), full_page=False
             )
             return
-        largest(shape).click(force=True)
+        page.mouse.click(spot["x"], spot["y"])
         title = page.locator(".territorio-detail__place-title")
 
         def shown():
@@ -2053,12 +2108,10 @@ def clicking_places_the_coordinate(page, failures):
         if not settles(page, lambda: shown() not in (None, name), timeout=6_000):
             failures.append(
                 f"a click inside Sector Navegador {RUN} with {name!r}'s read-only card open "
-                f"did not open it: the navigation shows {shown()!r} (#194)",
+                f"did not open it: the sidebar shows {shown()!r} (#194)",
             )
         dismiss(page)
     finally:
-        # Once the Place is retired the typed name matches nothing, and the status
-        # line the search box then shows covers «← Volver a la lista».
         show_divisions(page, hidden)
         retire_the_runs_record(page, name)
 
@@ -2073,7 +2126,7 @@ def _a_click_opens(page, point, name, when, failures):
         return
 
     edit(page)
-    opened = page.get_by_label("Nombre").input_value().strip()
+    opened = form_field(page, "Nombre").input_value().strip()
     if opened != name:
         failures.append(f"a click on {name!r} {when} opened {opened!r}")
     dismiss(page)
@@ -2135,7 +2188,7 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
                 )
         if (
             page.locator(".territorio-history").count() > 0
-            or page.locator(".territorio-detail__back").count() > 0
+            or page.locator(SIDEBAR).count() > 0
         ):
             found.append(f"a click inside {a!r} while drawing opened a record")
         if "Cancelar Dibujo" not in draw.inner_text():
@@ -2164,7 +2217,7 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
             )
             return
 
-        page.get_by_label("Nombre").fill(b)
+        form_field(page, "Nombre").fill(b)
         save(page, failures, "the Sector begun on another Sector's edge")
         drawn = registry_feature(page, b)
         if drawn is None or (drawn.get("geometry") or {}).get("type") != "Polygon":
@@ -2205,12 +2258,12 @@ def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
     draw = page.locator(".territorio-draw-sector__button")
     try:
         page.get_by_role("button", name="Agregar", exact=True).click()
-        page.get_by_label("Nombre").fill(f"Prueba de dibujo {RUN}")
+        form_field(page, "Nombre").fill(f"Prueba de dibujo {RUN}")
         open_optional_fields(page)
         page.get_by_label("Latitud").fill(f"-33.5{300 + NUDGE}")
         page.get_by_label("Longitud").fill(f"-70.5{300 + NUDGE}")
         fields = ("Nombre", "Latitud", "Longitud")
-        typed = {label: page.get_by_label(label).input_value() for label in fields}
+        typed = {label: form_field(page, label).input_value() for label in fields}
 
         draw.click()
         canvas = page.locator('[data-testid="map-canvas"]')
@@ -2221,7 +2274,7 @@ def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
         page.wait_for_timeout(300)
 
         for label in fields:
-            kept = page.get_by_label(label).input_value()
+            kept = form_field(page, label).input_value()
             if kept != typed[label]:
                 failures.append(
                     f"drawing a Sector and cancelling it changed the open Place's «{label}» "
@@ -2510,7 +2563,7 @@ def _a_pin_click_is_a_map_click_while_placing(page, failures):
         dismiss(page)
 
         page.get_by_role("button", name="Agregar", exact=True).click()
-        page.get_by_label("Nombre").fill(typed)
+        form_field(page, "Nombre").fill(typed)
         if not _click_a_pin(
             page,
             page.locator(PIN),
@@ -2521,7 +2574,7 @@ def _a_pin_click_is_a_map_click_while_placing(page, failures):
 
         open_optional_fields(page)
         name, lat, lon = (
-            page.get_by_label(label) for label in ("Nombre", "Latitud", "Longitud")
+            form_field(page, label) for label in ("Nombre", "Latitud", "Longitud")
         )
         if name.count() == 0 or name.input_value() != typed:
             failures.append(
@@ -2546,7 +2599,7 @@ def _a_pin_click_is_a_map_click_while_placing(page, failures):
             failures.append(
                 f"a click on {plaza!r}'s pin with a new record's form open showed a read-only card (#196)"
             )
-        # Cancelled, never saved: «← Volver a la lista» closes the new record's draft.
+        # Cancelled, never saved: closing the sidebar drops the new record's draft.
         dismiss(page)
 
         # With the list showing, the same pin opens its record exactly as before.
@@ -2890,7 +2943,7 @@ def an_import_keeps_lookalikes_apart(page, failures):
 
     to_list(page)
     page.get_by_role("button", name="Agregar", exact=True).click()
-    page.get_by_label("Nombre").fill(twin)
+    form_field(page, "Nombre").fill(twin)
     open_optional_fields(page)
     page.get_by_label("Latitud").fill(str(lat))
     page.get_by_label("Longitud").fill(str(lon))
@@ -2919,7 +2972,7 @@ def exports_ask_for_a_password_only_when_earned(page, failures):
     # fail for reasons that have nothing to do with exporting.
     contact = f"Contacto Navegador {RUN}"
     page.get_by_role("button", name="Agregar", exact=True).click()
-    page.get_by_label("Nombre").fill(contact)
+    form_field(page, "Nombre").fill(contact)
     open_optional_fields(page)
     page.get_by_label("Latitud").fill(f"-33.5{400 + NUDGE}")
     page.get_by_label("Longitud").fill(f"-70.5{400 + NUDGE}")
@@ -3179,7 +3232,7 @@ def the_export_offers_the_live_set_with_retirados_on(page, failures):
     gone = f"Exportable {RUN} Retirado"
     for name, offset in ((gone, 600), (live, 700)):
         page.get_by_role("button", name="Agregar", exact=True).click()
-        page.get_by_label("Nombre").fill(name)
+        form_field(page, "Nombre").fill(name)
         open_optional_fields(page)
         page.get_by_label("Latitud").fill(f"-33.5{offset + NUDGE}")
         page.get_by_label("Longitud").fill(f"-70.5{offset + NUDGE}")
@@ -3517,22 +3570,14 @@ def stored_times_are_shown_in_local_time(page, failures):
             f"{name!r} is not in the Registry, so there is no history to read (#211)"
         )
     elif open_the_runs_sector(page, failures):
+        open_history(page)
         entries = page.locator(".territorio-history__entry")
         if not settles(page, lambda: entries.count() > 0, timeout=10_000):
             failures.append(
                 "the Sector's history shows no entry to read a time off (#211)"
             )
         else:
-            history = page.evaluate(
-                """async (id) => {
-                    const response = await fetch(
-                        `/index.php/apps/territorio/features/${id}/history`,
-                        { headers: { requesttoken: window.OC.requestToken } },
-                    )
-                    return await response.json()
-                }""",
-                feature["id"],
-            )
+            history = served_history(page, feature["id"])
             says("the history", entries.first.inner_text(), history[0]["changedAt"])
         dismiss(page)
 
@@ -4728,7 +4773,7 @@ def a_pin_says_what_kind_of_place_it_is(page, failures):
     name = f"CESFAM del Navegador {RUN}"
 
     page.get_by_role("button", name="Agregar", exact=True).click()
-    page.get_by_label("Nombre").fill(name)
+    form_field(page, "Nombre").fill(name)
     open_optional_fields(page)
     page.get_by_label("Latitud").fill(f"-33.5{340 + NUDGE}")
     page.get_by_label("Longitud").fill(f"-70.5{340 + NUDGE}")
@@ -4866,7 +4911,7 @@ def _a_clustered_place(page, name, subcategory, offset, failures, quality=None):
     """
     to_list(page)
     page.get_by_role("button", name="Agregar", exact=True).click()
-    page.get_by_label("Nombre").fill(name)
+    form_field(page, "Nombre").fill(name)
     open_optional_fields(page)
     page.get_by_label("Latitud").fill(f"-33.5{300 + NUDGE + offset}")
     page.get_by_label("Longitud").fill(f"-70.5{300 + NUDGE + offset}")
@@ -5513,7 +5558,7 @@ def a_sector_can_be_reached_and_opened_with_the_keyboard(page, failures):
         return
 
     edit(page)
-    opened = page.get_by_label("Nombre").input_value().strip()
+    opened = form_field(page, "Nombre").input_value().strip()
     if opened != stored["name"]:
         failures.append(
             f"Enter opened {opened!r} while the keyboard was on {stored['name']!r} — the wrong record",
@@ -5709,7 +5754,7 @@ def cancelling_an_edit_restores_the_stored_place(page, failures):
         return
 
     open_row(page, name)
-    page.get_by_label("Nombre").fill(f"Nombre cancelado {RUN}")
+    form_field(page, "Nombre").fill(f"Nombre cancelado {RUN}")
     page.locator(".territorio-detail__actions").get_by_role(
         "button", name="Cancelar", exact=True
     ).click()
@@ -5745,6 +5790,150 @@ def cancelling_an_edit_restores_the_stored_place(page, failures):
         )
 
     dismiss(page)
+
+
+def a_record_opens_in_the_sidebar(page, errors, failures):
+    """#314: a record opens in the sidebar on Detalles, a save there reaches the
+    Registry, Historial lists the Revisions the Registry served, and closing the
+    sidebar gives the map the full width."""
+    token = uuid.uuid4().hex[:6]
+    first, second = f"Ficha lateral {token}", f"Ficha vecina {token}"
+    address = f"Pasaje Lateral {token}"
+    rows, sidebar = rows_holding(page, token), page.locator(SIDEBAR)
+    navigation, refusal = page.locator(".territorio-navigation"), "No se pudo guardar"
+
+    def refused(url, what):
+        """Guardar answered 500: the refusal shows in the sidebar, not in the navigation."""
+        with expected_console_errors(errors, 500):
+            page.route(url, lambda route: route.fulfill(status=500, body="{}"))
+            page.get_by_role("button", name="Guardar").click()
+            if not settles(
+                page, lambda: sidebar.get_by_text(refusal).count() > 0, timeout=5_000
+            ):
+                failures.append(
+                    f"a refused {what} shows no «{refusal}» in the sidebar (#314)"
+                )
+            elif navigation.get_by_text(refusal).count() > 0:
+                failures.append(
+                    f"a refused {what} shows «{refusal}» in the navigation too (#314)"
+                )
+            page.unroute(url)
+
+    # A new record: refused, it has no Historial, and once closed the list says why.
+    page.get_by_role("button", name="Agregar", exact=True).click()
+    form_field(page, "Nombre").fill(first)
+    refused("**/apps/territorio/features", "new Place")
+    if sidebar.locator(".territorio-history").count() > 0:
+        failures.append("a new record's sidebar has a Historial (#314)")
+    dismiss(page)
+    if not settles(
+        page, lambda: navigation.get_by_text(refusal).count() > 0, timeout=2_000
+    ):
+        failures.append(
+            f"«{refusal}» is not in the navigation once its record closes (#314)"
+        )
+    if registry_feature(page, first) is not None:
+        failures.append(f"a refused save of {first!r} reached the Registry (#314)")
+
+    # Spots no other check types a record at, a few metres apart: selecting one
+    # flies the map to it at zoom 17 or closer, and the other must stay in that
+    # View's list.
+    for name, spot in ((first, 500), (second, 503)):
+        create_a_place(
+            page, name, failures, f"-33.5{spot + NUDGE}", f"-70.5{spot + NUDGE}"
+        )
+    full = page.locator(MAP_PANE).bounding_box()["width"]
+
+    # Whatever View the earlier checks left may hold neither spot.
+    if not zoom_out_until(page, lambda: rows.count() == 2):
+        failures.append(
+            f"the list shows {rows.count()} rows for {token!r}, not 2 (#314)"
+        )
+        return
+
+    def on_detalles(name):
+        return (
+            sidebar.get_by_role("tab", name="Detalles", selected=True).count() == 1
+            and sidebar.locator(
+                ".territorio-detail__place-title", has_text=name
+            ).is_visible()
+        )
+
+    rows.filter(has_text=first).click()
+    if not settles(page, lambda: on_detalles(first), timeout=5_000):
+        failures.append(
+            f"selecting {first!r} did not open the sidebar on Detalles (#314)"
+        )
+        return
+    pane = page.locator(MAP_PANE)
+    if not settles(
+        page,
+        lambda: (
+            pane.bounding_box()["x"] + pane.bounding_box()["width"]
+            <= sidebar.bounding_box()["x"] + 1
+        ),
+        timeout=2_000,
+    ):
+        failures.append(
+            "the open sidebar covers the map instead of taking its width (#314)"
+        )
+
+    # Saved in the sidebar: refused first, then accepted.
+    feature = registry_feature(page, first)
+    if feature is None:
+        failures.append(
+            f"{first!r} is not in the Registry to edit in the sidebar (#314)"
+        )
+        return
+    feature_id = feature["id"]
+    edit(page)
+    form_field(page, "Dirección").fill(address)
+    refused(f"**/apps/territorio/features/{feature_id}", "save")
+    if registry_feature(page, first)["address"]:
+        failures.append(
+            "a refused save in the sidebar still changed the Registry (#314)"
+        )
+    save(page, failures, f"{first!r} in the sidebar")
+    if not settles(
+        page, lambda: registry_feature(page, first)["address"] == address, timeout=5_000
+    ):
+        failures.append(
+            f"saving {first!r} in the sidebar did not reach the Registry (#314)"
+        )
+
+    open_history(page)
+    served = served_history(page, feature_id)
+    entries = sidebar.locator(".territorio-history__entry")
+    if len(served) < 2 or not settles(
+        page,
+        lambda: entries.count() == len(served) and entries.first.is_visible(),
+        timeout=5_000,
+    ):
+        failures.append(
+            f"Historial lists {entries.count()} Revisions, the Registry served {len(served)} (#314)"
+        )
+    elif address not in sidebar.locator(".territorio-history").inner_text():
+        failures.append(
+            f"Historial does not show the saved Dirección {address!r} (#314)"
+        )
+
+    # Another Feature, selected from Historial, opens on Detalles too.
+    rows.filter(has_text=second).click()
+    if not settles(page, lambda: on_detalles(second), timeout=5_000):
+        failures.append(
+            f"selecting {second!r} from Historial did not open it on Detalles (#314)"
+        )
+
+    page.locator(SIDEBAR_CLOSE).click()
+    if not settles(
+        page,
+        lambda: sidebar.count() == 0 and abs(pane.bounding_box()["width"] - full) <= 1,
+        timeout=5_000,
+    ):
+        failures.append(
+            f"closing the sidebar left the map {pane.bounding_box()['width']:.0f}px wide, "
+            f"not its full {full:.0f}px (#314)"
+        )
 
 
 def cancelling_a_dragged_sector_restores_its_shape(page, failures):
@@ -6904,6 +7093,14 @@ def the_centre_button_brings_the_record_into_view(page, failures):
             # Opening the record moves the map too. Let it land: a drag cuts the
             # flight short, and its moveend never comes.
             settles(page, lambda before=before: len(views()) > before, timeout=5_000)
+            # The sidebar slides in, narrowing the map as it goes: measured once in place.
+            settles(
+                page,
+                lambda: (
+                    page.locator(f"{SIDEBAR}.slide-right-enter-active").count() == 0
+                ),
+                timeout=2_000,
+            )
 
             # Pressed right of the record, which opens centred, and of the
             # navigation's toggle, which is on the left; dragged left, so the record leaves west.
@@ -7039,61 +7236,13 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
     two sizes the issue names, for one record of each shape the sidebar draws: a
     Sector (the tall one), a Place, a Route and a Unidad Vecinal.
 
-    The Sector is this run's own, given 30 more history rows first (one per
-    saved Limit), so the check states the length it was proven at instead of
-    inheriting whatever the run happened to leave.
-
     Then it scrolls. At scroll 0 the action group is the first child of the form
     and is on screen with or without `position: sticky`, so that measurement
-    alone grades the reorder twice and the sticky bar not at all. The Sector is
-    measured a second time with the sidebar scrolled to its end, which is the
-    only position from which the two can be told apart.
+    alone grades the reorder twice and the sticky bar not at all. The Sector,
+    with every optional section open, is measured a second time with its
+    Detalles tab scrolled to the end, which is the only position from which the
+    two can be told apart.
     """
-    sector = registry_feature(page, f"Sector Navegador {RUN}")
-    if sector is None:
-        skip(
-            "this run has no Sector to lengthen; the above-the-fold measurement is unchecked"
-        )
-        return
-
-    lengthened = page.evaluate(
-        """async ({ id, bodies }) => {
-            for (const body of bodies) {
-                const response = await fetch(
-                    `/index.php/apps/territorio/features/${id}`,
-                    {
-                        method: 'PUT',
-                        headers: {
-                            requesttoken: window.OC.requestToken,
-                            'content-type': 'application/json',
-                        },
-                        body: JSON.stringify(body),
-                    },
-                )
-                if (response.status !== 200) {
-                    return response.status
-                }
-            }
-            return 200
-        }""",
-        {
-            "id": sector["id"],
-            "bodies": [
-                {
-                    "name": sector["name"],
-                    "subcategoryId": sector["subcategoryId"],
-                    "limit": f"pasaje {n} del cerro",
-                }
-                for n in range(30)
-            ],
-        },
-    )
-    if lengthened != 200:
-        failures.append(
-            f"could not give the Sector 30 history rows to grow the sidebar: HTTP {lengthened}"
-        )
-        return
-
     route, unidad = f"Ciclovía Navegador {RUN}", f"UV Navegador {RUN}"
     made = {
         route: _imported(
@@ -7178,41 +7327,43 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
 
             # Everything above was measured at scroll 0, where the action group
             # is the first child of the form and is on screen whether or not it
-            # is sticky — the reorder alone satisfies it, 30 history rows and all. What
-            # only `position: sticky` can do is keep the group there once the
-            # form scrolls, so the Sector — the one record tall enough to scroll
-            # — is measured again at the bottom of the sidebar. Without this the
-            # sticky half of the fix is guarded by nothing that can observe it.
+            # is sticky. What only `position: sticky` can do is keep the group
+            # there once the form scrolls, so the Sector is measured again at the
+            # bottom of its Detalles tab. Without this the sticky half of the fix
+            # is guarded by nothing that can observe it.
             if box is not None and name.startswith("Sector "):
-                # The navigation's sheet is the element that scrolls: it is
-                # `overflow-y: auto` in App.vue and holds the whole record. If it
-                # stops being the scroller the branch below says so.
-                sidebar = page.locator(SHEET)
+                # The active tab is the element that scrolls. If it stops being
+                # the scroller the branch below says so.
+                sidebar = page.locator(f"{SIDEBAR} .app-sidebar__tab--active")
                 if sidebar.count() == 0:
                     failures.append(
-                        f"no panel sheet to scroll for {name!r} at {width}x{height}, so "
+                        f"no Detalles tab to scroll for {name!r} at {width}x{height}, so "
                         "nothing measured whether «Retirar del mapa» stays put (#35)",
                     )
                     dismiss(page)
-                    page.wait_for_timeout(300)
                     continue
 
+                page.locator(
+                    f"{SIDEBAR} details.territorio-detail__section"
+                ).evaluate_all(
+                    "sections => sections.forEach((section) => { section.open = true })",
+                )
+                frame = sidebar.first.bounding_box()
                 scrolled = sidebar.first.evaluate(
                     "el => { el.scrollTop = el.scrollHeight; return el.scrollTop }",
                 )
                 page.wait_for_timeout(400)
                 # What makes the pair of measurements a test of sticky rather
-                # than of luck: a group that merely sat somewhere in the middle
-                # of the form would need `y + height <= height` at scroll 0 AND
-                # `y >= scrolled` at the end, which is only possible when the
-                # sidebar scrolls less than one screenful. So too short a scroll
-                # is a failure, not a pass — it is the one way this check could
-                # report green having observed nothing.
-                if scrolled < height:
+                # than of luck: a group that merely sat at the top of the form
+                # leaves the tab once the tab scrolls further than the group's
+                # bottom. So too short a scroll is a failure, not a pass — it is
+                # the one way this check could report green having observed nothing.
+                reach = box["y"] + box["height"] - frame["y"]
+                if scrolled <= reach:
                     failures.append(
-                        f"the sidebar scrolled only {round(scrolled)}px on a {height}px screen "
-                        f"for {name!r}: less than a screenful, so the measurement below cannot "
-                        "tell a stuck group from one that happens to be in view (#35)",
+                        f"the Detalles tab scrolled only {round(scrolled)}px for {name!r}, "
+                        f"not past the action group's {round(reach)}px, so the measurement "
+                        "below cannot tell a stuck group from one in view (#35)",
                     )
                 else:
                     stuck = control.first.bounding_box()
@@ -7226,16 +7377,16 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
                         where = f"y={top}..{bottom}px on a {height}px screen"
                     if (
                         stuck is None
-                        or stuck["y"] < 0
-                        or stuck["y"] + stuck["height"] > height
+                        or stuck["y"] < frame["y"] - 1
+                        or stuck["y"] + stuck["height"] > frame["y"] + frame["height"]
                     ):
                         failures.append(
                             f"«Retirar del mapa» scrolled away with the form for {name!r} at "
                             f"{width}x{height} ({where}) — the action group is not stuck (#35)",
                         )
                     elif (width, height) == (1362, 620):
-                        # The picture for criterion 3: the bar still under the
-                        # sidebar header with the form scrolled to its end.
+                        # The picture for criterion 3: the bar still at the top
+                        # of the Detalles tab with the form scrolled to its end.
                         page.screenshot(
                             path=str(SHOTS / "retire-still-stuck.png"), full_page=False
                         )
@@ -9102,23 +9253,17 @@ def the_redesigned_controls_work(page, errors, failures):
         lat, lon = _centre(view) if view else (None, None)
         if view is None or abs(lat - point[0]) > 0.005 or abs(lon - point[1]) > 0.005:
             failures.append(f"picking the Place left the map on {view}, not on {point}")
-        if not page.locator(SHEET).get_by_text(place).first.is_visible():
-            failures.append(
-                "picking the Place did not open its record in the side panel"
-            )
+        if not page.locator(SIDEBAR).get_by_text(place).first.is_visible():
+            failures.append("picking the Place did not open its record in the sidebar")
 
-    # An opened record has a way back to the list.
-    back = page.locator(".territorio-detail__back")
-    if back.count() == 0:
-        failures.append("an opened record has no «Volver a la lista»")
+    # An opened record closes from the sidebar.
+    close = page.locator(SIDEBAR_CLOSE)
+    if close.count() == 0:
+        failures.append("an opened record has no close button in the sidebar")
     else:
-        back.click()
-        if not settles(
-            page,
-            lambda: page.locator(".territorio-list__sort-bar").count() > 0,
-            timeout=5_000,
-        ):
-            failures.append("«Volver a la lista» did not bring the list back")
+        close.click()
+        if not settles(page, lambda: page.locator(SIDEBAR).count() == 0, timeout=5_000):
+            failures.append("the sidebar's close button left the record open")
 
     _, problem = _omnibox_pick(page, f"Colegio Rediseño {REDESIGN}", polygon)
     view = _last_view(page)
@@ -9757,6 +9902,7 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
             failures,
         )
         rows_holding(page, name).first.click()
+        open_history(page)
         retry = page.locator(".territorio-history").get_by_role(
             "button", name="Reintentar"
         )
@@ -10730,6 +10876,7 @@ def main():
         run(the_app_icon_is_legible_in_both_themes, page, failures)
 
         run(create_a_place, page, f"Plaza del Navegador {RUN}", failures)
+        run(a_record_opens_in_the_sidebar, page, errors, failures)
         run(clear_ground_returns_the_nudge_spot_when_no_spot_is_clear, page, failures)
         run(draw_a_sector, page, f"Sector Navegador {RUN}", failures)
 

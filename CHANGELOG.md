@@ -11,9 +11,14 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
   and holds the list, its search and its actions. Tabla replaces the Índice, and the search box
   has no view tabs. Icons come from `@mdi/js`; `js/territorio-main.js` goes from 1,728,736 to
   1,809,208 bytes (#310).
+- «Capas» floats on the map at the top right, under zoom and locate. It toggles each territorial
+  division and each Category, with how many live Features each holds, and ends with «Editar
+  categorías», which opens the taxonomy editor (#312).
 
 ### Removed
 
+- The «Tipo de Activo» menu with «Todas» and «Limpiar», and the taxonomy editor's own toggles,
+  the Subcategory ones included: what the map shows is toggled in «Capas» only (#312).
 - Duplicate review: the «Posibles duplicados» tab and its routes, the similar-name warning in the
   Place form, and the duplicate step of every import, the ODS review's checkbox included. An import
   matches a record only on its exact external id. A migration drops the stored pairs, the Feature's

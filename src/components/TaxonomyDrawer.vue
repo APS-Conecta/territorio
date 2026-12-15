@@ -22,13 +22,9 @@
 			<div class="territorio-taxonomy-drawer__body">
 				<CapasPanel
 					:taxonomy="taxonomy"
-					:filter="filter"
 					:error="error"
 					:notice="notice"
 					@clearTaxonomyMessage="$emit('clearTaxonomyMessage')"
-					@toggleCategory="$emit('toggleCategory', $event)"
-					@toggleSubcategory="$emit('toggleSubcategory', $event)"
-					@reset="$emit('reset')"
 					@rename="$emit('rename', $event)"
 					@addCategory="$emit('addCategory', $event)"
 					@addSubcategory="$emit('addSubcategory', $event)"
@@ -50,7 +46,6 @@ export default {
 
 	props: {
 		taxonomy: { type: Array, required: true },
-		filter: { type: Object, required: true },
 		error: { type: String, default: '' },
 		notice: { type: String, default: '' },
 	},
@@ -58,9 +53,6 @@ export default {
 	emits: [
 		'close',
 		'clearTaxonomyMessage',
-		'toggleCategory',
-		'toggleSubcategory',
-		'reset',
 		'rename',
 		'addCategory',
 		'addSubcategory',

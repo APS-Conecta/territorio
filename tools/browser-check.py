@@ -1311,16 +1311,16 @@ def create_a_place(page, name, failures, lat=None, lon=None):
     page.wait_for_timeout(400)
 
 
-LAYERS_BUTTON = ".territorio-layers-button"
-LAYERS_PANEL = ".territorio-layers-panel"
+LAYERS_BUTTON = ".territorio-capas-control__button"
+LAYERS_PANEL = ".territorio-capas-control__panel"
 
 
-def division_row(page, label):
-    """The layers menu's row for one territorial division; the menu has to be open."""
+def layer_row(page, label):
+    """The «Capas» panel's toggle for one division or Category; the panel has to be open."""
     return (
-        page.locator(f"{LAYERS_PANEL} .territorio-layers-item")
+        page.locator(f"{LAYERS_PANEL} .checkbox-radio-switch")
         .filter(has_text=label)
-        .last
+        .first
     )
 
 
@@ -1400,12 +1400,12 @@ def open_first_row(page):
 
 
 def open_capas(page):
-    """The Capas panel, which now lives in the taxonomy drawer: open the drawer, then the panel."""
+    """The taxonomy editor, in the drawer «Capas» › «Editar categorías» opens: open the drawer, then the editor."""
     if page.locator(".territorio-taxonomy-drawer").count() == 0:
         if page.locator(LAYERS_BUTTON).count() == 0:
             _pane(page, "Mapa")
         page.locator(LAYERS_BUTTON).click()
-        page.get_by_role("button", name="Configurar taxonomía y capas").click()
+        page.get_by_role("button", name="Editar categorías").click()
         page.wait_for_selector(".territorio-capas", timeout=5_000)
     if not page.locator(".territorio-capas").evaluate("node => node.open"):
         page.locator(".territorio-capas__summary").click()
@@ -1432,7 +1432,7 @@ def run_in_capas(check, page, *args):
 
 @contextmanager
 def map_pane(page):
-    """The map pane for the duration: the layers menu exists nowhere else. Puts the pane back."""
+    """The map pane for the duration: «Capas» exists nowhere else. Puts the pane back."""
     active = page.locator(PANE_ACTIVE).inner_text().strip()
     if active != "Mapa":
         _pane(page, "Mapa")
@@ -1443,20 +1443,20 @@ def map_pane(page):
             _pane(page, active)
 
 
-def toggle_division(page, label):
-    """Tick or untick one of the layers menu's division toggles, then close the menu."""
+def toggle_layer(page, label):
+    """Tick or untick one of the «Capas» toggles, then close the panel."""
     with map_pane(page):
         page.locator(LAYERS_BUTTON).click()
-        division_row(page, label).click()
+        layer_row(page, label).click()
         page.locator(LAYERS_BUTTON).click()
         page.wait_for_timeout(400)
 
 
 def division_is_shown(page, label):
-    """Whether the menu has a toggle for the division and it is ticked."""
+    """Whether «Capas» has a toggle for the division and it is ticked."""
     with map_pane(page):
         page.locator(LAYERS_BUTTON).click()
-        row = division_row(page, label).locator("input[type=checkbox]")
+        row = layer_row(page, label).locator("input[type=checkbox]")
         shown = row.count() > 0 and row.is_checked()
         page.locator(LAYERS_BUTTON).click()
 
@@ -1479,7 +1479,7 @@ def hide_divisions(page):
     hidden = []
     for label in ("Sector", "Unidad Vecinal"):
         if division_is_shown(page, label):
-            toggle_division(page, label)
+            toggle_layer(page, label)
             hidden.append(label)
 
     return hidden
@@ -1489,7 +1489,7 @@ def show_divisions(page, labels):
     """Put back exactly what hide_divisions took away."""
     for label in labels:
         if not division_is_shown(page, label):
-            toggle_division(page, label)
+            toggle_layer(page, label)
 
 
 def draw_a_sector(page, name, failures, colour="#16a34a", save_it=True):
@@ -3508,7 +3508,7 @@ def search_narrows_everything(page, failures):
     # The label, not the input: NcCheckboxRadioSwitch draws a span over the box,
     # and a person clicks the word anyway. Untick Sector and this run's Sector
     # should leave, while its Place — and the query — stay.
-    toggle_division(page, "Sector")
+    toggle_layer(page, "Sector")
     if box.input_value() != RUN:
         failures.append("a Capas toggle wiped the search box")
     if rows.count() != 1:
@@ -3516,7 +3516,7 @@ def search_narrows_everything(page, failures):
 
     # Put Sector back, or the restore check below is comparing against a Capas
     # selection this function changed.
-    toggle_division(page, "Sector")
+    toggle_layer(page, "Sector")
 
     # Nothing matched: a message, not a bare empty list.
     box.fill("zzzz-no-existe")
@@ -3846,7 +3846,7 @@ def the_tabla_reads_the_registry(page, failures):
         failures.append("ticking «Nombre» back did not bring the column back")
 
     # Capas narrows the table and Datos together. Analytics is independent (#250).
-    toggle_division(page, "Sector")
+    toggle_layer(page, "Sector")
     narrowed = len(_tabla_table(page)["rows"])
     if narrowed >= len(names):
         failures.append(
@@ -3869,7 +3869,7 @@ def the_tabla_reads_the_registry(page, failures):
             f"Análisis inherited the map filter: counted {counted}, expected {expected_assets}"
         )
 
-    toggle_division(page, "Sector")
+    toggle_layer(page, "Sector")
 
     # Clicking a row opens that record. Scoped to the sidebar's own form: the
     # Tabla draws a «Nombre» header and a «Nombre» checkbox, and an unscoped
@@ -8702,7 +8702,7 @@ def _omnibox_pick(page, typed, title, nth=0):
 
 # What each view puts on screen beside the navigation, its toggle and the search box.
 LAYOUT_PARTS = {
-    "Mapa": (".territorio-layers-dropdown", ".territorio-draw-sector"),
+    "Mapa": (LAYERS_BUTTON, ".territorio-draw-sector"),
     "Tabla": (".territorio-fullscreen-view",),
     "Análisis": (".territorio-fullscreen-view",),
 }
@@ -8762,8 +8762,7 @@ def the_redesigned_controls_work(page, errors, failures):
 
     Why this exists: the redesign (#171) wired App.vue to events and props its
     children never declared. Vue drops both silently, so the search box, the
-    view tabs, «Dibujar Sector», «Todas»/«Limpiar» and the taxonomy drawer all did
-    nothing, and every other check here still passed, because they measure the
+    view tabs, «Dibujar Sector» and the taxonomy drawer all did nothing, and every other check here still passed, because they measure the
     layout that was replaced. tests/js/appWiring.test.js now fails the build on
     that mismatch; this measures what it cannot — that each control, once
     wired, does the thing.
@@ -9097,45 +9096,87 @@ def the_redesigned_controls_work(page, errors, failures):
                 f"a Tabla row click left the map on {_last_view(page)}, not on {place!r}"
             )
 
-    # --- the layers menu ---
-    # On a fresh page: the street pick above left the map two kilometres from every
-    # record, so no pin is in view to count, and an open record keeps its handles.
+    # --- «Capas» ---
+    # On a fresh page: an open record keeps its handles, and they are no pin.
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
-    page.wait_for_selector(".territorio-layers-button", timeout=10_000)
-    page.wait_for_timeout(1000)
-    layers = page.locator(".territorio-layers-button")
-    layers.click()
-    panel = page.locator(".territorio-layers-panel")
-    if not panel.is_visible():
-        failures.append("«Tipo de Activo» did not open its menu")
+    page.wait_for_selector(LAYERS_BUTTON, timeout=10_000)
+    corner = page.locator(".leaflet-top.leaflet-right > .leaflet-control").evaluate_all(
+        "(controls) => controls.map((control) => control.className)"
+    )
+    order = [
+        next((i for i, name in enumerate(corner) if part in name), -1)
+        for part in (
+            "leaflet-control-zoom",
+            "territorio-locate",
+            "territorio-capas-control",
+        )
+    ]
+    if -1 in order or order != sorted(order):
+        failures.append(
+            f"«Capas» is not under zoom and locate at the top right: {corner}"
+        )
+    # Its pin alone in view, unclustered and not open, so hiding Salud takes one away.
+    titles, problem = _omnibox_pick(page, place, place)
+    if problem:
+        failures.append(
+            f"{place!r} could not be reached for «Capas»: {problem} (offered {titles})"
+        )
+    dismiss(page)
+    pins = f"{MARKERS}:not(.marker-icon)"
+    if not settles(page, lambda: page.locator(pins).count() > 0, timeout=5_000):
+        failures.append(f"no pin in view around {place!r} to hide through «Capas»")
+    before = page.locator(pins).count()
+    page.locator(LAYERS_BUTTON).click()
+    panel = page.locator(LAYERS_PANEL)
+    if not settles(page, panel.is_visible, timeout=5_000):
+        failures.append("«Capas» did not open its panel")
     else:
-        text = panel.inner_text()
-        if "CESFAM" in text.split("División Territorial")[-1]:
+        rows = panel.locator(".checkbox-radio-switch").all_inner_texts()
+        salud = (_served_category(page, "salud") or {}).get("label", "Salud")
+        at = {
+            label: next((i for i, row in enumerate(rows) if row.startswith(label)), -1)
+            for label in ("Sector", salud)
+        }
+        # The divisions, in the taxonomy's own labels, then the Categories at the bottom.
+        if -1 in at.values() or at[salud] < at["Sector"] or "CESFAM" in " ".join(rows):
             failures.append(
-                "the division toggles still say «CESFAM»: they should use the taxonomy's own labels"
+                f"«Capas» should list the divisions, then the Categories: {rows}"
             )
-        if "Sector" not in text.split("División Territorial")[-1]:
-            failures.append("the layers menu has no toggle for the Sector division")
-        # `.marker-icon` is Geoman's vertex handle on the record still open from
-        # the picks above, not a place; a record's own pin or bubble is the rest.
-        pins = f"{MARKERS}:not(.marker-icon)"
-        panel.get_by_role("button", name="Limpiar").click()
-        if not settles(page, lambda: page.locator(pins).count() == 0, timeout=5_000):
-            failures.append("«Limpiar» left markers on the map")
-        panel.get_by_role("button", name="Todas").click()
-        if not settles(page, lambda: page.locator(pins).count() > 0, timeout=5_000):
-            failures.append("«Todas» did not bring the markers back")
+        count = layer_row(page, salud).locator(".territorio-capas-control__count")
+        if not re.fullmatch(r"[1-9]\d*", (count.text_content() or "").strip()):
+            failures.append(
+                f"«{salud}» in «Capas» shows no count: {count.text_content()!r}"
+            )
+        layer_row(page, salud).click()
+        if not settles(
+            page, lambda: page.locator(pins).count() < before, timeout=5_000
+        ):
+            failures.append(f"turning «{salud}» off left its pins on the map")
+        layer_row(page, salud).click()
+        if not settles(
+            page, lambda: page.locator(pins).count() == before, timeout=5_000
+        ):
+            failures.append(f"turning «{salud}» on did not bring its pins back")
 
-        # --- the taxonomy drawer ---
-        panel.get_by_role("button", name="Configurar taxonomía y capas").click()
+        # --- «Editar categorías» ---
+        panel.get_by_role("button", name="Editar categorías").click()
         drawer = page.locator(".territorio-taxonomy-drawer")
-        if not drawer.is_visible():
-            failures.append("«Configurar taxonomía y capas» did not open the drawer")
+        if not settles(
+            page,
+            lambda: drawer.locator(".territorio-capas").count() == 1,
+            timeout=5_000,
+        ):
+            failures.append("«Editar categorías» did not open the taxonomy editor")
         else:
+            # What the map shows is toggled in «Capas» only: the editor has no toggle of its own.
+            toggles = drawer.locator('input[type="checkbox"]').count()
+            if toggles != 0:
+                failures.append(
+                    f"the taxonomy editor still has toggles: {toggles} checkboxes"
+                )
             drawer.get_by_role("button", name="Cerrar").click()
-            page.wait_for_timeout(300)
-            if page.locator(".territorio-taxonomy-drawer").count() != 0:
+            if not settles(page, lambda: drawer.count() == 0, timeout=5_000):
                 failures.append("the taxonomy drawer did not close")
 
     # --- «Dibujar Sector» ---
@@ -9228,12 +9269,11 @@ def _wears(page, wanted, failures):
 
 
 def the_map_controls_wear_the_theme(page, failures):
-    """#265: the search box, the layers menu, «Dibujar Sector», the navigation's toggle.
+    """#265: the search box, «Capas», «Dibujar Sector», the navigation's toggle.
 
     Under a stand-in theme, every one of their buttons is an NcButton, and their
-    surfaces, text and sizes are the theme's. The Category dots in the layers menu
-    and the pin ring keep their own colours: a Category's colour is data
-    (ADR-0013, ADR-0017) and the ring follows the tile (map-legibility.md §2.2).
+    surfaces, text and sizes are the theme's. The pin ring keeps its own colour:
+    it follows the tile (map-legibility.md §2.2).
     """
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector(OMNIBOX_INPUT, timeout=30_000)
@@ -9275,31 +9315,19 @@ def the_map_controls_wear_the_theme(page, failures):
     box.press("Escape")
 
     # Read off the hover, which NcButton paints in its own hover colours.
-    page.locator(".territorio-layers-button").click()
+    page.locator(LAYERS_BUTTON).click()
     page.mouse.move(MAP_CLEAR["x"], MAP_CLEAR["y"])
     _wears(
         page,
         {
-            ".territorio-layers-button": (True, *primary, font),
-            ".territorio-layers-panel__action": (True, surface, None, None),
-            ".territorio-layers-item__label": (None, surface, ink, None),
-            ".territorio-layers-panel__settings": (True, surface, ink, None),
+            LAYERS_BUTTON: (True, *primary, font),
+            LAYERS_PANEL: (None, surface, ink, None),
+            ".territorio-capas-control__edit": (True, surface, ink, None),
         },
         failures,
     )
 
-    # Data and the tile, not the theme: the dots are the Categories' own colours, the ring its ink.
-    served = sorted(_served_categories(page).values())
-    dots = sorted(
-        _as_hex(colour)
-        for colour in page.locator(".territorio-layers-item__dot").evaluate_all(
-            "(dots) => dots.map((dot) => getComputedStyle(dot).backgroundColor)"
-        )
-    )
-    if dots != served:
-        failures.append(
-            f"under the stand-in theme the layers menu's dots are {dots}, not the Categories' {served}"
-        )
+    # The tile, not the theme: the pin ring is its ink.
     ring = page.locator(f"{PIN}, .territorio-cluster__ring").first.evaluate(
         "(mark) => getComputedStyle(mark).borderTopColor"
     )
@@ -10037,7 +10065,7 @@ def main():
         # edges, so the drawing step becomes a coin toss for reasons that have
         # nothing to do with what is being checked.
         if division_is_shown(page, "Unidad Vecinal"):
-            toggle_division(page, "Unidad Vecinal")
+            toggle_layer(page, "Unidad Vecinal")
 
         # Before any check that names «Salud» or «Salud · CESFAM»: a run killed
         # between the rename below and its restore left those names changed, and
@@ -10243,7 +10271,7 @@ def _report(errors, failures):
 
     if ONLY == "redesign":
         print(
-            "OK    the redesigned topbar works: search, tabs, layers menu, drawer, drawing"
+            "OK    the redesigned topbar works: search, tabs, «Capas», drawer, drawing"
         )
         print(f"      screenshot: {SHOTS / 'redesign.png'}")
         return 0

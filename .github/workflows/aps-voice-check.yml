@@ -18,7 +18,7 @@ jobs:
         docs/adr docs/design docs/index.md docs/threat-model.md
         src/AdminSettings.vue src/App.vue src/a11y.js src/admin.js src/analytics.js src/api.js
         src/areaGeometry.js src/assets.js src/basemap.js src/boundaries.js src/components src/composables
-        src/draft.js src/extent.js src/filters.js src/glyphs.js src/indice.js src/lightTheme.css
+        src/draft.js src/extent.js src/filters.js src/glyphs.js src/lightTheme.css
         src/locate.js src/main.js src/mapdiff.js src/marks.js
-        src/odsReview.js src/pins.js src/streets.js src/taxonomy.js src/tiles.js src/when.js
+        src/odsReview.js src/pins.js src/streets.js src/tabla.js src/taxonomy.js src/tiles.js src/when.js
         tools/boundary-features.php tools/comuna-cut.php

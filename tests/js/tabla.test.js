@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { COLUMNS, QUALITY_LABELS, rowsFor, sortRows } from '../../src/indice.js'
+import { COLUMNS, QUALITY_LABELS, rowsFor, sortRows } from '../../src/tabla.js'
 import { indexSubcategories } from '../../src/taxonomy.js'
 
 /**
- * The Índice is the Registry read record by record (#105). Everything it can be
+ * The Tabla is the Registry read record by record (#105). Everything it can be
  * tested without a browser for lives here: what a row says, and what clicking a
  * header does to the order.
  *
@@ -70,7 +70,7 @@ function feature(extra) {
 /** The row a feature becomes, for the assertions that only want its cells. */
 const cellsOf = (extra) => rowsFor([feature(extra)], SUBCATEGORIES, BOUNDARIES)[0].cells
 
-describe('the columns the Índice offers', () => {
+describe('the columns the Tabla offers', () => {
 	it('is the set the issue names, in that order', () => {
 		expect(COLUMNS.map((column) => column.label)).toStrictEqual([
 			'Nombre',
@@ -164,7 +164,7 @@ describe('what a row says', () => {
 	})
 })
 
-describe('sorting the Índice', () => {
+describe('sorting the Tabla', () => {
 	const rows = (...cells) => cells.map((cell, index) => ({ id: index, cells: cell }))
 
 	it('is pure: it hands back a new array and leaves the one it was given alone', () => {

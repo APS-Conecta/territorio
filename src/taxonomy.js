@@ -310,7 +310,7 @@ export function indexSubcategories(taxonomy) {
 		category.subcategories.forEach((subcategory) => {
 			index.set(subcategory.id, {
 				label: fullLabel(category, subcategory),
-				// The two halves as well as the composed name (#105). The Índice
+				// The two halves as well as the composed name (#105). The Tabla
 				// draws Categoría and Subcategoría as separate columns, and
 				// splitting "Category · Subcategory" back apart on the separator
 				// would break on the first label containing one. They are read off

@@ -31,6 +31,7 @@ else. That took this from passing two runs in three to nine of nine.
 
 import html
 import io
+import itertools
 import json
 import math
 import re
@@ -66,7 +67,7 @@ REDESIGN = uuid.uuid4().hex[:6]
 # `--only redesign` runs the topbar check alone, which is the quick one, and
 # `--only extent` the opening-view check alone and `--only tiles` the basemap checks
 # (the topbar check seeds the records they search for). The rest
-# drives the docked panel: `to_list()` puts every check back on the list, and the
+# drives the navigation: `to_list()` puts every check back on the list, and the
 # helpers above it (`open_first_row`, `edit`, `open_capas`, `toggle_division`)
 # are the new layout's way to what the old sidebar and Capas column showed at once.
 ONLY = None
@@ -109,8 +110,8 @@ MARKERS = ".leaflet-marker-icon"
 # One record's own pin; MARKERS matches the cluster bubbles too.
 PIN = ".territorio-pin__dot"
 SEARCH = ".territorio-list__search input"
-# The docked panel covers the map's left 408px and the topbar its top ~110px, so
-# a click placed there lands on them. Canvas positions below start clear of both.
+# The topbar covers the map's top ~60px and the navigation's toggle its top-left
+# corner, so a click placed there lands on them. Canvas positions below start clear of both.
 MAP_CLEAR = {"x": 480, "y": 160}
 # Geoman's snapDistance (TerritorioMap.vue's setUpDrawing): a click this close to a
 # pin or a cluster bubble puts the vertex on it, not where the click was.
@@ -118,11 +119,16 @@ SNAP_DISTANCE = 20
 # A drawn Sector's corners, as offsets from its first one in canvas pixels.
 DRAW_CORNERS = ((0, 0), (110, 0), (110, 90), (0, 90))
 
-# The Índice (#105): the fourth pane, and its own table. Addressed by
+# The Tabla (#105): a view, and its own table. Addressed by
 # `data-key` rather than by column position, because the whole point of the pane
 # is that columns can be taken away.
-INDICE = '[data-testid="indice-table"]'
-INDICE_COLUMNS = ".territorio-indice__columns"
+TABLA = '[data-testid="tabla-table"]'
+# The navigation's Mapa · Tabla · Análisis (#310), and the one showing.
+PANE_LINKS = ".territorio-navigation__panes .app-navigation-entry-link"
+PANE_NAMES = f"{PANE_LINKS} .app-navigation-entry__name"
+NAVIGATION_CLOSED = ".territorio-navigation.app-navigation--closed"
+PANE_ACTIVE = f'{PANE_LINKS}[aria-current="page"]'
+TABLA_COLUMNS = ".territorio-tabla__columns"
 
 # The Capas panel's own rename affordance (#41): the pencil per row, and the
 # field it turns the label into.
@@ -415,7 +421,7 @@ def the_tiles_follow_the_policy(page, tiles, failures):
 
 
 # Where the attribution has to stay readable: the widest desktop, the breakpoint, the width at
-# which the docked panel and the credit meet, and the two phones. Each with the panel open and
+# which the navigation and the credit meet, and the two phones. Each with the navigation open and
 # collapsed, in both themes. The surfaces are OpenStreetMap's land, water and park colours,
 # which are what the credit sits on.
 ATTRIBUTION_VIEWPORTS = [(1400, 900), (810, 900), (640, 900), (360, 740), (320, 568)]
@@ -473,27 +479,29 @@ def the_attribution_is_visible(page, failures):
     """The OpenStreetMap credit is on screen, uncovered and readable (Tile Usage Policy).
 
     The policy: attribution shown clearly, "not hidden beneath UI, behind toggles, or
-    off-screen". The docked panel is a left-hand overlay and the credit sits bottom-right,
-    so on a narrow screen the panel covered most of it. Measured on what is rendered: the
+    off-screen". Below 1024px the navigation is a left-hand overlay and the credit sits
+    bottom-right, so on a narrow screen the navigation can cover most of it. Measured on what is rendered: the
     link is inside the viewport, nothing sits over any of five points of it, no ancestor
     dims or filters it, its text is at least 11 px, and it keeps a 4.5:1 contrast over each
     of OpenStreetMap's land, water and park colours. Light and dark theme, five viewports,
-    panel open and collapsed.
+    navigation open and collapsed.
     """
-    toggle = page.locator(".territorio-docked-panel__toggle")
+    toggle = page.locator(".app-navigation-toggle")
     problems = []
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
         for width, height in ATTRIBUTION_VIEWPORTS:
             page.set_viewport_size({"width": width, "height": height})
-            for panel in ("open", "collapsed"):
+            for navigation_state in ("open", "collapsed"):
                 if (toggle.get_attribute("aria-expanded") == "true") != (
-                    panel == "open"
+                    navigation_state == "open"
                 ):
                     toggle.click()
                     page.wait_for_timeout(450)
 
-                where = f"{width}x{height}, panel {panel}, {scheme} theme"
+                where = (
+                    f"{width}x{height}, navigation {navigation_state}, {scheme} theme"
+                )
                 reading = page.evaluate(ATTRIBUTION_READING)
                 if reading is None:
                     problems.append(f"{where}: no link to openstreetmap.org/copyright")
@@ -526,7 +534,7 @@ def the_attribution_is_visible(page, failures):
                         problems.append(
                             f"{where}: contrast {ratio:.2f}:1 over {surface}, under 4.5:1"
                         )
-                if width == 360 and panel == "open" and scheme == "light":
+                if width == 360 and navigation_state == "open" and scheme == "light":
                     page.screenshot(
                         path=str(SHOTS / "attribution-360.png"), full_page=False
                     )
@@ -1125,9 +1133,9 @@ def save(page, failures, what):
     page.get_by_role("button", name="Guardar").click()
     page.wait_for_timeout(800)
 
-    # In the panel only: the map's own notice about an unreachable basemap is a
+    # In the navigation only: the map's own notice about an unreachable basemap is a
     # warning too, and it is not the app refusing the record.
-    refusal = page.locator(".territorio-docked-panel").locator(
+    refusal = page.locator(".territorio-navigation").locator(
         ".notecard--error, .notecard--warning",
     )
     if refusal.count() > 0:
@@ -1180,7 +1188,7 @@ def division_row(page, label):
 def dismiss(page):
     """Leave whatever is open for the list: Escape, then «← Volver a la lista».
 
-    The old sidebar closed on Escape. The docked panel shows the list OR a record
+    The old sidebar closed on Escape. The navigation shows the list OR a record
     and only the back button leaves a record, so both are pressed: Escape for a
     dropdown or a mode, the button for the record.
     """
@@ -1192,10 +1200,10 @@ def dismiss(page):
 
 
 def to_list(page):
-    """The state a check starts from: the map pane, the list in the docked panel.
+    """The state a check starts from: the map pane, the list in the navigation.
 
     The old layout showed the list and a record side by side, so whatever one
-    check left open the next still found the list. The docked panel shows one or
+    check left open the next still found the list. The navigation shows one or
     the other, and the checks below all begin by looking for the list.
     """
     # A dialog left open (an import that was only read, say) swallows every click.
@@ -1208,8 +1216,8 @@ def to_list(page):
     if page.locator(".territorio-fullscreen-view").count() > 0:
         _pane(page, "Mapa")
     dismiss(page)
-    if page.locator(".territorio-docked-panel--collapsed").count() > 0:
-        page.locator(".territorio-docked-panel__toggle").click()
+    if page.locator(NAVIGATION_CLOSED).count() > 0:
+        page.locator(".app-navigation-toggle").click()
 
 
 def run(check, page, *args, **kwargs):
@@ -1286,7 +1294,7 @@ def run_in_capas(check, page, *args):
 @contextmanager
 def map_pane(page):
     """The map pane for the duration: the layers menu exists nowhere else. Puts the pane back."""
-    active = page.locator(".territorio-omnibox__tab--active").inner_text().strip()
+    active = page.locator(PANE_ACTIVE).inner_text().strip()
     if active != "Mapa":
         _pane(page, "Mapa")
     try:
@@ -1592,10 +1600,10 @@ def a_save_that_lands_after_leaving_the_record_still_lists_it(page, failures):
             failures.append(
                 f"{name!r} saved after its record was left is not in the list (#198)"
             )
-        panel = page.locator(".territorio-docked-panel")
+        navigation = page.locator(".territorio-navigation")
         if (
-            panel.locator(".territorio-main__error").count() > 0
-            or panel.get_by_text("No se pudo guardar").count() > 0
+            navigation.locator(".territorio-main__error").count() > 0
+            or navigation.get_by_text("No se pudo guardar").count() > 0
         ):
             failures.append(
                 "a save that succeeded after its record was left reported an error (#198)"
@@ -1810,14 +1818,14 @@ def clicking_places_the_coordinate(page, failures):
 
         # The search box flew to the Place at zoom 17, where this run's Sector is off
         # screen (Leaflet leaves it an empty path), so zoom out the way a person
-        # would until all of it is on the map beside the panel.
+        # would until all of it is on the map beside the navigation.
         shape = page.locator('.leaflet-overlay-pane path[stroke="#16a34a"]')
 
         def on_the_map():
             if shape.count() == 0:
                 return False
             box, view = largest(shape).bounding_box(), page.viewport_size
-            # Clear of the panel and the topbar (MAP_CLEAR), the zoom buttons and the credit.
+            # Clear of the navigation and the topbar (MAP_CLEAR), the zoom buttons and the credit.
             return (
                 box["width"] >= 8
                 and box["x"] >= MAP_CLEAR["x"]
@@ -1848,7 +1856,7 @@ def clicking_places_the_coordinate(page, failures):
         if not settles(page, lambda: shown() not in (None, name), timeout=6_000):
             failures.append(
                 f"a click inside Sector Navegador {RUN} with {name!r}'s read-only card open "
-                f"did not open it: the panel shows {shown()!r} (#194)",
+                f"did not open it: the navigation shows {shown()!r} (#194)",
             )
         dismiss(page)
     finally:
@@ -2074,7 +2082,7 @@ def _click_a_pin(page, pin, what, failures):
     """Click `pin` once it is one pin of its own where a click reaches it.
 
     Waited for first, so a red is the answer to what a pin click does and not a pin
-    hidden in a bubble, under the docked panel or off the canvas, nor a thirty-
+    hidden in a bubble, under the topbar or off the canvas, nor a thirty-
     second Playwright timeout. Says why in `failures` and returns False if not.
     Other pins in view do not matter: `pin` alone has to be unambiguous.
     """
@@ -2084,7 +2092,7 @@ def _click_a_pin(page, pin, what, failures):
         if pin.count() != 1:
             return False
         area, box = canvas.bounding_box(), pin.bounding_box()
-        # Clear of the docked panel and the topbar (MAP_CLEAR), and inside the canvas.
+        # Clear of the topbar and the navigation's toggle (MAP_CLEAR), and inside the canvas.
         return box is not None and (
             area["x"] + MAP_CLEAR["x"] <= box["x"]
             and area["y"] + MAP_CLEAR["y"] <= box["y"]
@@ -2098,7 +2106,7 @@ def _click_a_pin(page, pin, what, failures):
             f"{what}: {drawn} pins match, "
             + (
                 f"the one at {pin.bounding_box()} is not on the map canvas "
-                f"{canvas.bounding_box()} beside the panel"
+                f"{canvas.bounding_box()} beside the navigation"
                 if drawn == 1
                 else "expected exactly one unclustered pin"
             ),
@@ -2247,7 +2255,7 @@ def a_pin_opens_its_record_while_a_place_card_is_open(page, failures):
         ):
             failures.append(
                 f"a click on {names[1]!r}'s pin with {names[0]!r}'s read-only card open did not open it: "
-                f"the panel shows {title.first.inner_text().strip() if title.count() > 0 else None!r} (#196, #194)",
+                f"the navigation shows {title.first.inner_text().strip() if title.count() > 0 else None!r} (#196, #194)",
             )
 
         lat, lon = typed[names[0]]
@@ -2439,7 +2447,7 @@ def hold(page, url_glob, method):
 def an_import_keeps_lookalikes_apart(page, failures):
     """#304: two records at one coordinate import as two, and nothing asks about them.
 
-    No «Posibles duplicados» tab, and a new Place typed at their coordinate
+    No «Posibles duplicados» view, and a new Place typed at their coordinate
     under one of their names gets no warning.
     """
     token = f"Gemelo{RUN}"
@@ -2496,10 +2504,10 @@ def an_import_keeps_lookalikes_apart(page, failures):
         failures.append(
             f"the Registry holds {len(live)} live records of the import, expected 2"
         )
-    tabs = page.locator(".territorio-omnibox__tab")
-    tabs.filter(has_text="Mapa").wait_for()
-    if tabs.filter(has_text="Posibles duplicados").count():
-        failures.append("the «Posibles duplicados» tab is still offered")
+    links = page.locator(PANE_LINKS)
+    links.filter(has_text="Mapa").wait_for()
+    if links.filter(has_text="Posibles duplicados").count():
+        failures.append("the «Posibles duplicados» view is still offered")
 
     to_list(page)
     page.get_by_role("button", name="Agregar", exact=True).click()
@@ -2523,7 +2531,7 @@ def exports_ask_for_a_password_only_when_earned(page, failures):
     """
 
     def open_dialog():
-        page.locator(".territorio-docked-panel").get_by_role(
+        page.locator(".territorio-navigation").get_by_role(
             "button", name="Exportar", exact=True
         ).click()
         page.wait_for_timeout(600)
@@ -2658,7 +2666,7 @@ def a_kmz_is_that_kml_in_an_archive(page, kml_bytes, failures):
     weaker thing. This is also the one criterion no PHP test can reach — the
     file has to come down the wire, through the route the dialog chose.
     """
-    page.locator(".territorio-docked-panel").get_by_role(
+    page.locator(".territorio-navigation").get_by_role(
         "button", name="Exportar", exact=True
     ).click()
     page.wait_for_timeout(600)
@@ -2759,7 +2767,7 @@ def an_export_of_osm_data_names_the_licence(page, failures):
 
     page.locator(SEARCH).fill(name)
     page.wait_for_timeout(800)
-    page.locator(".territorio-docked-panel").get_by_role(
+    page.locator(".territorio-navigation").get_by_role(
         "button", name="Exportar", exact=True
     ).click()
     page.wait_for_timeout(600)
@@ -2790,7 +2798,7 @@ def the_export_offers_the_live_set_with_retirados_on(page, failures):
     the recovery screen, and it is why a search reaches them at all — so an
     export derived from the list offered «0 registros» with its button disabled
     while the map kept drawing a full live Registry. `exportableIds` follows
-    `liveFiltered` now, the same set the map and the Índice draw, so the toggle
+    `liveFiltered` now, the same set the map and the Tabla draw, so the toggle
     no longer changes what a download carries.
 
     Two records of this run's own, one retired: the search then matches exactly
@@ -2835,7 +2843,7 @@ def the_export_offers_the_live_set_with_retirados_on(page, failures):
         page.wait_for_timeout(600)
         return
 
-    page.locator(".territorio-docked-panel").get_by_role(
+    page.locator(".territorio-navigation").get_by_role(
         "button", name="Exportar", exact=True
     ).click()
     page.wait_for_timeout(600)
@@ -3402,7 +3410,7 @@ def search_narrows_everything(page, failures):
 def _folded(value):
     """Lower-cased and stripped of accents, exactly as `filters.js` folds.
 
-    The Índice sorts with `localeCompare(…, { sensitivity: 'base' })`, which is
+    The Tabla sorts with `localeCompare(…, { sensitivity: 'base' })`, which is
     the same rule: case and accent are not letters. Written out here rather than
     reached for through a locale, because the names this run makes are the ones
     being ordered and this says in four lines what is being claimed about them.
@@ -3414,7 +3422,7 @@ def _folded(value):
     ).lower()
 
 
-def _indice_table(page):
+def _tabla_table(page):
     """The table as it is drawn: the column keys, and a dict per row.
 
     By `data-key` and not by position — a hidden column shifts every index, and a
@@ -3422,7 +3430,7 @@ def _indice_table(page):
     """
     return page.evaluate(
         """() => {
-            const table = document.querySelector('[data-testid="indice-table"]')
+            const table = document.querySelector('[data-testid="tabla-table"]')
             if (table === null) {
                 return { columns: [], rows: [] }
             }
@@ -3436,22 +3444,22 @@ def _indice_table(page):
     )
 
 
-def indice_columns(page):
-    """The Índice's column checkboxes, folded behind the «Columnas» disclosure: open it."""
-    details = page.locator(".territorio-indice__columns-details")
+def tabla_columns(page):
+    """The Tabla's column checkboxes, folded behind the «Columnas» disclosure: open it."""
+    details = page.locator(".territorio-tabla__columns-details")
     if not details.evaluate("node => node.open"):
         details.locator("summary").click()
-    return page.locator(INDICE_COLUMNS)
+    return page.locator(TABLA_COLUMNS)
 
 
 def _pane(page, name):
-    """Switch the main area to one pane through the topbar's tabs."""
-    page.locator(".territorio-omnibox__tab", has_text=name).click()
+    """Switch the main area to one pane through the navigation."""
+    page.locator(PANE_LINKS, has_text=name).click()
     page.wait_for_timeout(300)
 
 
 # What `locationQuality` is called on screen, kept in step with QUALITY_LABELS in
-# src/indice.js — the criterion is that the Exactitud column says a word, and a
+# src/tabla.js — the criterion is that the Exactitud column says a word, and a
 # check that read the stored value back off the screen would pass on either.
 QUALITIES = {
     "exacta": "Exacta",
@@ -3460,8 +3468,8 @@ QUALITIES = {
 }
 
 
-def the_indice_reads_the_registry(page, failures):
-    """#105: a fourth pane showing the Registry as rows, sorted by its headers.
+def the_tabla_reads_the_registry(page, failures):
+    """#105: a view showing the Registry as rows, sorted by its headers.
 
     The pane draws the one filtered set — the same array the map, the Datos list,
     the Análisis counts and Exportar read — so most of what is checked here is
@@ -3489,22 +3497,22 @@ def the_indice_reads_the_registry(page, failures):
     # "whatever the instance has accumulated".
     box.fill(RUN)
     page.wait_for_timeout(500)
-    _pane(page, "Índice")
+    _pane(page, "Tabla")
 
-    drawn = _indice_table(page)
+    drawn = _tabla_table(page)
     names = [row["name"] for row in drawn["rows"]]
 
     # A sort over one row is true whatever the sort does. Fail rather than pass
     # quietly: this whole file exists because a green line hid an empty screen.
     if len(names) < 3:
         failures.append(
-            f"the Índice drew {len(names)} rows for this run — too few to prove a sort, so "
+            f"the Tabla drew {len(names)} rows for this run — too few to prove a sort, so "
             f"nothing below was really checked",
         )
-        page.screenshot(path=str(SHOTS / "indice-empty.png"), full_page=False)
+        page.screenshot(path=str(SHOTS / "tabla-empty.png"), full_page=False)
 
     if drawn["columns"][:3] != ["name", "category", "subcategory"]:
-        failures.append(f"the Índice opened with columns {drawn['columns']}")
+        failures.append(f"the Tabla opened with columns {drawn['columns']}")
 
     # The same set the Datos list is showing, which is the set Exportar takes its
     # ids from (`exportableIds` is that list minus retired records, and none of
@@ -3512,7 +3520,7 @@ def the_indice_reads_the_registry(page, failures):
     listed = page.locator(ROWS).count()
     if len(names) != listed:
         failures.append(
-            f"the Índice shows {len(names)} rows while Datos — and so Exportar — has {listed}",
+            f"the Tabla shows {len(names)} rows while Datos — and so Exportar — has {listed}",
         )
 
     # Every row is a record the Registry actually holds, by name. A table can
@@ -3521,26 +3529,26 @@ def the_indice_reads_the_registry(page, failures):
     for name in names:
         if name not in registry:
             failures.append(
-                f"the Índice drew a row for {name!r}, which the Registry does not hold"
+                f"the Tabla drew a row for {name!r}, which the Registry does not hold"
             )
         elif registry[name]["retired"]:
             failures.append(
-                f"the Índice drew {name!r}, which is retired — the map would not"
+                f"the Tabla drew {name!r}, which is retired — the map would not"
             )
 
     # The criterion: the rendered order IS the order those names sort into.
     if names != sorted(names, key=_folded):
-        failures.append(f"the Índice did not open sorted by Nombre: {names}")
+        failures.append(f"the Tabla did not open sorted by Nombre: {names}")
 
-    page.locator(f'{INDICE} th[data-key="name"] button').click()
+    page.locator(f'{TABLA} th[data-key="name"] button').click()
     page.wait_for_timeout(200)
-    flipped = [row["name"] for row in _indice_table(page)["rows"]]
+    flipped = [row["name"] for row in _tabla_table(page)["rows"]]
     if flipped != sorted(names, key=_folded, reverse=True):
         failures.append(f"clicking Nombre again did not reverse the order: {flipped}")
 
-    page.locator(f'{INDICE} th[data-key="name"] button').click()
+    page.locator(f'{TABLA} th[data-key="name"] button').click()
     page.wait_for_timeout(200)
-    if [row["name"] for row in _indice_table(page)["rows"]] != sorted(
+    if [row["name"] for row in _tabla_table(page)["rows"]] != sorted(
         names, key=_folded
     ):
         failures.append("a third click on Nombre did not come back to ascending")
@@ -3549,7 +3557,7 @@ def the_indice_reads_the_registry(page, failures):
     # Sector cell must be the NAME of the boundary whose id is on the record, or
     # «sin asignar» — and a cell holding the bare id would pass any check that
     # only looked at the screen.
-    for row in _indice_table(page)["rows"]:
+    for row in _tabla_table(page)["rows"]:
         stored = registry.get(row["name"])
         if stored is None:
             continue
@@ -3581,21 +3589,21 @@ def the_indice_reads_the_registry(page, failures):
 
     # Hiding a column, and the criterion that the choice survives a pane switch.
     # The pane is rebuilt on every switch (v-if), so this is the whole of it.
-    indice_columns(page).get_by_text("Teléfono", exact=True).click()
+    tabla_columns(page).get_by_text("Teléfono", exact=True).click()
     page.wait_for_timeout(200)
-    if "phone" in _indice_table(page)["columns"]:
+    if "phone" in _tabla_table(page)["columns"]:
         failures.append("unticking «Teléfono» left the column on screen")
 
     _pane(page, "Análisis")
-    _pane(page, "Índice")
-    if "phone" in _indice_table(page)["columns"]:
+    _pane(page, "Tabla")
+    if "phone" in _tabla_table(page)["columns"]:
         failures.append("the hidden column came back on the way through Análisis")
-    if "name" not in _indice_table(page)["columns"]:
+    if "name" not in _tabla_table(page)["columns"]:
         failures.append("switching panes lost the columns that were on")
 
-    indice_columns(page).get_by_text("Teléfono", exact=True).click()
+    tabla_columns(page).get_by_text("Teléfono", exact=True).click()
     page.wait_for_timeout(200)
-    if "phone" not in _indice_table(page)["columns"]:
+    if "phone" not in _tabla_table(page)["columns"]:
         failures.append("ticking «Teléfono» back did not bring the column back")
 
     # A clipped cell still says everything it holds: the native `title` carries
@@ -3604,7 +3612,7 @@ def the_indice_reads_the_registry(page, failures):
     cells = (
         page.evaluate(
             """() => {
-            const table = document.querySelector('[data-testid="indice-table"]')
+            const table = document.querySelector('[data-testid="tabla-table"]')
             if (table === null) {
                 return []
             }
@@ -3637,11 +3645,11 @@ def the_indice_reads_the_registry(page, failures):
     page.wait_for_timeout(400)
     pinned = page.evaluate(
         """() => {
-            const table = document.querySelector('[data-testid="indice-table"]')
+            const table = document.querySelector('[data-testid="tabla-table"]')
             if (table === null) {
                 return null
             }
-            const pane = document.querySelector('.territorio-indice')
+            const pane = document.querySelector('.territorio-tabla')
             pane.scrollLeft = pane.scrollWidth
             const corner = table.querySelector('thead th')
             const second = table.querySelector('tbody td:nth-child(2)')
@@ -3657,7 +3665,7 @@ def the_indice_reads_the_registry(page, failures):
     ) or {"scrolled": 0}
     if pinned["scrolled"] <= 0:
         failures.append(
-            "the Índice pane would not scroll sideways at 800px — the pin went unproved",
+            "the Tabla pane would not scroll sideways at 800px — the pin went unproved",
         )
     else:
         if pinned["corner"] is None or pinned["corner"] < pinned["paneLeft"] - 1:
@@ -3670,7 +3678,7 @@ def the_indice_reads_the_registry(page, failures):
         if pinned["second"] is not None and pinned["second"] >= pinned["corner"] - 1:
             failures.append("scrolling sideways moved nothing under the pinned column")
     page.evaluate(
-        "() => { document.querySelector('.territorio-indice').scrollLeft = 0 }"
+        "() => { document.querySelector('.territorio-tabla').scrollLeft = 0 }"
     )
     page.set_viewport_size({"width": 1400, "height": 900})
     page.wait_for_timeout(400)
@@ -3678,15 +3686,15 @@ def the_indice_reads_the_registry(page, failures):
     # Hiding «Nombre» moves the pin — and the open button — to the next shown
     # column: a row must stay named and openable whatever columns a person
     # keeps, not because one fixed column is special.
-    indice_columns(page).get_by_text("Nombre", exact=True).click()
+    tabla_columns(page).get_by_text("Nombre", exact=True).click()
     page.wait_for_timeout(200)
-    if _indice_table(page)["columns"][0] != "category":
+    if _tabla_table(page)["columns"][0] != "category":
         failures.append(
             "hiding «Nombre» did not make «Categoría» the first shown column"
         )
     moved = page.evaluate(
         """() => {
-            const table = document.querySelector('[data-testid="indice-table"]')
+            const table = document.querySelector('[data-testid="tabla-table"]')
             if (table === null) {
                 return null
             }
@@ -3694,9 +3702,9 @@ def the_indice_reads_the_registry(page, failures):
             return {
                 key: corner === null ? null : corner.dataset.key,
                 pinned: corner !== null
-                    && corner.classList.contains('territorio-indice__cell--first'),
+                    && corner.classList.contains('territorio-tabla__cell--first'),
                 buttons: table.querySelectorAll(
-                    'tbody td:first-child .territorio-indice__open',
+                    'tbody td:first-child .territorio-tabla__open',
                 ).length,
                 rows: table.querySelectorAll('tbody tr').length,
             }
@@ -3706,22 +3714,22 @@ def the_indice_reads_the_registry(page, failures):
         failures.append(f"hiding «Nombre» left the pin on {moved['key']!r}")
     if moved["buttons"] != moved["rows"]:
         failures.append("the open button did not follow the first shown column")
-    indice_columns(page).get_by_text("Nombre", exact=True).click()
+    tabla_columns(page).get_by_text("Nombre", exact=True).click()
     page.wait_for_timeout(200)
-    if _indice_table(page)["columns"][0] != "name":
+    if _tabla_table(page)["columns"][0] != "name":
         failures.append("ticking «Nombre» back did not bring the column back")
 
     # Capas narrows the table and Datos together. Analytics is independent (#250).
     toggle_division(page, "Sector")
-    narrowed = len(_indice_table(page)["rows"])
+    narrowed = len(_tabla_table(page)["rows"])
     if narrowed >= len(names):
         failures.append(
-            f"unticking Sector left the Índice at {narrowed} of {len(names)} rows — it is not "
+            f"unticking Sector left the Tabla at {narrowed} of {len(names)} rows — it is not "
             f"reading the one filtered set",
         )
     if narrowed != page.locator(ROWS).count():
         failures.append(
-            f"Capas left the Índice at {narrowed} rows and Datos at {page.locator(ROWS).count()}",
+            f"Capas left the Tabla at {narrowed} rows and Datos at {page.locator(ROWS).count()}",
         )
 
     _pane(page, "Análisis")
@@ -3729,7 +3737,7 @@ def the_indice_reads_the_registry(page, failures):
         page.locator(".territorio-analisis__result-count strong").inner_text()
     )
     expected_assets = len(registered_assets(page))
-    _pane(page, "Índice")
+    _pane(page, "Tabla")
     if counted != expected_assets:
         failures.append(
             f"Análisis inherited the map filter: counted {counted}, expected {expected_assets}"
@@ -3738,19 +3746,27 @@ def the_indice_reads_the_registry(page, failures):
     toggle_division(page, "Sector")
 
     # Clicking a row opens that record. Scoped to the sidebar's own form: the
-    # Índice draws a «Nombre» header and a «Nombre» checkbox, and an unscoped
+    # Tabla draws a «Nombre» header and a «Nombre» checkbox, and an unscoped
     # label lookup would find three things.
-    remaining = _indice_table(page)["rows"]
+    remaining = _tabla_table(page)["rows"]
     if not remaining:
         failures.append(
-            "the Índice had no row left to open, so opening a record was not checked"
+            "the Tabla had no row left to open, so opening a record was not checked"
         )
         box.fill("")
         _pane(page, "Mapa")
         return
 
     opening = remaining[0]["name"]
-    page.locator(f"{INDICE} tbody tr").first.click()
+    # The record opens in the navigation, so a row click reopens a navigation
+    # the person closed.
+    closed = page.locator(NAVIGATION_CLOSED)
+    page.locator(".app-navigation-toggle").click()
+    if not settles(page, lambda: closed.count() == 1):
+        failures.append("the navigation toggle left the navigation open")
+    page.locator(f"{TABLA} tbody tr").first.click()
+    if not settles(page, lambda: closed.count() == 0, timeout=6_000):
+        failures.append(f"clicking the row for {opening!r} left the navigation closed")
     if not settles(
         page, lambda: page.locator(".territorio-detail").count() > 0, timeout=6_000
     ):
@@ -3765,7 +3781,7 @@ def the_indice_reads_the_registry(page, failures):
         )
         if opened != opening:
             failures.append(f"clicking the row for {opening!r} opened {opened!r}")
-        page.screenshot(path=str(SHOTS / "indice.png"), full_page=False)
+        page.screenshot(path=str(SHOTS / "tabla.png"), full_page=False)
         dismiss(page)
         page.wait_for_timeout(300)
 
@@ -5395,7 +5411,7 @@ def cancelling_a_dragged_sector_restores_its_shape(page, failures):
     name = f"Sector Navegador {RUN}"
     before = (registry_feature(page, name) or {}).get("geometry")
     # A vertex the pointer can reach. The Sector is fitted to the whole map, so a
-    # corner can sit under the docked panel, and a drag that lands on the panel
+    # corner can sit under a control, and a drag that lands on the control
     # moves nothing: the Registry comparison below would then pass on no drag.
     vertex = page.evaluate_handle(
         """() => [...document.querySelectorAll('.leaflet-marker-pane .marker-icon')].find((el) => {
@@ -6563,8 +6579,8 @@ def the_centre_button_brings_the_record_into_view(page, failures):
             # flight short, and its moveend never comes.
             settles(page, lambda before=before: len(views()) > before, timeout=5_000)
 
-            # Pressed right of the record, which opens centred, and of the docked
-            # panel, which is on the left; dragged left, so the record leaves west.
+            # Pressed right of the record, which opens centred, and of the
+            # navigation's toggle, which is on the left; dragged left, so the record leaves west.
             canvas = page.locator('[data-testid="map-canvas"]').bounding_box()
             x, y = (
                 canvas["x"] + canvas["width"] - 150,
@@ -6846,10 +6862,10 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
             # — is measured again at the bottom of the sidebar. Without this the
             # sticky half of the fix is guarded by nothing that can observe it.
             if box is not None and name.startswith("Sector "):
-                # The docked panel's sheet is the element that scrolls: it is
+                # The navigation's sheet is the element that scrolls: it is
                 # `overflow-y: auto` in App.vue and holds the whole record. If it
                 # stops being the scroller the branch below says so.
-                sidebar = page.locator(".territorio-docked-panel__sheet")
+                sidebar = page.locator(".territorio-navigation__sheet")
                 if sidebar.count() == 0:
                     failures.append(
                         f"no panel sheet to scroll for {name!r} at {width}x{height}, so "
@@ -8572,6 +8588,63 @@ def _omnibox_pick(page, typed, title, nth=0):
     return titles, None
 
 
+# What each view puts on screen beside the navigation, its toggle and the search box.
+LAYOUT_PARTS = {
+    "Mapa": (".territorio-layers-dropdown", ".territorio-draw-sector"),
+    "Tabla": (".territorio-fullscreen-view",),
+    "Análisis": (".territorio-fullscreen-view",),
+}
+
+
+def _meet(one, two):
+    """Whether two bounding boxes overlap; boxes that only touch do not."""
+    return (
+        one["x"] < two["x"] + two["width"]
+        and two["x"] < one["x"] + one["width"]
+        and one["y"] < two["y"] + two["height"]
+        and two["y"] < one["y"] + one["height"]
+    )
+
+
+def _nothing_cut_off_or_overlapping(page, width, height, failures):
+    """#310: at width x height, on each view, every part is on screen, no two
+    parts overlap, and each navigation link shows its whole name."""
+    page.set_viewport_size({"width": width, "height": height})
+    at = f"at {width}x{height}"
+    for view, own in LAYOUT_PARTS.items():
+        page.locator(PANE_LINKS, has_text=view).click()
+        boxes = {}
+        for selector in (
+            ".territorio-navigation",
+            ".app-navigation-toggle",
+            ".territorio-omnibox",
+            *own,
+        ):
+            part = page.locator(selector).first
+            if not settles(page, part.is_visible, timeout=5_000):
+                failures.append(f"{at} on {view}, {selector} is not on the page")
+                continue
+            box = boxes[selector] = part.bounding_box()
+            if (
+                min(box["x"], box["y"]) < 0
+                or box["x"] + box["width"] > width + 1
+                or box["y"] + box["height"] > height + 1
+            ):
+                failures.append(f"{at} on {view}, {selector} is cut off: {box}")
+        for one, two in itertools.combinations(boxes, 2):
+            if _meet(boxes[one], boxes[two]):
+                failures.append(f"{at} on {view}, {one} overlaps {two}")
+        names = page.locator(PANE_NAMES)
+        if not names.count():
+            failures.append(f"{at} on {view}, {PANE_NAMES} matches nothing")
+        clipped = names.evaluate_all(
+            "(names) => names.filter((s) => s.scrollWidth > s.clientWidth)"
+            ".map((s) => s.textContent.trim())"
+        )
+        if clipped:
+            failures.append(f"{at} on {view}, the navigation cuts off {clipped}")
+
+
 def the_redesigned_controls_work(page, errors, failures):
     """The topbar of the Google-Maps layout, driven the way a person drives it.
 
@@ -8702,7 +8775,7 @@ def the_redesigned_controls_work(page, errors, failures):
         if view is None or abs(lat - point[0]) > 0.005 or abs(lon - point[1]) > 0.005:
             failures.append(f"picking the Place left the map on {view}, not on {point}")
         if (
-            not page.locator(".territorio-docked-panel__sheet")
+            not page.locator(".territorio-navigation__sheet")
             .get_by_text(place)
             .first.is_visible()
         ):
@@ -8844,44 +8917,73 @@ def the_redesigned_controls_work(page, errors, failures):
                 f"with the list closed the search box still names {announced()['id']!r} as active"
             )
 
-    # --- the view tabs ---
-    # With a query typed the Índice lists only what matches it, and what was typed
-    # last names a street, which is not a record.
+    # --- the navigation's views (#310) ---
+    # Mapa · Tabla · Análisis from the navigation, and no Índice anywhere. The
+    # links are `href="#"`: a click that let the browser follow one would write
+    # the address bar, so the address is read after each.
     page.locator(OMNIBOX_INPUT).fill("")
-    page.wait_for_timeout(500)
-    tabs = {
-        "Índice": INDICE,
-        "Análisis": ".territorio-fullscreen-view",
+    address = page.evaluate("() => location.href")
+    views = {
+        "Tabla": TABLA,
+        "Análisis": ".territorio-fullscreen-view--analysis",
         "Mapa": '[data-testid="map-canvas"]',
     }
-    for tab, shown in tabs.items():
-        try:
-            page.locator(".territorio-omnibox__tab", has_text=tab).click(timeout=5_000)
-        except PlaywrightTimeout:
-            failures.append(f"the «{tab}» tab cannot be clicked")
-            continue
-        page.wait_for_timeout(400)
-        if not page.locator(shown).first.is_visible():
-            failures.append(f"the «{tab}» tab did not bring up {shown}")
-        selected = page.locator(".territorio-omnibox__tab--active").inner_text().strip()
-        if selected != tab:
+    for name, shown in views.items():
+        page.locator(PANE_LINKS, has_text=name).click()
+        if not settles(
+            page,
+            lambda shown=shown: page.locator(shown).first.is_visible(),
+            timeout=5_000,
+        ):
+            failures.append(f"«{name}» in the navigation did not bring up {shown}")
+        selected = page.locator(PANE_ACTIVE).inner_text().strip()
+        if selected != name:
             failures.append(
-                f"after clicking «{tab}» the highlighted tab is «{selected}»"
+                f"after clicking «{name}» the navigation marks «{selected}»"
             )
+        if page.evaluate("() => location.href") != address:
+            failures.append(f"«{name}» in the navigation changed the address bar")
+    if page.get_by_text("Índice").count():
+        failures.append("«Índice» is still on the page")
+    for width, height in ((1440, 900), (1280, 800)):
+        _nothing_cut_off_or_overlapping(page, width, height, failures)
+    page.set_viewport_size({"width": 1400, "height": 900})
 
-    # Picking a record while the Índice is up takes the person to the map and the
-    # record: the panel and the map are hidden behind the table until it does.
-    page.locator(".territorio-omnibox__tab", has_text="Índice").click()
-    page.wait_for_timeout(400)
-    page.locator(f"{INDICE} tbody tr").first.click()
+    # Tabla holds the live Features that pass the list's search, and a row click
+    # shows that Feature on the map, read off Leaflet and the Registry.
+    dismiss(page)
+    page.locator(SEARCH).fill(place)
+    page.locator(PANE_LINKS, has_text="Tabla").click()
+    stored = registry_feature(page, place)
     if not settles(
         page,
-        lambda: page.locator(".territorio-docked-panel__sheet").is_visible(),
+        lambda: [row["name"] for row in _tabla_table(page)["rows"]] == [place],
         timeout=5_000,
     ):
         failures.append(
-            "picking a row in the Índice did not open the record on the map"
+            f"searching {place!r} left the Tabla with {_tabla_table(page)['rows']}"
         )
+    elif stored is None:
+        failures.append(f"the Registry does not hold {place!r}")
+    else:
+        lon, lat = stored["geometry"]["coordinates"]
+
+        def on_place():
+            view = _last_view(page)
+            if view is None:
+                return False
+            centre = _centre(view)
+            return abs(centre[0] - lat) <= 0.005 and abs(centre[1] - lon) <= 0.005
+
+        if on_place():
+            failures.append(
+                f"the map already showed {place!r}, so a row click proves nothing"
+            )
+        page.locator(f"{TABLA} tbody tr").first.click()
+        if not settles(page, on_place, timeout=6_000):
+            failures.append(
+                f"a Tabla row click left the map on {_last_view(page)}, not on {place!r}"
+            )
 
     # --- the layers menu ---
     # On a fresh page: the street pick above left the map two kilometres from every
@@ -9014,7 +9116,7 @@ def _wears(page, wanted, failures):
 
 
 def the_map_controls_wear_the_theme(page, failures):
-    """#265: the search box, the layers menu, «Dibujar Sector», the panel's handle.
+    """#265: the search box, the layers menu, «Dibujar Sector», the navigation's toggle.
 
     Under a stand-in theme, every one of their buttons is an NcButton, and their
     surfaces, text and sizes are the theme's. The Category dots in the layers menu
@@ -9047,20 +9149,13 @@ def the_map_controls_wear_the_theme(page, failures):
         {
             ".territorio-omnibox__input": (None, surface, ink, font),
             ".territorio-omnibox__clear": (True, surface, None, None),
-            ".territorio-omnibox__tab:not(.territorio-omnibox__tab--active)": (
-                True,
-                None,
-                ink,
-                None,
-            ),
-            ".territorio-omnibox__tab--active": (True, *primary, None),
             f"{OMNIBOX_ITEM} .territorio-omnibox__item-title": (
                 None,
                 surface,
                 ink,
                 None,
             ),
-            ".territorio-docked-panel__toggle": (True, surface, None, None),
+            ".app-navigation-toggle": (True, surface, None, None),
         },
         failures,
     )
@@ -9189,7 +9284,7 @@ def ods_workbook(rows):
 
 
 def the_panels_and_views_wear_the_theme(page, errors, failures):
-    """#266: the record, its history, the Índice, Análisis and the taxonomy drawer.
+    """#266: the record, its history, the Tabla, Análisis and the taxonomy drawer.
 
     Under the stand-in theme, every button they draw is an NcButton, and their
     surfaces, text and sizes are the theme's. The Category colours keep their own:
@@ -9289,37 +9384,37 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
             failures.append("«Reintentar» did not load the record's history")
     dismiss(page)
 
-    # The Índice: a column sorts, a row opens its record, «Volver al mapa» leaves.
-    _pane(page, "Índice")
-    page.wait_for_selector(INDICE, timeout=5_000)
+    # The Tabla: a column sorts, a row opens its record, «Volver al mapa» leaves.
+    _pane(page, "Tabla")
+    page.wait_for_selector(TABLA, timeout=5_000)
     _wears(
         page,
         {
-            ".territorio-indice": (None, surface, None, None),
-            ".territorio-indice__back-btn": (True, None, None, font),
-            ".territorio-indice__head h2": (None, None, ink, None),
-            ".territorio-indice__sort": (True, surface, None, font),
-            f"{INDICE} td:not(.territorio-indice__cell--first)": (
+            ".territorio-tabla": (None, surface, None, None),
+            ".territorio-tabla__back-btn": (True, None, None, font),
+            ".territorio-tabla__head h2": (None, None, ink, None),
+            ".territorio-tabla__sort": (True, surface, None, font),
+            f"{TABLA} td:not(.territorio-tabla__cell--first)": (
                 None,
                 surface,
                 ink,
                 font,
             ),
-            ".territorio-indice__open": (True, None, None, font),
+            ".territorio-tabla__open": (True, None, None, font),
         },
         failures,
     )
-    sort = page.locator(".territorio-indice__sort").first
+    sort = page.locator(".territorio-tabla__sort").first
     sort.click()
     if not settles(
         page,
-        lambda: page.locator(f"{INDICE} th").first.get_attribute("aria-sort") != "none",
+        lambda: page.locator(f"{TABLA} th").first.get_attribute("aria-sort") != "none",
         timeout=2_000,
     ):
         failures.append(
-            "under the stand-in theme the Índice's first column did not sort"
+            "under the stand-in theme the Tabla's first column did not sort"
         )
-    page.locator(".territorio-indice__open", has_text=name).click()
+    page.locator(".territorio-tabla__open", has_text=name).click()
     if not settles(
         page,
         lambda: (
@@ -9328,16 +9423,16 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
         timeout=5_000,
     ):
         failures.append(
-            "under the stand-in theme the Índice's row did not open its record"
+            "under the stand-in theme the Tabla's row did not open its record"
         )
-    # Back in the Índice, the open record's row is the theme's selection.
-    _pane(page, "Índice")
-    page.wait_for_selector(INDICE, timeout=5_000)
-    page.locator(".territorio-indice__head h2").hover()
+    # Back in the Tabla, the open record's row is the theme's selection.
+    _pane(page, "Tabla")
+    page.wait_for_selector(TABLA, timeout=5_000)
+    page.locator(".territorio-tabla__head h2").hover()
     _wears(
         page,
         {
-            ".territorio-indice__row--selected td:not(.territorio-indice__cell--first)": (
+            ".territorio-tabla__row--selected td:not(.territorio-tabla__cell--first)": (
                 None,
                 primary[0],
                 None,
@@ -9346,12 +9441,12 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
         },
         failures,
     )
-    page.screenshot(path=str(SHOTS / "panels-indice.png"), full_page=False)
-    page.locator(".territorio-indice__back-btn").click()
+    page.screenshot(path=str(SHOTS / "panels-tabla.png"), full_page=False)
+    page.locator(".territorio-tabla__back-btn").click()
     if not settles(
-        page, lambda: page.locator(".territorio-indice").count() == 0, timeout=5_000
+        page, lambda: page.locator(".territorio-tabla").count() == 0, timeout=5_000
     ):
-        failures.append("«Volver al mapa» did not leave the Índice")
+        failures.append("«Volver al mapa» did not leave the Tabla")
     dismiss(page)
 
     # Análisis: a bar filters, a chip and «Limpiar filtros» clear it, «Volver al mapa» leaves.
@@ -9898,11 +9993,11 @@ def main():
         run(the_map_survives_churn, page, errors, failures)
         page.screenshot(path=str(SHOTS / "search.png"), full_page=False)
 
-        # Here, and not earlier: the Índice is worth checking over several records
+        # Here, and not earlier: the Tabla is worth checking over several records
         # with different names, and by now this run has made a Place and three
         # Sectores. Before the cluster records below, which sit eleven metres apart
         # and add nothing a table can show.
-        run(the_indice_reads_the_registry, page, failures)
+        run(the_tabla_reads_the_registry, page, failures)
         run(analytics_has_its_own_filters, page, failures)
 
         # Three records a few metres apart, made once and read by both checks

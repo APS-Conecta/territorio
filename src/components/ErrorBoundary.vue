@@ -5,18 +5,17 @@
 	survives a pane switch and keeps the viewport the user panned to. That is the
 	right call and it is also what makes the blast radius of a throwing pane the
 	whole app: the map is mounted from first paint whichever pane is showing, so an
-	error while drawing it takes the switch, the Índice and Análisis down with it,
+	error while drawing it takes the switch, the Tabla and Análisis down with it,
 	before anyone has chosen anything. Vue's default for an unhandled render error
 	is a page with nothing on it, which looks exactly like the instance being down —
 	and this app draws geometry a clinic supplied, which is the part most likely to
 	arrive in a shape nobody anticipated.
 
-	Two boundaries, not one per pane: around `.territorio-main`, and around the
-	sidebar's content (L0-02) — the two subtrees that render stored geometry. The
-	Capas panel and the Datos list are in NcAppContent's `#list` slot, outside
-	both, so they keep working as navigation while a column shows the fallback —
-	that is the whole reason the boundaries go there and not around NcContent.
-
+	Two boundaries, not one per pane: around what NcAppContent holds, and around
+	the record in the navigation (L0-02) — the two subtrees that render stored
+	geometry. The list, its search and its actions sit in NcAppNavigation outside
+	both, so they keep working while a boundary shows the fallback — that is the
+	whole reason the boundaries go there and not around NcContent.
 	Reintentar clears the error and re-renders the slot (L0-06): most render
 	errors here come from one record's shape, and the person has usually moved
 	on from it by the time they click. In a development build the message is

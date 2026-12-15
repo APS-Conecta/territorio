@@ -185,7 +185,7 @@ anti-pattern here — it is the deliberate convention for RECORD state: copying
 draft↔parent would only add a second place for the two to disagree, and there
 is one draft at a time.
 **The immutable update**: view state (`v-model:view`, filter objects) always
-travels as a NEW object through `update:*` emits — IndiceView's pattern. Never
+travels as a NEW object through `update:*` emits — TablaView's pattern. Never
 copy one pattern into the other's context: mutating view state silently breaks
 reactivity, and eventifying the draft box adds machinery nobody asked for.
 _Avoid_: "props down events up" recited at the draft box; deep-cloning a draft.

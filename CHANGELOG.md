@@ -5,6 +5,13 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ## [Unreleased]
 
+### Changed
+
+- The app uses Nextcloud's app layout: the navigation switches between Mapa, Tabla and Análisis,
+  and holds the list, its search and its actions. Tabla replaces the Índice, and the search box
+  has no view tabs. Icons come from `@mdi/js`; `js/territorio-main.js` goes from 1,728,736 to
+  1,809,208 bytes (#310).
+
 ### Removed
 
 - Duplicate review: the «Posibles duplicados» tab and its routes, the similar-name warning in the

@@ -21,7 +21,7 @@ It reads three things, because no one of them is complete — and the incomplete
 whole history of this file:
 
 1. **`jq -r '.sources[]' js/*.map`** — every module webpack compiled in, whether or not any
-   manifest of ours mentions it. 43 packages today.
+   manifest of ours mentions it. 44 packages today.
 2. **`.sourcesContent[]`, the *text* of those modules.** A dependency published as an esbuild
    bundle arrives with its own dependencies already concatenated into one file, so they are
    modules of ours that no resolution of ours ever performed and no path of ours names.
@@ -45,7 +45,7 @@ unattributed.
 
 ### What is not enough, each of which was this file's method at some point
 
-- **`package.json`.** It names 11 packages. 62 ship. Only the manifests were read until
+- **`package.json`.** It names 12 packages. 63 ship. Only the manifests were read until
   2026-08-08, which is exactly how three components shipped unattributed — the words "Apache"
   and "MPL" did not appear in this file while a dual-licensed component was in every page
   load. A manifest summary — the organisation's retired checker's `docs.py licences`
@@ -77,8 +77,8 @@ nested `a/node_modules/b`.
 
 ### The count
 
-Measured 2026-12-15 by `make notices`: **62 packages are compiled into `js/`, and 62 are named
-here.** The tables below add up to that number — 43 from the source maps and 19 found only inside
+Measured 2026-12-15 by `make notices`: **63 packages are compiled into `js/`, and 63 are named
+here.** The tables below add up to that number — 44 from the source maps and 19 found only inside
 geoman's dist; the probe's one package, `@mapbox/maki`, is also named by a source map, so it adds
 none — and `make notices` fails if they ever do not.
 
@@ -87,7 +87,7 @@ package in `js/` has a row, not the converse, so it does not flag a row left beh
 that no longer ships: those rows, their copyright lines and their licence text were removed by
 hand. After any dependency removal, grep this file for each package's name.
 
-`vue` is named as well and is not one of the 62: `import { createApp } from 'vue'` resolves to a
+`vue` is named as well and is not one of the 63: `import { createApp } from 'vue'` resolves to a
 bundler build that re-exports `@vue/runtime-dom`, and what reaches `js/` is those four `@vue/*`
 packages, each MIT, each listed. The wrapper leaves no module of its own behind.
 
@@ -99,6 +99,7 @@ and `nextcloud/ocp` are `require-dev` and are not distributed.
 | Licence | Component |
 |---|---|
 | AGPL-3.0-or-later † | `@nextcloud/vue` |
+| Apache-2.0 | `@mdi/js` |
 | BSD-2-Clause | `leaflet` |
 | CC0-1.0 | `@mapbox/maki` |
 | GPL-3.0-or-later | `@nextcloud/axios` |
@@ -452,6 +453,12 @@ asks for it, and its 116-line legal code is not reproduced for the same reason. 
 `node_modules/@mapbox/maki/LICENSE.txt` in a development checkout.
 `@nextcloud/password-confirmation` ships a CC0-1.0 text beside its MIT one, covering its non-code
 files under the REUSE convention.
+
+### `@mdi/js` — icons under Apache-2.0
+
+Its licence file, the Pictogrammers Free License, puts the icons under Apache-2.0 and the
+package's other files under MIT; what reaches `js/` is icon path data. The Apache 2.0 text that
+reaches recipients is the copy reproduced under `dompurify` below.
 
 ### `dompurify` — dual-licensed, and the text this file reproduces
 

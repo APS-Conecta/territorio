@@ -1,5 +1,5 @@
 /**
- * The Índice: the Registry read record by record, across its fields (#105).
+ * The Tabla: the Registry read record by record, across its fields (#105).
  *
  * The map answers "where", the Datos list answers "what is there" one card at a
  * time, and Análisis answers "how many". None of them lets somebody read the

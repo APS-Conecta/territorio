@@ -12,7 +12,7 @@
 			working exactly as it did beside it.
 		-->
 		<!--
-			The way back to the list. The panel shows the list OR a record, so with
+			The way back to the list. The navigation shows the list OR a record, so with
 			nothing here an opened record — and a retired one, which has no action
 			group — could not be left: App.vue listened for `cancel` and nothing
 			ever sent it. Outside the action group because a retired record has none.
@@ -419,7 +419,7 @@ export default {
 
 	methods: {
 		/**
-		 * The shared resolver (boundaries.js), so this and the Índice say one thing.
+		 * The shared resolver (boundaries.js), so this and the Tabla say one thing.
 		 *
 		 * @param id
 		 */

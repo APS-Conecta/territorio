@@ -27,7 +27,7 @@ class CsvWriter {
 		'Nombre' => 'name',
 		'Clasificación' => 'categoryLabel',
 		// The assignment, immediately after what a record IS — the same order
-		// the Índice reads its columns in.
+		// the Tabla reads its columns in.
 		'Sector' => 'sectorName',
 		'Unidad Vecinal' => 'unidadVecinalName',
 		'Dirección' => 'address',

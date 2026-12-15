@@ -49,7 +49,7 @@
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
 import { nameOf } from '../boundaries.js'
-import { QUALITY_LABELS } from '../indice.js'
+import { QUALITY_LABELS } from '../tabla.js'
 import { indexSubcategories } from '../taxonomy.js'
 import { when } from '../when.js'
 

@@ -16,7 +16,9 @@
     "dependencies": {
         "@geoman-io/leaflet-geoman-free": "^2.20.8",
         "@mapbox/maki": "^8.2.0",
+        "@mdi/js": "^7.4.47",
         "@nextcloud/axios": "^2.5.1",
+        "@nextcloud/event-bus": "^3.3.3",
         "@nextcloud/initial-state": "^3.0.0",
         "@nextcloud/password-confirmation": "^6.2.1",
         "@nextcloud/router": "^3.0.1",

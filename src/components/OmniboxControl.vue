@@ -50,40 +50,6 @@
 			</NcButton>
 		</div>
 
-		<!-- View Switcher Tabs -->
-		<div class="territorio-omnibox__tabs" role="tablist">
-			<NcButton
-				role="tab"
-				class="territorio-omnibox__tab"
-				:class="{ 'territorio-omnibox__tab--active': pane === 'mapa' }"
-				:variant="pane === 'mapa' ? 'secondary' : 'tertiary'"
-				size="small"
-				:aria-selected="pane === 'mapa' ? 'true' : 'false'"
-				@click="$emit('changePane', 'mapa')">
-				Mapa
-			</NcButton>
-			<NcButton
-				role="tab"
-				class="territorio-omnibox__tab"
-				:class="{ 'territorio-omnibox__tab--active': pane === 'indice' }"
-				:variant="pane === 'indice' ? 'secondary' : 'tertiary'"
-				size="small"
-				:aria-selected="pane === 'indice' ? 'true' : 'false'"
-				@click="$emit('changePane', 'indice')">
-				Índice
-			</NcButton>
-			<NcButton
-				role="tab"
-				class="territorio-omnibox__tab"
-				:class="{ 'territorio-omnibox__tab--active': pane === 'analisis' }"
-				:variant="pane === 'analisis' ? 'secondary' : 'tertiary'"
-				size="small"
-				:aria-selected="pane === 'analisis' ? 'true' : 'false'"
-				@click="$emit('changePane', 'analisis')">
-				Análisis
-			</NcButton>
-		</div>
-
 		<!-- Said when the dropdown has nothing to offer: loading, failed, no streets imported, no such street. -->
 		<p class="territorio-omnibox__status" role="status">
 			{{ status }}
@@ -144,11 +110,6 @@ export default {
 			default: '',
 		},
 
-		pane: {
-			type: String,
-			default: 'mapa',
-		},
-
 		assets: {
 			type: Array,
 			default: () => [],
@@ -180,7 +141,7 @@ export default {
 		streetsLoaded: { type: Boolean, default: false },
 	},
 
-	emits: ['update:modelValue', 'changePane', 'selectAsset', 'selectStreet', 'clear'],
+	emits: ['update:modelValue', 'selectAsset', 'selectStreet', 'clear'],
 
 	data() {
 		return {
@@ -355,22 +316,6 @@ export default {
 
 .territorio-omnibox__input::placeholder {
 	color: var(--color-text-maxcontrast);
-}
-
-.territorio-omnibox__tabs {
-	display: flex;
-	align-items: center;
-	padding: 4px 8px 6px;
-	gap: 4px;
-	background: var(--color-background-hover);
-	border-bottom-left-radius: var(--border-radius-large);
-	border-bottom-right-radius: var(--border-radius-large);
-}
-
-/* Three tabs in the box's 392px: the theme's small text and one grid step of padding. */
-.territorio-omnibox__tabs .territorio-omnibox__tab {
-	--button-padding-default: var(--default-grid-baseline);
-	font-size: var(--font-size-small);
 }
 
 .territorio-omnibox__dropdown {

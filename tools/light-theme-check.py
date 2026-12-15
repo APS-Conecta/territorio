@@ -37,7 +37,7 @@ def main():
             assert values["ink"] == "rgb(34, 34, 34)", values
             assert values["scheme"] == "light", values
 
-        assert_light(page.locator(".territorio-docked-panel"))
+        assert_light(page.locator(".territorio-navigation"))
         check._pane(page, "Análisis")
         assert_light(page.locator(".territorio-analisis"))
         page.screenshot(path=str(check.SHOTS / "analytics-light-theme.png"))
@@ -49,7 +49,7 @@ def main():
         expect(
             page.get_by_role("dialog", name="Importar y deshacer")
         ).not_to_be_visible()
-        page.locator(".territorio-docked-panel").get_by_role(
+        page.locator(".territorio-navigation").get_by_role(
             "button", name="Exportar", exact=True
         ).click()
         assert_light(page.get_by_role("dialog", name="Exportar", exact=True))

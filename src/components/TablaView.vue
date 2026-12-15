@@ -1,8 +1,8 @@
 <template>
-	<div class="territorio-indice" data-testid="indice">
-		<div class="territorio-indice__head">
+	<div class="territorio-tabla" data-testid="tabla">
+		<div class="territorio-tabla__head">
 			<NcButton
-				class="territorio-indice__back-btn"
+				class="territorio-tabla__back-btn"
 				variant="tertiary"
 				title="Volver al mapa"
 				@click="$emit('back')">
@@ -10,7 +10,7 @@
 			</NcButton>
 			<h2>
 				{{ rows.length }} {{ rows.length === 1 ? 'registro' : 'registros' }}
-				<span v-if="filtered" class="territorio-indice__note">con los filtros aplicados</span>
+				<span v-if="filtered" class="territorio-tabla__note">con los filtros aplicados</span>
 			</h2>
 
 			<!--
@@ -21,14 +21,14 @@
 				inline disclosure, where a person can see what it does to the table
 				under it.
 			-->
-			<details class="territorio-indice__columns-details">
-				<summary class="territorio-indice__columns-toggle">
+			<details class="territorio-tabla__columns-details">
+				<summary class="territorio-tabla__columns-toggle">
 					Columnas
-					<span class="territorio-indice__columns-count">
+					<span class="territorio-tabla__columns-count">
 						{{ shown.length }}/{{ COLUMNS.length }}
 					</span>
 				</summary>
-				<div class="territorio-indice__columns">
+				<div class="territorio-tabla__columns">
 					<NcCheckboxRadioSwitch
 						v-for="column in COLUMNS"
 						:key="column.key"
@@ -74,7 +74,7 @@
 			still what it was, so the empty state above does not catch it. The
 			checkbox row stays, which is the way back.
 		-->
-		<table v-else-if="shown.length > 0" class="territorio-indice__table" data-testid="indice-table">
+		<table v-else-if="shown.length > 0" class="territorio-tabla__table" data-testid="tabla-table">
 			<thead>
 				<tr>
 					<th
@@ -82,7 +82,7 @@
 						:key="column.key"
 						:data-key="column.key"
 						scope="col"
-						:class="{ 'territorio-indice__cell--first': column.key === shown[0].key }"
+						:class="{ 'territorio-tabla__cell--first': column.key === shown[0].key }"
 						:aria-sort="sortedBy(column.key)">
 						<!--
 							A button, not a click handler on the <th>: a header that can
@@ -91,14 +91,14 @@
 							focus ring, its Enter and its Space for nothing.
 						-->
 						<NcButton
-							class="territorio-indice__sort"
+							class="territorio-tabla__sort"
 							variant="tertiary-no-background"
 							alignment="start"
 							size="small"
 							wide
 							@click="sortBy(column.key)">
 							{{ column.label }}
-							<span class="territorio-indice__arrow" aria-hidden="true">{{ arrow(column.key) }}</span>
+							<span class="territorio-tabla__arrow" aria-hidden="true">{{ arrow(column.key) }}</span>
 						</NcButton>
 					</th>
 				</tr>
@@ -107,7 +107,7 @@
 				<tr
 					v-for="row in rows"
 					:key="row.id"
-					:class="{ 'territorio-indice__row--selected': row.id === selectedId }"
+					:class="{ 'territorio-tabla__row--selected': row.id === selectedId }"
 					@click="$emit('select', row.id)">
 					<!-- The first SHOWN cell carries the button, so the row opens from the
 					     keyboard even when «Nombre» is hidden; the click on the <tr> stays. -->
@@ -116,10 +116,10 @@
 						:key="column.key"
 						:data-key="column.key"
 						:title="row.cells[column.key] || null"
-						:class="{ 'territorio-indice__cell--first': column.key === shown[0].key }">
+						:class="{ 'territorio-tabla__cell--first': column.key === shown[0].key }">
 						<NcButton
 							v-if="column.key === shown[0].key"
-							class="territorio-indice__open"
+							class="territorio-tabla__open"
 							variant="tertiary-no-background"
 							alignment="start"
 							size="small"
@@ -140,11 +140,11 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
-import { COLUMNS, rowsFor, sortRows } from '../indice.js'
+import { COLUMNS, rowsFor, sortRows } from '../tabla.js'
 import { indexSubcategories } from '../taxonomy.js'
 
 export default {
-	name: 'IndexView',
+	name: 'TablaView',
 
 	components: { NcButton, NcCheckboxRadioSwitch, NcEmptyContent },
 
@@ -221,64 +221,64 @@ export default {
 </script>
 
 <style scoped>
-.territorio-indice {
+.territorio-tabla {
 	padding: 16px 24px 32px;
 	overflow: auto;
 	height: 100%;
 	background: var(--color-main-background);
 }
 
-.territorio-indice__back-btn {
+.territorio-tabla__back-btn {
 	margin-bottom: 12px;
 }
 
-.territorio-indice__head h2 {
+.territorio-tabla__head h2 {
 	font-size: 1.3em;
 	margin-bottom: 12px;
 	color: var(--color-main-text);
 }
 
-.territorio-indice__note {
+.territorio-tabla__note {
 	color: var(--color-text-maxcontrast);
 	font-size: 0.85em;
 	font-weight: normal;
 	margin-inline-start: 6px;
 }
 
-.territorio-indice__columns-details {
+.territorio-tabla__columns-details {
 	margin-bottom: 16px;
 	padding-bottom: 8px;
 	border-bottom: 1px solid var(--color-border);
 }
 
-.territorio-indice__columns-toggle {
+.territorio-tabla__columns-toggle {
 	cursor: pointer;
 	font-weight: 600;
 	font-size: var(--font-size-small);
 	color: var(--color-text-maxcontrast);
 }
 
-.territorio-indice__columns-count {
+.territorio-tabla__columns-count {
 	color: var(--color-text-maxcontrast);
 	font-weight: normal;
 	font-size: 0.85em;
 	margin-inline-start: 6px;
 }
 
-.territorio-indice__columns {
+.territorio-tabla__columns {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px 16px;
 	margin-top: 8px;
 }
 
-.territorio-indice__table {
+.territorio-tabla__table {
 	border-collapse: collapse;
 	width: 100%;
 	font-size: var(--default-font-size);
 }
 
-.territorio-indice__table th {
+.territorio-tabla__table th {
 	position: sticky;
 	top: 0;
 	z-index: 1;
@@ -289,7 +289,7 @@ export default {
 	color: var(--color-text-maxcontrast);
 }
 
-.territorio-indice__table td {
+.territorio-tabla__table td {
 	padding: 8px 10px;
 	border-bottom: 1px solid var(--color-border);
 	max-width: 22em;
@@ -299,35 +299,35 @@ export default {
 	color: var(--color-main-text);
 }
 
-.territorio-indice__cell--first {
+.territorio-tabla__cell--first {
 	position: sticky;
 	left: 0;
 	background: var(--color-main-background);
 }
 
-.territorio-indice__table th.territorio-indice__cell--first {
+.territorio-tabla__table th.territorio-tabla__cell--first {
 	z-index: 2;
 }
 
-.territorio-indice__table tbody tr:hover .territorio-indice__cell--first {
+.territorio-tabla__table tbody tr:hover .territorio-tabla__cell--first {
 	background: var(--color-background-hover);
 }
 
-.territorio-indice__row--selected .territorio-indice__cell--first {
+.territorio-tabla__row--selected .territorio-tabla__cell--first {
 	background: var(--color-primary-element-light);
 }
 
-.territorio-indice__table tbody tr:hover {
+.territorio-tabla__table tbody tr:hover {
 	background: var(--color-background-hover);
 	cursor: pointer;
 }
 
-.territorio-indice__row--selected {
+.territorio-tabla__row--selected {
 	background: var(--color-primary-element-light);
 }
 
 /* The record's name, in the theme's primary colour: it is the way into the record. */
-.territorio-indice__open {
+.territorio-tabla__open {
 	color: var(--color-primary-element);
 }
 </style>

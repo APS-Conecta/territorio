@@ -1,5 +1,96 @@
 <template>
 	<NcContent appName="territorio" data-theme-light class="territorio-light-theme">
+		<NcAppNavigation class="territorio-navigation">
+			<NcAppNavigationList class="territorio-navigation__panes">
+				<NcAppNavigationItem
+					v-for="entry in PANES"
+					:key="entry.id"
+					:name="entry.name"
+					:active="pane === entry.id"
+					@click.prevent="pane = entry.id">
+					<template #icon>
+						<NcIconSvgWrapper :path="entry.icon" />
+					</template>
+				</NcAppNavigationItem>
+			</NcAppNavigationList>
+
+			<!-- The record, the list, its search and its actions, until #311 to #314 move them. -->
+			<!-- When a draft is open (Inspecting or Editing an Asset or Sector) -->
+			<div v-if="draft !== null" class="territorio-navigation__sheet">
+				<!--
+					The second boundary (L0-02). FeatureDetail draws geometry-derived
+					drafts, and a render error there would blank the whole page. Around
+					the CONTENT only: the topbar, the map and the navigation stay up
+					for a crashed record.
+				-->
+				<ErrorBoundary>
+					<NcNoteCard v-if="selectedIsRetired" type="warning" class="territorio-restore-card">
+						Este registro está retirado: no aparece en el mapa ni en la lista de activos.
+						<NcButton class="territorio-restore" variant="primary" @click="restore">
+							Restaurar
+						</NcButton>
+					</NcNoteCard>
+
+					<FeatureDetail
+						:draft="draft"
+						:editing="editing"
+						:taxonomy="taxonomy"
+						:divisions="divisions"
+						:saving="saving"
+						:error="error"
+						:history="history"
+						:historyFailed="historyFailed"
+						:retired="selectedIsRetired"
+						@update:editing="setEditing"
+						@save="save"
+						@retire="retire"
+						@retry="loadHistory(selectedId)"
+						@center="centerSelected"
+						@cancel="closeDraft" />
+				</ErrorBoundary>
+			</div>
+
+			<!-- When no draft is open: FeatureList with Assets Directory -->
+			<div v-else class="territorio-navigation__list">
+				<!--
+					A refusal that happens before there is a draft has nowhere else to
+					go: the sheet that normally shows `error` only exists while one is
+					open, so a failure in startSector() was written to a component that
+					was not mounted and the drawn polygon vanished with no explanation.
+				-->
+				<NcNoteCard
+					v-if="error !== ''"
+					type="error"
+					class="territorio-main__error">
+					{{ error }}
+				</NcNoteCard>
+
+				<div v-if="mapAnalysisFilter" class="territorio-analysis-selection">
+					<span>Resultados de Análisis</span>
+					<NcButton variant="tertiary" @click="clearAnalysisSelection">
+						Ver todo el mapa
+					</NcButton>
+				</div>
+				<FeatureList
+					:features="listed"
+					:taxonomy="taxonomy"
+					:divisions="divisions"
+					:selectedId="selectedId"
+					:showRetired="showRetired"
+					:retiredFailed="retiredFailed"
+					:query="filter.query"
+					:sectorId="filter.sectorId ?? ''"
+					@select="selectAndPan"
+					@create="startNew"
+					@import="importing = true"
+					@export="exporting = true"
+					@update:showRetired="toggleRetired"
+					@retry="loadRetired"
+					@update:query="search"
+					@update:sectorId="setMapSector" />
+			</div>
+		</NcAppNavigation>
+
 		<NcAppContent>
 			<ErrorBoundary>
 				<div class="territorio-app-viewport">
@@ -14,11 +105,9 @@
 							:streetsLoading="streetsLoading"
 							:streetsFailed="streetsFailed"
 							:streetsLoaded="streetsLoaded"
-							:pane="pane"
 							@update:modelValue="onOmniboxInput"
 							@selectAsset="onSelectAsset"
-							@selectStreet="goToStreet"
-							@changePane="pane = $event" />
+							@selectStreet="goToStreet" />
 
 						<div v-show="pane === 'mapa'" class="territorio-topbar__actions">
 							<LayersDropdownButton
@@ -66,105 +155,6 @@
 							@drawModeChange="onDrawModeChange" />
 					</div>
 
-					<!-- 408px Left Docked Panel (Collapsible Google Maps Left Sheet) -->
-					<aside
-						v-show="pane === 'mapa'"
-						class="territorio-docked-panel"
-						:class="{ 'territorio-docked-panel--collapsed': !panelOpen }"
-						aria-label="Panel de activos comunitarios">
-						<div class="territorio-docked-panel__handle">
-							<NcButton
-								class="territorio-docked-panel__toggle"
-								variant="tertiary"
-								:title="panelOpen ? 'Ocultar panel lateral' : 'Mostrar panel lateral'"
-								:aria-label="panelOpen ? 'Ocultar panel lateral' : 'Mostrar panel lateral'"
-								:aria-expanded="panelOpen ? 'true' : 'false'"
-								@click="panelOpen = !panelOpen">
-								<template #icon>
-									<span class="territorio-docked-panel__chevron" aria-hidden="true">{{ panelOpen ? '◀' : '▶' }}</span>
-								</template>
-							</NcButton>
-						</div>
-
-						<div class="territorio-docked-panel__inner">
-							<div class="territorio-docked-panel__spacer" />
-							<!-- When a draft is open (Inspecting or Editing an Asset or Sector) -->
-							<div v-if="draft !== null" class="territorio-docked-panel__sheet">
-								<!--
-									The second boundary (L0-02). FeatureDetail draws geometry-derived
-									drafts, and a render error there would blank the whole page. Around
-									the CONTENT only: the topbar, the map and the panel's toggle stay up
-									for a crashed record.
-								-->
-								<ErrorBoundary>
-									<NcNoteCard v-if="selectedIsRetired" type="warning" class="territorio-restore-card">
-										Este registro está retirado: no aparece en el mapa ni en la lista de activos.
-										<NcButton class="territorio-restore" variant="primary" @click="restore">
-											Restaurar
-										</NcButton>
-									</NcNoteCard>
-
-									<FeatureDetail
-										:draft="draft"
-										:editing="editing"
-										:taxonomy="taxonomy"
-										:divisions="divisions"
-										:saving="saving"
-										:error="error"
-										:history="history"
-										:historyFailed="historyFailed"
-										:retired="selectedIsRetired"
-										@update:editing="setEditing"
-										@save="save"
-										@retire="retire"
-										@retry="loadHistory(selectedId)"
-										@center="centerSelected"
-										@cancel="closeDraft" />
-								</ErrorBoundary>
-							</div>
-
-							<!-- When no draft is open: FeatureList with Assets Directory -->
-							<div v-else class="territorio-docked-panel__list">
-								<!--
-									A refusal that happens before there is a draft has nowhere else to
-									go: the panel that normally shows `error` only exists while one is
-									open, so a failure in startSector() was written to a component that
-									was not mounted and the drawn polygon vanished with no explanation.
-								-->
-								<NcNoteCard
-									v-if="error !== ''"
-									type="error"
-									class="territorio-main__error">
-									{{ error }}
-								</NcNoteCard>
-
-								<div v-if="mapAnalysisFilter" class="territorio-analysis-selection">
-									<span>Resultados de Análisis</span>
-									<NcButton variant="tertiary" @click="clearAnalysisSelection">
-										Ver todo el mapa
-									</NcButton>
-								</div>
-								<FeatureList
-									:features="listed"
-									:taxonomy="taxonomy"
-									:divisions="divisions"
-									:selectedId="selectedId"
-									:showRetired="showRetired"
-									:retiredFailed="retiredFailed"
-									:query="filter.query"
-									:sectorId="filter.sectorId ?? ''"
-									@select="selectAndPan"
-									@create="startNew"
-									@import="importing = true"
-									@export="exporting = true"
-									@update:showRetired="toggleRetired"
-									@retry="loadRetired"
-									@update:query="search"
-									@update:sectorId="setMapSector" />
-							</div>
-						</div>
-					</aside>
-
 					<!-- Slide-over Taxonomy Drawer (replacing old permanent column) -->
 					<TaxonomyDrawer
 						v-if="showTaxonomyDrawer"
@@ -186,21 +176,21 @@
 					<!-- Full-screen Views for Other Panes -->
 					<!--
 						v-if, like Análisis and the queue beside it, and NOT the map's
-						v-show. The Índice's column checkboxes are labelled «Nombre»,
+						v-show. The Tabla's column checkboxes are labelled «Nombre»,
 						«Teléfono», «Correo» — the record form's own words — so a pane left
 						mounted behind the map would put two controls with one accessible
 						name in the page at once, and a screen reader would read the record's
 						name field and a column switch as the same thing. What survives the
-						rebuild is `indice` below, which is where it belongs anyway.
+						rebuild is `tabla` below, which is where it belongs anyway.
 
 						The filtered LIVE Registry, like the map: `listed` answers with the
 						retired list alone once that toggle is on (ADR-0005), and a table of
 						retired records would disagree with both the map and what Exportar
 						would carry.
 					-->
-					<div v-if="pane === 'indice'" class="territorio-fullscreen-view">
-						<IndexView
-							v-model:view="indice"
+					<div v-if="pane === 'tabla'" class="territorio-fullscreen-view">
+						<TablaView
+							v-model:view="tabla"
 							:features="liveFiltered"
 							:taxonomy="taxonomy"
 							:divisions="divisions"
@@ -241,13 +231,19 @@
 </template>
 
 <script>
+import { mdiChartBar, mdiMapOutline, mdiTable } from '@mdi/js'
 import axios from '@nextcloud/axios'
+import { emit } from '@nextcloud/event-bus'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
 import { markRaw } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
+import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
+import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
+import NcAppNavigationList from '@nextcloud/vue/components/NcAppNavigationList'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcContent from '@nextcloud/vue/components/NcContent'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import AnalysisView from './components/AnalysisView.vue'
 import DrawSectorButton from './components/DrawSectorButton.vue'
@@ -256,9 +252,9 @@ import ExportDialog from './components/ExportDialog.vue'
 import FeatureDetail from './components/FeatureDetail.vue'
 import FeatureList from './components/FeatureList.vue'
 import ImportDialog from './components/ImportDialog.vue'
-import IndexView from './components/IndexView.vue'
 import LayersDropdownButton from './components/LayersDropdownButton.vue'
 import OmniboxControl from './components/OmniboxControl.vue'
+import TablaView from './components/TablaView.vue'
 import TaxonomyDrawer from './components/TaxonomyDrawer.vue'
 import TerritorioMap from './components/TerritorioMap.vue'
 import { analysisChips, analysisSummary, emptyAnalysisFilter, filterInventory, inventoryFor } from './analytics.js'
@@ -297,6 +293,13 @@ import {
  */
 const POLL_INTERVAL_MS = 5000
 
+/** The views the navigation switches between: `pane`'s values, in the order shown. */
+const PANES = [
+	{ id: 'mapa', name: 'Mapa', icon: mdiMapOutline },
+	{ id: 'tabla', name: 'Tabla', icon: mdiTable },
+	{ id: 'analisis', name: 'Análisis', icon: mdiChartBar },
+]
+
 /**
  * `/categories/{slug}` or `/categories/{slug}/subcategories/{slug}` — the two ids every taxonomy write addresses.
  *
@@ -321,15 +324,23 @@ export default {
 		FeatureDetail,
 		FeatureList,
 		ImportDialog,
-		IndexView,
+		TablaView,
 		LayersDropdownButton,
 		NcAppContent,
+		NcAppNavigation,
+		NcAppNavigationItem,
+		NcAppNavigationList,
 		NcButton,
 		NcContent,
+		NcIconSvgWrapper,
 		NcNoteCard,
 		OmniboxControl,
 		TaxonomyDrawer,
 		TerritorioMap,
+	},
+
+	setup() {
+		return { PANES }
 	},
 
 	data() {
@@ -348,7 +359,6 @@ export default {
 			// View is the glossary's word for the whole personal on-screen state —
 			// of which this is one part, alongside the filter above.
 			pane: 'mapa',
-			panelOpen: true,
 			// What the search box shows. Typing there only offers matches; it does
 			// not narrow the list or the map (`filter.query` does, from the list's
 			// own box).
@@ -367,13 +377,13 @@ export default {
 			streetsLoading: false,
 			streetsFailed: false,
 			streetsLoaded: false,
-			// The Índice's own View — which columns it draws and in what order
+			// The Tabla's own View — which columns it draws and in what order
 			// (#105). Here and not in the component for the reason the filter is
 			// here: the View is personal (CONTEXT.md) and lives in this browser, and
 			// the pane itself is rebuilt on every switch. HIDDEN columns rather than
 			// shown ones, filters.js's rule: a column added to COLUMNS is absent
 			// from the set, so it appears on its own.
-			indice: { hidden: new Set(), key: 'name', ascending: true },
+			tabla: { hidden: new Set(), key: 'name', ascending: true },
 			exporting: false,
 			importing: false,
 			history: [],
@@ -385,7 +395,7 @@ export default {
 			editing: false,
 			saving: false,
 			error: '',
-			// Separate from `error`: that one renders in the panel's list and only
+			// Separate from `error`: that one renders in the navigation's list and only
 			// while no record is open, and the Capas panel — where a rename or an
 			// add is refused — is the taxonomy drawer, open on its own terms.
 			taxonomyError: '',
@@ -459,7 +469,7 @@ export default {
 
 		/**
 		 * What an export would carry: the live filtered set — the same set the
-		 * map and the Índice draw, whatever the retired toggle is saying. Under
+		 * map and the Tabla draw, whatever the retired toggle is saying. Under
 		 * «Ver retirados» the Datos list shows retired records instead (#130),
 		 * but an export is not asking for what used to be there.
 		 *
@@ -598,6 +608,11 @@ export default {
 	methods: {
 		isFiltered,
 
+		// NcAppNavigation keeps its open state to itself and listens on the event bus.
+		openNavigation() {
+			emit('toggle-navigation', { open: true })
+		},
+
 		resetFilter() {
 			this.filter = emptyFilter()
 			this.mapAnalysisFilter = null
@@ -613,7 +628,7 @@ export default {
 			this.mapAnalysisFilter = { ...this.analysisFilter }
 			this.showRetired = false
 			this.closeDraft()
-			this.panelOpen = true
+			this.openNavigation()
 			this.pane = 'mapa'
 			await this.$nextTick()
 			this.$refs.mapComponent?.fitStreetBounds(boundsOfRecords(this.liveFiltered))
@@ -774,8 +789,8 @@ export default {
 
 		async selectAndPan(id) {
 			this.select(id)
-			this.panelOpen = true
-			// From the Índice the record opens in the panel
+			this.openNavigation()
+			// From the Tabla the record opens in the navigation
 			// and the map is hidden (`v-show`) at zero size, where Leaflet cannot
 			// compute a view. Back to the map first, and move it once it is laid out.
 			if (this.pane !== 'mapa') {
@@ -848,7 +863,7 @@ export default {
 			this.selectedId = null
 			this.error = ''
 			this.draft = { ...blankDraft(), subcategoryId, geometry, colour: DEFAULT_SECTOR_COLOUR }
-			this.panelOpen = true
+			this.openNavigation()
 		},
 
 		/**
@@ -1228,7 +1243,7 @@ export default {
 			this.selectedId = null
 			this.error = ''
 			this.draft = { ...blankDraft(), subcategoryId: defaultSubcategoryId(this.taxonomy) }
-			this.panelOpen = true
+			this.openNavigation()
 		},
 
 		/**
@@ -1255,7 +1270,7 @@ export default {
 				geometry,
 				colour: DEFAULT_SECTOR_COLOUR,
 			}
-			this.panelOpen = true
+			this.openNavigation()
 		},
 
 		/**
@@ -1346,19 +1361,11 @@ export default {
 }
 
 .territorio-app-viewport {
-	// What the floating topbar covers at the top: 12px offset + 48px search box +
-	// 48px tabs + 12px of air. Below 810px the layers and draw buttons wrap onto a
-	// second row (+ 48px + 12px gap + 12px of air → 188px, measured at 360px).
-	--territorio-topbar-clearance: 124px;
 	position: relative;
 	width: 100%;
 	height: 100%;
 	min-height: 0;
 	overflow: hidden;
-
-	@media (max-width: 810px) {
-		--territorio-topbar-clearance: 188px;
-	}
 }
 
 .territorio-map-container {
@@ -1373,18 +1380,19 @@ export default {
 .territorio-topbar {
 	position: absolute;
 	top: 12px;
-	left: 12px;
+	// Clear of the navigation's toggle, which sits in the map's top-left corner.
+	left: calc(var(--default-clickable-area) + 2 * var(--app-navigation-padding));
 	right: 12px;
 	// Above the full-screen views (1100), so the search box's results are not
-	// hidden behind the Índice it is typed over.
+	// hidden behind the Tabla it is typed over.
 	z-index: 1200;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: flex-start;
 	gap: 12px;
 	// The strip itself lets clicks through to the map between its controls; the
-	// controls take them back. Without this the search box and its tabs inherited
-	// `none` and a click on them landed on the panel underneath.
+	// controls take them back. Without this the search box inherited
+	// `none` and a click on them landed on the map underneath.
 	pointer-events: none;
 
 	> * {
@@ -1399,69 +1407,28 @@ export default {
 	pointer-events: auto;
 }
 
-/* 408px Left Docked Panel */
-.territorio-docked-panel {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	left: 0;
-	width: 408px;
-	max-width: calc(100vw - 48px);
-	background: var(--color-main-background, #ffffff);
-	box-shadow: 0 1px 8px var(--color-box-shadow);
-	z-index: 900;
+// Below the three views the record or the list scrolls on its own, as one column.
+.territorio-navigation :deep(.app-navigation__body) {
 	display: flex;
 	flex-direction: column;
-	transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
-	transform: translateX(0);
-
-	&--collapsed {
-		transform: translateX(-100%);
-	}
-
-	// Below the breakpoint the panel is as wide as the screen allows and meets the
-	// OpenStreetMap credit, which Leaflet draws at the map's bottom-right: at 360px the
-	// panel covered most of it. The Tile Usage Policy asks that the credit never sit under
-	// other UI, so the panel stops short of the strip the credit lives in.
-	@media (max-width: 810px) {
-		bottom: 28px;
-	}
-}
-
-// The handle the panel slides on: a tab of the theme's surface, holding its NcButton.
-.territorio-docked-panel__handle {
-	position: absolute;
-	top: 50%;
-	left: 100%;
-	transform: translateY(-50%);
-	padding: 6px 2px;
-	background: var(--color-main-background, #ffffff);
-	border: 1px solid var(--color-border, #dadce0);
-	border-left: none;
-	border-radius: 0 var(--border-radius-large) var(--border-radius-large) 0;
-	box-shadow: 2px 1px 4px var(--color-box-shadow);
-	z-index: 901;
-}
-
-.territorio-docked-panel__chevron {
-	font-size: 0.75rem;
-	line-height: 1;
-}
-
-.territorio-docked-panel__inner {
-	display: flex;
-	flex-direction: column;
-	height: 100%;
-	min-height: 0;
 	overflow: hidden;
 }
 
-.territorio-docked-panel__spacer {
-	flex: 0 0 var(--territorio-topbar-clearance);
+.territorio-navigation__panes {
+	flex: 0 0 auto;
 }
 
-.territorio-docked-panel__sheet,
-.territorio-docked-panel__list {
+// Below 1024px the navigation lies over the map and would meet the OpenStreetMap
+// credit Leaflet draws at its bottom-right. The Tile Usage Policy asks that the
+// credit never sit under other UI, so the navigation stops short of its strip.
+@media only screen and (width < 1024px) {
+	.territorio-navigation.app-navigation {
+		height: calc(100% - 28px);
+	}
+}
+
+.territorio-navigation__sheet,
+.territorio-navigation__list {
 	display: flex;
 	flex-direction: column;
 	flex: 1 1 auto;
@@ -1470,9 +1437,8 @@ export default {
 }
 
 // FeatureList's root carries Nextcloud's own `.app-content-list`, which the core
-// stylesheet pins to 300px: the list was built for a column of that width, and
-// here it has the panel's 408.
-.territorio-docked-panel__list :deep(.app-content-list) {
+// stylesheet pins to 300px: the navigation's padding leaves it less.
+.territorio-navigation__list :deep(.app-content-list) {
 	width: 100%;
 	max-width: none;
 	flex: 1 1 auto;
@@ -1482,15 +1448,6 @@ export default {
 .territorio-main__error {
 	margin: 12px 12px 0;
 	flex: 0 0 auto;
-}
-
-/* Fullscreen Views (Índice, Análisis) */
-// Starts below the topbar, not under it: the search box and its tabs are the way
-// back from here, and a view that covered them (z-index 1100 over the topbar's
-// 1000) left nothing to click but the view's own «Volver».
-.territorio-fullscreen-view--analysis {
-	// Only the search and tabs remain visible in Analytics, including on mobile.
-	--territorio-topbar-clearance: 124px;
 }
 
 .territorio-analysis-selection {
@@ -1503,7 +1460,10 @@ export default {
 	font-size: var(--font-size-small);
 }
 
+// Starts below the topbar, which on these views holds the search box alone:
+// 12px offset + 48px box + 12px of air.
 .territorio-fullscreen-view {
+	--territorio-topbar-clearance: 72px;
 	position: absolute;
 	top: var(--territorio-topbar-clearance);
 	left: 0;

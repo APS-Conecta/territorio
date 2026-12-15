@@ -165,7 +165,7 @@ final class TabularWriterTest extends TestCase {
 	}
 
 	/**
-	 * The assignment columns, in the Índice's order: the names a person reads,
+	 * The assignment columns, in the Tabla's order: the names a person reads,
 	 * not the ids the record stores (ADR-0008).
 	 */
 	public function testTheAssignmentColumnsComeAfterTheClassification(): void {

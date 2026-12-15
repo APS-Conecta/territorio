@@ -266,8 +266,9 @@ export default {
 			zoomOutTitle: 'Alejar',
 		}).addTo(this.map)
 
-		// Open where the live records are (initialView, ADR-0021); with none, on the Comuna
-		// extent, otherwise the middle of the country. Nothing restricts panning afterwards.
+		// Open where the live records are (initialView, ADR-0021); while their bounds are
+		// empty or zero-size (a lone Place), on the Comuna extent, otherwise the middle of
+		// the country. Nothing restricts panning afterwards.
 		//
 		// Set BEFORE a single layer is added, and without animation. A zoom that
 		// happens while layers exist runs Leaflet's animation over each of them,

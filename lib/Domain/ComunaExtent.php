@@ -9,8 +9,9 @@ use JsonSerializable;
 
 /**
  * Where the map opens for a Comuna: the box of the part of it where people live
- * (ADR-0021, "Where the map opens"). It decides the opening view of a Registry
- * with no live record and nothing else; there is no pan lock.
+ * (ADR-0021, "Where the map opens"). It decides the opening view while the live
+ * records' bounds are empty or zero-size, and nothing else; there is no pan
+ * lock.
  *
  * Built only through {@see of()} and {@see forCut()}, and refused rather than
  * repaired when it is not a box: a pair of corners swapped, or longitude

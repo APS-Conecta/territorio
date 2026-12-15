@@ -62,15 +62,13 @@ Each row is something the code does or a test asserts; none is left to configura
 
 ## Where the map opens
 
-The map opens on the **Comuna extent**, then the Unidad Vecinal bounds, then the bounds of the
-install's own records, then a Chile-wide bounds constant, whichever comes first. The records rung
-exists because the last one cannot show a country: with the minimum zoom of 8 it opens on the middle
-of Chile at the widest zoom the map allows (a country fact, not a clinic fact), and an install that
-has data but no Comuna chosen and no Unidades Vecinales should open where its data is.
+The map opens on the bounds of the install's live records, so a person starts where the data is and
+not on the whole comuna; with none, on the **Comuna extent**, then on a Chile-wide bounds constant,
+the middle of Chile at the widest zoom the map allows (a country fact, not a clinic fact).
 
 The Comuna extent is derived from the install's comuna CUT, which the installer already writes. A
 table inside the app maps each CUT to a bounding box. Nothing is stored, so a comuna changed by an
-administrator moves the opening view at once, and an install that was provisioned before this
+administrator moves an empty Registry's opening view at once, and an install provisioned before this
 decision needs no re-provisioning. A CUT missing from the table falls through to the next source.
 
 A comuna of several islands or pieces of land has several polygon parts, and the largest is not

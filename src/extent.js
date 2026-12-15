@@ -1,14 +1,8 @@
 /**
- * Where the map opens (ADR-0021, CONTEXT.md "Comuna extent"): the Comuna
- * extent first, then the bounds of the Unidades Vecinales the install imported,
- * then the bounds of its records, then continental Chile. Pure on purpose: no
+ * Where the map opens (ADR-0021, CONTEXT.md "Comuna extent"): the bounds of the
+ * live records first, so a person starts where the data is; with none, the
+ * Comuna extent, then continental Chile. Pure on purpose: no
  * Leaflet, no DOM, so the choice is testable without a map.
- *
- * The records rung exists because the map's minimum zoom (8) makes a
- * country-wide fit impossible: "Chile" is only the middle of the country, so an
- * install that has data but neither a chosen Comuna nor Unidades Vecinales would
- * open with its own records off screen. An install with data opens where its
- * data is.
  */
 
 /**
@@ -69,16 +63,16 @@ function isUsable(bounds) {
  * @param root0.recordBounds
  */
 export function initialView({ extent, unitBounds, recordBounds } = {}) {
+	if (isUsable(recordBounds)) {
+		return { bounds: recordBounds, source: 'records' }
+	}
+
 	if (isUsable(extent)) {
 		return { bounds: extent, source: 'extent' }
 	}
 
 	if (isUsable(unitBounds)) {
 		return { bounds: unitBounds, source: 'units' }
-	}
-
-	if (isUsable(recordBounds)) {
-		return { bounds: recordBounds, source: 'records' }
 	}
 
 	return { bounds: CHILE_BOUNDS, source: 'chile' }

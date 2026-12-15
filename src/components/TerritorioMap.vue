@@ -266,10 +266,8 @@ export default {
 			zoomOutTitle: 'Alejar',
 		}).addTo(this.map)
 
-		// Open on the Comuna this install serves (ADR-0021): its extent when the CUT is
-		// in the table, otherwise the Unidades Vecinales it imported — ordinary Features,
-		// so the client already holds them — otherwise wherever its records are, otherwise
-		// the middle of the country. Nothing here restricts where a person may pan afterwards.
+		// Open where the live records are (initialView, ADR-0021); with none, on the Comuna
+		// extent, otherwise the middle of the country. Nothing restricts panning afterwards.
 		//
 		// Set BEFORE a single layer is added, and without animation. A zoom that
 		// happens while layers exist runs Leaflet's animation over each of them,

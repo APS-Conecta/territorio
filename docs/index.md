@@ -27,4 +27,5 @@ the same fact, the one named here as its authority wins and the other should lin
 > licence on the documentation site's
 > [«Licencias»](https://aps-conecta.github.io/documentation/desarrollo/licencias.html) page.
 
-> **Note:** ADR numbers are never reused and never renumbered.
+> **Note:** ADR numbers are never reused and never renumbered. The CHANGELOG is a dated record:
+> it is not rewritten when the world moves, and a correction is added with its own date.

@@ -22,8 +22,8 @@ use OCP\Migration\SimpleMigrationStep;
  * authority actually said.
  *
  * ADR-0009: every run is recorded with the range of Revisions it produced, and
- * that range cannot be reconstructed afterwards. Issue #7 reverts a batch by
- * reading it.
+ * that range cannot be reconstructed afterwards. It is kept for information
+ * only: a revert reads territorio_revision.import_id.
  */
 class Version000600Date20260806180000 extends SimpleMigrationStep {
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {

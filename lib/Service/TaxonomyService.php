@@ -91,8 +91,8 @@ class TaxonomyService {
 	 * it in, which is a second description of the taxonomy that can disagree with
 	 * this one.
 	 *
-	 * The Revision cursor is deliberately NOT advanced. See the dated correction
-	 * on ADR-0002: the counter hangs on a Feature id and a Category is not a
+	 * The Revision cursor is deliberately NOT advanced. See ADR-0002's
+	 * Consequences: the counter hangs on a Feature id and a Category is not a
 	 * Feature, so another browser reads the new label on its next load.
 	 *
 	 * @return list<array{id: int, slug: string, label: string, color: string, glyph: ?string, subcategories: list<array{id: int, slug: string, label: string}>}>

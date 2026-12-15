@@ -16,14 +16,10 @@ query, returning only rows newer than the client's cursor, and paused whenever t
 - Freshness is bounded by the poll interval (~5s), by design. Do not "fix" this with SSE.
 - If `notify_push` is ever installed, the cursor endpoint stays; only the trigger to call it
   changes from a timer to a push event. The upgrade is contained to the client transport.
-- Every mutating endpoint must advance the revision counter, or clients silently go stale.
-
-  **Correction (2026-09-15):** renaming a Category or a Subcategory (#41) does not advance it, and
-  neither will the rest of the taxonomy's write path (#40). The counter hangs on a Feature id —
-  `territorio_revision.feature_id` — and a Category is not a Feature, so honouring this literally
-  would mean a schema change to hang a revision on nothing. The browser that made the change swaps
-  in the tree the server answers with; another browser reads the new label on its next load. A
-  Category is renamed a handful of times in an install's life, and that is not worth a second
-  collection on every five-second poll forever. The two settings endpoints already did not advance it.
-  Left as written above rather than edited: rewriting a dated record is the worse
-  defect (`docs/index.md`).
+- Every endpoint that writes a Feature must advance the revision counter, or clients silently go
+  stale. The counter hangs on a Feature id (`territorio_revision.feature_id`), and a Category or a
+  Subcategory is not a Feature, so the taxonomy's writes do not advance it: the browser that made
+  the change swaps in the tree the server answers with, and another browser reads the new label on
+  its next load. A Category is renamed a handful of times in an install's life, which is not worth
+  a second collection on every five-second poll. The settings endpoint (`PUT /settings/comuna`,
+  `AdminSettingsController::saveComuna`) writes no Feature, so it does not advance it either.

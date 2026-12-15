@@ -88,7 +88,7 @@ final class LimitTest extends IntegrationTestCase {
 		self::assertStringNotContainsString('featureId', $body);
 	}
 
-	/** The picked parts a Sector form sent before are not text. */
+	/** A Limit sent as a list of parts is not text: it is refused and the stored text stays. */
 	public function testAStructuredLimitIsRefused(): void {
 		$id = $this->sector('Sector con partes', ['limit' => self::TEXT]);
 

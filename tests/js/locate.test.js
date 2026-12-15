@@ -81,7 +81,7 @@ describe('locateErrorMessage', () => {
 	})
 
 	it('addresses the person as «tú», the way the rest of the app does', () => {
-		// «Haz clic dentro del sector…» sets the register: «tú», neither voseo
+		// «Escribe las calles o hitos por donde pasa.» sets the register: «tú», neither voseo
 		// («Podés», «probá», «Volvé») nor «usted» («Puede», «pruebe», «Vuelva», «su»).
 		for (const code of [1, 2, 3, 99]) {
 			expect(locateErrorMessage(code)).not.toMatch(/\b(pod[eé]s|ten[eé]s|volv[eé]|prob[aá]|deb[eé]s|sos)\b/i)

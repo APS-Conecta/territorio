@@ -92,20 +92,19 @@ one toggle per territorial division.
 ### How a boundary is expressed
 
 **The Limit records intent; the geometry records the agreed line.**
-They match when a Sector is generated from picked features and stop matching the moment somebody
-drags a vertex. That is expected and is never drift to be corrected: the geometry is where the
-line actually runs, and the Limit is what the team says when asked where the sector ends.
+The two are never compared: the geometry is where the line actually runs, and the Limit is what
+the team says when asked where the sector ends.
 
 
 **Limit**:
-What bounds a Sector, stated as the real-world features it runs along — a street, a river, a rail
-line — plus any stretch drawn by hand where no such feature exists. It is what a person would say
-out loud when asked where the sector ends, and it is kept even after the boundary is drawn.
+What bounds a Sector, as free text the team types: the streets, rivers or rail lines it runs
+along, and any stretch no such line marks. It is what a person would say out loud when asked
+where the sector ends.
 _Avoid_: border, edge, perimeter, outline
 
 **Boundary feature**:
-Any line in the territory a Limit can follow. Streets are the common case; rivers, canals and
-railways are equally valid, and some Limits follow none of them.
+A line from the Boundary dataset: a street, river, canal or railway. It only feeds the street
+search and snapping; a Limit names lines in words and points at none.
 _Avoid_: street, road, calle
 
 ### Origin and stewardship

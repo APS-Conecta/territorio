@@ -55,7 +55,7 @@ describe('where a pick takes the map', () => {
 })
 
 describe('what the keyboard can pick', () => {
-	/** ADR-0007: Enter takes the highlighted row or nothing, never «the first match». */
+	/** Enter takes the highlighted row or nothing, never «the first match». */
 	it('takes the active row only', () => {
 		const pick = methodOf(omnibox, 'selectActiveResult')
 		expect(pick).toContain('this.activeIndex >= 0')

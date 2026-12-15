@@ -28,9 +28,7 @@ return [
 		// Undo one run (ADR-0009). There is no backup feature; this is it.
 		['name' => 'import#revert', 'url' => '/import/{id}/revert', 'verb' => 'POST'],
 
-		// The Sector editor asks for the Boundary features on screen, and only
-		// while it is open (ADR-0007). Everything else in the app is careful to
-		// leave them out.
+		// The Boundary features in a box. Everything else in the app leaves them out.
 		['name' => 'boundary#inView', 'url' => '/boundaries', 'verb' => 'GET'],
 		// The street search asks for their names and boxes — never their shapes
 		// (issue #12) — once, the first time somebody focuses the search box.

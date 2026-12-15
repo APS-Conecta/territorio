@@ -5,7 +5,7 @@
  *
  * An Options-API component, so not a `setup()` composable: the module is the
  * org's established shape — pure functions over plain state, like filters.js
- * and limit.js — named `use*` because it is the poll/merge flow's one home.
+ * — named `use*` because it is the poll/merge flow's one home.
  * App.vue keeps the axios call, the timer and the visibility listener (three
  * lines each); everything that DECIDES anything is here.
  */

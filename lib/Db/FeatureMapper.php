@@ -283,12 +283,11 @@ class FeatureMapper extends QBMapper {
 	 * The Boundary features overlapping a box — the inverse of every other read.
 	 *
 	 * They are excluded everywhere else because a comuna is around eleven
-	 * thousand lines and nobody browses those (issue #12). This is the one place
-	 * that wants them: the Sector editor, while a boundary is being built out of
-	 * them (ADR-0007), and only the ones on screen.
+	 * thousand lines and nobody browses those (issue #12). This read asks for the
+	 * ones in a box, and only those.
 	 *
-	 * Overlap rather than containment: a street that runs off the edge of the view
-	 * is still one you can click the visible half of.
+	 * Overlap rather than containment: a line that runs off the edge of the box
+	 * is still in it.
 	 *
 	 * @return Feature[]
 	 */
@@ -374,44 +373,6 @@ class FeatureMapper extends QBMapper {
 		$result->closeCursor();
 
 		return $ways;
-	}
-
-	/**
-	 * Which of these ids are still live Boundary features (issue #51).
-	 *
-	 * The same filter as `findBoundariesIn()` without the box and without the
-	 * cap, because the question is about a handful of named ids rather than a
-	 * view: a Limit holds at most `FeatureService::LIMIT_PARTS` parts and the
-	 * controller cuts the list there. Asking it this way — live ones back, rather
-	 * than gone ones — is what makes retired and never-existed one
-	 * answer instead of three.
-	 *
-	 * @param int[] $ids
-	 * @return list<int>
-	 */
-	public function findLiveAmong(array $ids): array {
-		$boundaries = $this->datasets->boundaryIds();
-		if ($ids === [] || $boundaries === []) {
-			return [];
-		}
-
-		$qb = $this->db->getQueryBuilder();
-		$qb->select('id')
-			->from($this->getTableName())
-			->where($qb->expr()->in('id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)))
-			->andWhere($qb->expr()->eq('retired', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
-			->andWhere($qb->expr()->in('dataset_id', $qb->createNamedParameter(
-				$boundaries, IQueryBuilder::PARAM_INT_ARRAY,
-			)));
-
-		$live = [];
-		$result = $qb->executeQuery();
-		while ($row = $result->fetch()) {
-			$live[] = (int)$row['id'];
-		}
-		$result->closeCursor();
-
-		return $live;
 	}
 
 	/**

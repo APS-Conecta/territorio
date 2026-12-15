@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OCA\Territorio\Service;
 
 use DateTime;
-use JsonException;
 use OCA\Territorio\Db\Feature;
 use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Db\ImportBatch;
@@ -34,24 +33,7 @@ use Throwable;
  * controller rather than a rewrite.
  */
 class FeatureService {
-	/**
-	 * How much Limit is a Limit.
-	 *
-	 * Bounds rather than validation: nothing here is a security boundary — every
-	 * user may already write every field (ADR-0005) — but this is the one field
-	 * the browser sends as a structure, into a column with no length of its own,
-	 * and a runaway client should not be able to put a megabyte of names in a
-	 * sentence somebody has to read.
-	 *
-	 * Public because `BoundaryController` caps the ids one read may ask about at
-	 * the same number and there is no honest way for the two to differ: the
-	 * question is "which of my parts are gone", and a Limit cannot hold more.
-	 */
-	public const LIMIT_PARTS = 500;
-	private const LIMIT_NAME = 200;
-
-	/** The record name's column width (VARCHAR 255, Version000200) — the
-	 *  Feature's own name, not LIMIT_NAME, which bounds a Limit part's. */
+	/** The record name's column width (VARCHAR 255, Version000200). */
 	private const NAME_LENGTH = 255;
 
 	/**
@@ -59,8 +41,8 @@ class FeatureService {
 	 * null — and a value the column cannot store is refused with the app's own
 	 * sentence instead of the database's error through a 500 (L1-21). Each cap
 	 * is its column's own VARCHAR width (Version000200), so the sentence names
-	 * the field to fix and the number to fix it to. `notes` carries no cap: its
-	 * column is TEXT, and no length of note has ever been a storage problem.
+	 * the field to fix and the number to fix it to. `notes` and `limit` carry no
+	 * cap: their columns are TEXT, and no length of note has ever been a storage problem.
 	 */
 	private const OPTIONAL_TEXT = [
 		'address' => ['setAddress', 'La dirección', 255],
@@ -70,6 +52,7 @@ class FeatureService {
 		'contactRole' => ['setContactRole', 'El cargo', 128],
 		'openingHours' => ['setOpeningHours', 'El horario', 255],
 		'notes' => ['setNotes', null, null],
+		'limit' => ['setBoundaryLimit', null, null],
 		'sourceRef' => ['setSourceRef', 'La fuente', 255],
 	];
 
@@ -510,7 +493,6 @@ class FeatureService {
 		$this->applySubcategory($feature, $input);
 		$this->applyText($feature, $input);
 		$this->applyColour($feature, $input);
-		$this->applyLimit($feature, $input);
 
 		$this->applyGeometry($feature, $input, $whole);
 		$this->applyQuality($feature, $input);
@@ -542,10 +524,10 @@ class FeatureService {
 	 *  (#207), so a hand-crafted `name[]=x` request would otherwise store a
 	 *  Feature named "Array" through a 200. Refused instead, at this door,
 	 *  like every other problem a save refuses — and one sentence serves
-	 *  every field, because `notes` carries no label in OPTIONAL_TEXT.
+	 *  every field, because `notes` and `limit` carry no label in OPTIONAL_TEXT.
 	 *
-	 *  #241 widens the refusal to a bool, the accept list `limit()` and
-	 *  GeoJsonReader::text() already use: `(string)` false is '' and true is
+	 *  #241 widens the refusal to a bool, the accept list
+	 *  GeoJsonReader::text() already uses: `(string)` false is '' and true is
 	 *  "1", so a bool silently CLEARED an optional field — the colour and the
 	 *  Exactitud below — and the sentence names the whole class, not only the
 	 *  list. Strings, numbers and null unchanged. */
@@ -611,16 +593,6 @@ class FeatureService {
 		}
 	}
 
-	private function applyLimit(Feature $feature, array $input): void {
-		// Omitted leaves it alone, like every optional field above — and that is
-		// what makes the Limit survive hand-adjustment (issue #15). A client
-		// dragging a vertex sends the geometry; it must not have to remember to
-		// send the Limit back unchanged in order to keep it.
-		if (array_key_exists('limit', $input)) {
-			$feature->setBoundaryLimit($this->limit($input['limit']));
-		}
-	}
-
 	/** Location quality's own door (issue #83): the with-geometry case stays
 	 *  inside applyGeometry, the one home of the four columns it measures, so
 	 *  this helper runs only when no geometry was submitted.
@@ -658,101 +630,6 @@ class FeatureService {
 	}
 
 	/**
-	 * What a Sector runs along, as JSON, or null.
-	 *
-	 * Rebuilt part by part rather than stored as it arrived. This is the one
-	 * field the browser sends as a structure rather than a string, so it is the
-	 * one place a request could put arbitrary shapes into a column that is read
-	 * back and rendered — and a name is a name whatever else came with it.
-	 *
-	 * An empty Limit is null rather than `[]`: a Sector drawn by hand has no
-	 * Limit at all (ADR-0007), and "[]" and "no answer" reading differently in
-	 * history would be a distinction with nothing behind it.
-	 *
-	 * The ids a Limit names are validated against the live-boundary set at write
-	 * time (L1-21): `findLiveAmong()` is the same read the picker's door uses, so
-	 * what a Limit points at is always something the app will resolve — a
-	 * reference to a boundary somebody retired between picking and saving is
-	 * refused with the sentence naming how many parts to drop, not stored as a
-	 * dangling id the editor quietly renders as a gap.
-	 *
-	 * @return ?string JSON
-	 */
-	private function limit(mixed $value): ?string {
-		if (!is_array($value)) {
-			return null;
-		}
-
-		$parts = [];
-		foreach ($value as $part) {
-			if (!is_array($part)) {
-				continue;
-			}
-
-			// A Limit is read aloud. Picking every street in a comuna would record
-			// eleven thousand parts into a TEXT column and produce a sentence
-			// nobody can read, so the cap is where a sentence stops being one —
-			// and it is generous, because a Sector really can follow a dozen
-			// streets held as dozens of ways each.
-			if (count($parts) >= self::LIMIT_PARTS) {
-				break;
-			}
-
-			// A name that is not a string is not a name. `(string)` on an array
-			// gives the literal "Array" and a PHP warning, which would store a part
-			// reading "Array" and blame nobody.
-			$given = $part['name'] ?? null;
-			$name = is_string($given) || is_int($given) || is_float($given)
-				? mb_substr(trim((string)$given), 0, self::LIMIT_NAME)
-				: '';
-			if ($name === '') {
-				// A part nobody can read is not a part. It would render as a gap in
-				// the sentence and there would be nothing to say about it.
-				continue;
-			}
-
-			// Whole numbers only. is_numeric() would take 12.9, " 41" and "1e3"
-			// and cast them to 12, 41 and 1000 — a part silently pointing at a
-			// different Boundary feature from the one it names.
-			$featureId = $part['featureId'] ?? null;
-
-			$parts[] = self::isId($featureId)
-				? ['featureId' => (int)$featureId, 'name' => $name]
-				: ['name' => $name];
-		}
-
-		if ($parts === []) {
-			return null;
-		}
-
-		$ids = [];
-		foreach ($parts as $part) {
-			if (isset($part['featureId'])) {
-				$ids[] = $part['featureId'];
-			}
-		}
-		$dangling = array_values(array_diff($ids, $this->features->findLiveAmong($ids)));
-		if ($dangling !== []) {
-			throw new InvalidFeatureException(sprintf(
-				'El límite nombra %d frontera%s que ya no %s en el mapa; quita esas partes.',
-				count($dangling),
-				count($dangling) === 1 ? '' : 's',
-				count($dangling) === 1 ? 'está' : 'están',
-			));
-		}
-
-		try {
-			return json_encode($parts, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-		} catch (JsonException $e) {
-			// Without the flag this returns false, which goes straight into the
-			// column and destroys the Limit silently — a name that is not valid
-			// UTF-8 is all it takes. Refused instead, like `colour()` two
-			// functions down refuses what it cannot store.
-			throw new InvalidFeatureException('El límite tiene texto que no se puede guardar.', 0, $e);
-		}
-	}
-
-	/**
 	 * A Sector's own colour, or null for a record that takes its Category's.
 	 *
 	 * Checked here rather than escaped downstream: the colour reaches the browser
@@ -781,11 +658,8 @@ class FeatureService {
 
 	/**
 	 * The one shape of an id this app accepts (#241): a whole number, typed or
-	 * sent as digits. The one statement of it, because `(int)` was cast at both
-	 * doors that read one — a Subcategory id and a Limit's part — and each cast
-	 * wrote a different wrong answer: `(int)[5]` filed a record under 1, and a
-	 * floored "5.9" pointed a part at Boundary 5. is_numeric() is not it: it
-	 * takes 12.9, " 41" and "1e3" too.
+	 * sent as digits: `(int)[5]` filed a record under 1. is_numeric() is not it:
+	 * it takes 12.9, " 41" and "1e3" too.
 	 */
 	private static function isId(mixed $value): bool {
 		return is_int($value)

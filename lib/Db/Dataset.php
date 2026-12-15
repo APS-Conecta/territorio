@@ -27,13 +27,12 @@ class Dataset extends Entity {
 	protected $origin = '';
 	protected $createdAt = null;
 	/**
-	 * Whether this Dataset holds Boundary features — the lines a Sector's Limit
-	 * can follow (CONTEXT.md).
+	 * Whether this Dataset holds Boundary features (CONTEXT.md).
 	 *
 	 * It is a property of the Dataset and not of each record because that is the
 	 * scale the decision is made at: a comuna's streets arrive as one file, are
-	 * eleven thousand lines nobody browses one by one, and are wanted only while
-	 * a Sector is being edited. Marking the collection keeps every ordinary read
+	 * eleven thousand lines nobody browses one by one, and are wanted only by the
+	 * street search. Marking the collection keeps every ordinary read
 	 * one condition away from ignoring the whole lot.
 	 */
 	protected $boundary = false;

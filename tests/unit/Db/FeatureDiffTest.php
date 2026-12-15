@@ -57,14 +57,8 @@ final class FeatureDiffTest extends TestCase {
 	}
 
 	/**
-	 * What a creation records, and — the half issue #50 leans on — what it does not.
-	 *
-	 * A Sector drawn freehand has no Limit at all, and `FeatureService::limit()` stores that as
-	 * null rather than `[]`. `asChanges()` drops the nulls, so its Created entry carries a
-	 * `geometry` key and no `limit` key, while one generated from picked lines carries both. That
-	 * absence is the whole signal `provenance()` reads in the browser: start recording null
-	 * fields here and every hand-drawn Sector would announce that its line was fixed together
-	 * with a Limit it never had.
+	 * What a creation records: only the fields it arrived with. `asChanges()` drops the nulls, so
+	 * a Sector created with no Limit carries a `geometry` key and no `limit` key.
 	 */
 	public function testACreationRecordsOnlyTheFieldsItArrivedWith(): void {
 		$drawn = new Feature();
@@ -76,11 +70,11 @@ final class FeatureDiffTest extends TestCase {
 		self::assertSame(['from' => null, 'to' => '{"type":"Polygon","coordinates":[]}'], $changes['geometry']);
 		self::assertArrayNotHasKey('limit', $changes, 'a Sector with no Limit recorded one anyway');
 
-		$generated = new Feature();
-		$generated->setGeometry('{"type":"Polygon","coordinates":[]}');
-		$generated->setBoundaryLimit('[{"featureId":7,"name":"Vicuña Mackenna"}]');
+		$typed = new Feature();
+		$typed->setGeometry('{"type":"Polygon","coordinates":[]}');
+		$typed->setBoundaryLimit('Vicuña Mackenna y el canal');
 
-		self::assertArrayHasKey('limit', self::asChanges($generated->comparable()));
+		self::assertArrayHasKey('limit', self::asChanges($typed->comparable()));
 	}
 
 	/**

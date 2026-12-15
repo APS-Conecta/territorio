@@ -59,10 +59,6 @@
 							:draftSubcategoryId="draft?.subcategoryId ?? null"
 							:draftName="draft?.name ?? ''"
 							:placing="placing"
-							:cadastreLines="editingLimit ? cadastreLines : []"
-							:pickedIds="draft?.picked ?? []"
-							@pick="togglePicked"
-							@viewChanged="onViewChanged"
 							@select="select"
 							@mapClick="placeDraft"
 							@draw="startBoundary"
@@ -95,10 +91,10 @@
 							<!-- When a draft is open (Inspecting or Editing an Asset or Sector) -->
 							<div v-if="draft !== null" class="territorio-docked-panel__sheet">
 								<!--
-									The second boundary (L0-02). FeatureDetail and BoundaryPicker draw
-									geometry- and limit-derived drafts, and until now a render error there
-									blanked the whole page. Around the CONTENT only: the topbar, the
-									map and the panel's toggle stay up for a crashed record.
+									The second boundary (L0-02). FeatureDetail draws geometry-derived
+									drafts, and a render error there would blank the whole page. Around
+									the CONTENT only: the topbar, the map and the panel's toggle stay up
+									for a crashed record.
 								-->
 								<ErrorBoundary>
 									<NcNoteCard v-if="selectedIsRetired" type="warning" class="territorio-restore-card">
@@ -123,39 +119,7 @@
 										@retire="retire"
 										@retry="loadHistory(selectedId)"
 										@center="centerSelected"
-										@cancel="closeDraft">
-										<!--
-											The record first, the Limit editor after it and INSIDE it (issue #35).
-											The other way round the editor's suggestions, picked groups and limit
-											sentence pushed every one of the form's controls down, and «Retirar del
-											mapa» — the last of them — ended 721px below the bottom of a 620px
-											screen on a real Sector. The Limit editor is also the half that grows
-											without bound, so it belongs where growing costs nothing.
-
-											Inside, because `position: sticky` is bounded by its containing block.
-											The action group's containing block is FeatureDetail's <form>; with the
-											editor a SIBLING of that form the group stopped sticking the moment the
-											form's own height had scrolled past, and the browser gate measured the
-											retire button at y=-420 on a 620px screen. It is the same record
-											either way: the Limit is part of the draft Guardar saves.
-										-->
-										<BoundaryPicker
-											v-if="editingLimit"
-											:suggestions="boundarySuggestions"
-											:pickedIds="draft.picked"
-											:query="boundaryQuery"
-											:seeding="seeding"
-											:canGenerate="canGenerate"
-											:limit="groups(draft.limit, goneIds)"
-											:limitSaid="readable(draft.limit)"
-											:failed="boundariesFailed"
-											@retry="loadBoundaries"
-											@addNote="addLimitNote"
-											@removePart="removeLimitPart"
-											@generate="startSeeding"
-											@toggleGroup="togglePickedGroup"
-											@update:query="boundaryQuery = $event" />
-									</FeatureDetail>
+										@cancel="closeDraft" />
 								</ErrorBoundary>
 							</div>
 
@@ -286,7 +250,6 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import AnalysisView from './components/AnalysisView.vue'
-import BoundaryPicker from './components/BoundaryPicker.vue'
 import DrawSectorButton from './components/DrawSectorButton.vue'
 import ErrorBoundary from './components/ErrorBoundary.vue'
 import ExportDialog from './components/ExportDialog.vue'
@@ -301,16 +264,7 @@ import TerritorioMap from './components/TerritorioMap.vue'
 import { analysisChips, analysisSummary, emptyAnalysisFilter, filterInventory, inventoryFor } from './analytics.js'
 import { messageFrom, safeError, warnError } from './api.js'
 import { viewTargetOf } from './assets.js'
-import { suggestions } from './boundaries.js'
 import { mergeInto } from './composables/useChanges.js'
-import {
-	addLimitNote,
-	keepPickedGeometry,
-	recordLimit,
-	removeLimitPart,
-	togglePicked,
-	togglePickedGroup,
-} from './composables/useLimitEditor.js'
 import { blankDraft, draftFrom, payload } from './draft.js'
 import {
 	emptyFilter,
@@ -324,8 +278,6 @@ import {
 	toggleCategory,
 	toggleSubcategory,
 } from './filters.js'
-import { groups, readable, sectorFields } from './limit.js'
-import { canPolygonize, faceAround } from './sectors.js'
 import { prefetchStreets } from './streets.js'
 import {
 	boundsOfRecords,
@@ -363,7 +315,6 @@ export default {
 
 	components: {
 		AnalysisView,
-		BoundaryPicker,
 		DrawSectorButton,
 		ErrorBoundary,
 		ExportDialog,
@@ -421,17 +372,13 @@ export default {
 			// from the set, so it appears on its own.
 			indice: { hidden: new Set(), key: 'name', ascending: true },
 			exporting: false,
-			// Waiting for the click that says which enclosed block is the Sector
-			// (issue #14). Only the person knows: four streets crossing make
-			// several blocks and the picked lines say nothing about which one.
-			seeding: false,
 			importing: false,
 			history: [],
 			selectedId: null,
 			draft: null,
 			// The record form's edit mode, here because `placing` (#194) and
 			// `draftEditable` (#195) read it. A new record (id null) is editable
-			// without it; nothing to do with `editingLimit`.
+			// without it.
 			editing: false,
 			saving: false,
 			error: '',
@@ -449,21 +396,6 @@ export default {
 			// load and offers Reintentar, rather than claiming nothing is there.
 			historyFailed: false,
 			retiredFailed: false,
-			boundariesFailed: false,
-			// Loaded only while a Sector's Limit is being built, and thrown away
-			// when it is not: a comuna is around eleven thousand lines (issue #12).
-			// `cadastreLines` (L1-33): the street lines a Limit runs along, fetched
-			// from /boundaries — «divisions» are the Sectores and Unidades
-			// Vecinales themselves, and neither word may stand in for the other.
-			cadastreLines: [],
-			// Which of the Limit's cited ids are no longer live Boundary features
-			// (issue #51). It has to come from the server: this list only ever holds
-			// what is in view and never a retired row, so "not here" means
-			// "off-screen OR gone" and the browser cannot tell those apart.
-			goneIds: [],
-			boundaryQuery: '',
-			view: null,
-			viewTimer: null,
 			searchTimer: null,
 		}
 	},
@@ -599,31 +531,6 @@ export default {
 			return this.features.filter((feature) => ids.has(feature.subcategoryId))
 		},
 
-		/**
-		 * Whether a Sector is open and its Limit is being built (ADR-0007).
-		 *
-		 * The one moment the Boundary features are wanted, and the reason they are
-		 * absent from every other read.
-		 */
-		editingLimit() {
-			return this.draft !== null && this.draft.picked !== undefined
-		},
-
-		/**
-		 * Whether «Generar» can do anything, which is not the same as whether
-		 * anything is picked. A reopened Sector has picks and no shapes behind
-		 * them (issue #49), and offering a button that can only fail is worse than
-		 * not offering it: ADR-0007 keeps hand-drawing first-class either way.
-		 */
-		canGenerate() {
-			return this.draft?.picked !== undefined
-				&& canPolygonize(this.draft.picked, this.draft.pickedGeometry)
-		},
-
-		boundarySuggestions() {
-			return suggestions(this.cadastreLines, this.boundaryQuery)
-		},
-
 		/** The shape the map draws as the draft — a Sector being drawn, shown or adjusted. */
 		draftGeometry() {
 			return this.draft?.geometry ?? null
@@ -642,16 +549,12 @@ export default {
 		 * it lands on — a Sector or a Unidad Vecinal would otherwise take it to
 		 * select themselves.
 		 *
-		 * Two reasons for that, and they are different things: a Place's draft is
-		 * waiting for its coordinate while its form is editable — new, or after
-		 * «Editar» (#194) — and a Sector being built is waiting for the click that
-		 * says which block it is (issue #14). Both want
-		 * the same thing from the map, which is why they share one flag; anything
-		 * that replaces the draft clears the second (see stopSeeding).
+		 * A Place's draft is waiting for its coordinate while its form is
+		 * editable — new, or after «Editar» (#194).
 		 */
 		placing() {
-			return (this.draft !== null && this.draft.geometry === null
-				&& (this.draft.id === null || this.editing)) || this.seeding
+			return this.draft !== null && this.draft.geometry === null
+				&& (this.draft.id === null || this.editing)
 		},
 	},
 
@@ -671,7 +574,6 @@ export default {
 	},
 
 	beforeUnmount() {
-		clearTimeout(this.viewTimer)
 		clearTimeout(this.searchTimer)
 		this.stopPolling()
 		document.removeEventListener('visibilitychange', this.onVisibilityChange)
@@ -679,8 +581,6 @@ export default {
 
 	methods: {
 		isFiltered,
-		groups,
-		readable,
 
 		resetFilter() {
 			this.filter = emptyFilter()
@@ -828,20 +728,13 @@ export default {
 		},
 
 		select(id) {
-			this.stopSeeding()
 			this.selectedId = id
 			const feature = featureById(this.features, this.retiredFeatures, id)
-			this.draft = feature === undefined ? null : draftFrom(feature, this.taxonomy)
+			this.draft = feature === undefined ? null : draftFrom(feature)
 			this.editing = false
 			this.error = ''
 			this.history = []
 			this.historyFailed = false
-			this.boundaryQuery = ''
-			this.cadastreLines = []
-			this.goneIds = []
-			if (this.editingLimit) {
-				this.loadBoundaries()
-			}
 			if (feature !== undefined) {
 				this.loadHistory(id)
 			}
@@ -851,8 +744,7 @@ export default {
 		 * «Editar» and «Cancelar» on the record form (#195). False can only mean
 		 * «Cancelar», because App clears the flag on every other path, so it
 		 * reopens the stored record the way the list does: select() rebuilds the
-		 * draft from the Registry, stops seeding, clears the error and the Limit
-		 * picker's state, and reloads history.
+		 * draft from the Registry, clears the error and reloads history.
 		 *
 		 * @param editing
 		 */
@@ -932,7 +824,6 @@ export default {
 		},
 
 		startCustomArea(geometry) {
-			this.stopSeeding()
 			const subcategoryId = customAreaSubcategoryId(this.taxonomy)
 			if (subcategoryId === null) {
 				this.error = 'Falta la subcategoría Área personalizada. Actualiza la app e inténtalo de nuevo.'
@@ -1285,7 +1176,6 @@ export default {
 		},
 
 		startNew() {
-			this.stopSeeding()
 			this.selectedId = null
 			this.error = ''
 			this.draft = { ...blankDraft(), subcategoryId: defaultSubcategoryId(this.taxonomy) }
@@ -1293,14 +1183,12 @@ export default {
 		},
 
 		/**
-		 * A Sector someone has just drawn (ADR-0007's fallback path, which is not
-		 * second-class): the shape is already agreed, so all that is left is a name
-		 * and a colour.
+		 * A Sector someone has just drawn: the shape is already agreed, so all that
+		 * is left is a name, a colour and its Limit.
 		 *
 		 * @param geometry
 		 */
 		startSector(geometry) {
-			this.stopSeeding()
 			const subcategoryId = sectorSubcategoryId(this.taxonomy)
 			if (subcategoryId === null) {
 				// The seed that files sectores runs on install and on every upgrade,
@@ -1317,206 +1205,8 @@ export default {
 				subcategoryId,
 				geometry,
 				colour: DEFAULT_SECTOR_COLOUR,
-				// Only a Sector draft carries these, and carrying them is what opens
-				// the picker (issue #13). #15 is what makes them outlive the draft.
-				// One shape, from one place — see sectorFields() for the two ways
-				// these have drifted apart before.
-				...sectorFields(),
 			}
-			this.boundaryQuery = ''
-			this.cadastreLines = []
-			this.goneIds = []
 			this.panelOpen = true
-			this.loadBoundaries()
-		},
-
-		/**
-		 * Clicking a line on the map is the same pick as choosing its name.
-		 *
-		 * @param id
-		 */
-		togglePicked(id) {
-			togglePicked(this.draft, this.cadastreLines, id)
-		},
-
-		/**
-		 * A whole named group, as the picker's checkbox means it.
-		 *
-		 * @param ids
-		 */
-		togglePickedGroup(ids) {
-			togglePickedGroup(this.draft, this.cadastreLines, ids)
-		},
-
-		/**
-		 * The Limit follows what is picked, keeping what is already written down.
-		 * The rule lives in useLimitEditor.js (L1-31), beside its tests.
-		 */
-		recordLimit() {
-			recordLimit(this.draft, this.cadastreLines)
-		},
-
-		/**
-		 * A stretch that follows nothing anybody could pick.
-		 *
-		 * @param text
-		 */
-		addLimitNote(text) {
-			addLimitNote(this.draft, text)
-		},
-
-		/**
-		 * One name dropped from the Limit, and everything it stood for unpicked.
-		 * The by-name-not-by-row reasoning lives in useLimitEditor.js (L1-31).
-		 *
-		 * @param row
-		 */
-		removeLimitPart(row) {
-			removeLimitPart(this.draft, this.cadastreLines, row)
-		},
-
-		/**
-		 * Keep the shapes of the picked lines on the draft. The
-		 * shapes-survive-the-pan rule (#49) lives in useLimitEditor.js (L1-31).
-		 *
-		 * @param ids
-		 */
-		keepPickedGeometry(ids) {
-			keepPickedGeometry(this.draft, this.cadastreLines, ids)
-		},
-
-		/**
-		 * The map moved, so what is on screen changed.
-		 *
-		 * Remembered even when nothing is being edited: opening the editor then
-		 * loads what is already in view rather than waiting for the first pan.
-		 *
-		 * @param view
-		 */
-		onViewChanged(view) {
-			this.view = view
-			if (!this.editingLimit) {
-				return
-			}
-
-			// Settled, not while moving. A person panning across a comuna fires this
-			// repeatedly, and asking the server on each one is both wasteful and the
-			// window where rebuilding the layer collides with the map still redrawing
-			// itself.
-			clearTimeout(this.viewTimer)
-			this.viewTimer = setTimeout(() => this.loadBoundaries(), 250)
-		},
-
-		/**
-		 * Fetch the lines a Limit could follow, for the view we are looking at.
-		 *
-		 * Only ever while the editor is open. They are excluded from every other
-		 * read on purpose, and loading them wholesale is what that exclusion
-		 * exists to prevent.
-		 */
-		async loadBoundaries() {
-			// Re-checked here and not only where it was armed: between the two the
-			// editor may have closed.
-			if (this.view === null || !this.editingLimit) {
-				return
-			}
-
-			this.boundariesFailed = false
-			try {
-				const { data } = await axios.get(generateUrl('/apps/territorio/boundaries'), {
-					// The ids the draft cites ride along on a request that already goes
-					// out, because they are the only ones the answer can be about.
-					params: { ...this.view, ids: this.draft.picked.join(',') },
-				})
-				this.cadastreLines = data.features
-				// Never merged into `cadastreLines`: that one array feeds the
-				// autocomplete, the clickable layer on the map and keepPickedGeometry,
-				// so a gone line with a name and a shape would be pickable again.
-				this.goneIds = data.gone
-				// A reopened Sector knows WHICH lines its Limit runs along and not
-				// what they look like — `draftFrom` has only the stored Limit to go
-				// on. Every line that comes into view fills its own shape back in,
-				// so panning over the limit makes «Generar» possible again without
-				// re-picking anything (issue #49). Safe precisely because
-				// canPolygonize demands all of them: a half-filled cache is not
-				// ready, never a smaller Sector.
-				if (this.editingLimit) {
-					this.keepPickedGeometry(this.draft.picked)
-				}
-			} catch (exception) {
-				// Said in the picker (L0-04): an empty picker over a failed load
-				// read as a comuna with no streets, and Generar stayed disabled
-				// with nothing to explain why.
-				warnError('could not load the boundary features', exception)
-				this.boundariesFailed = true
-			}
-		},
-
-		/**
-		 * Build the Sector from the picked lines and the block the person clicks.
-		 *
-		 * Two steps rather than one because the seed cannot be guessed. The centre
-		 * of the picked lines is not inside the Sector when its limit runs along
-		 * an L of two avenues, and picking a face for somebody is exactly the kind
-		 * of quiet decision ADR-0007 refuses.
-		 */
-		startSeeding() {
-			this.seeding = true
-			// Deliberately NOT written to `error`. It renders red, and "click
-			// inside the sector" is an instruction rather than a refusal — the
-			// picker's own button already says it, in the place the person is
-			// looking, and saying it twice in the wrong colour is worse than
-			// saying it once in the right one.
-			this.error = ''
-		},
-
-		/**
-		 * The click that names the block, and the polygon that comes of it.
-		 *
-		 * A failure here is ordinary rather than exceptional: the lines someone
-		 * picked genuinely may not close, because a real limit runs along things
-		 * no dataset holds. So it says so and leaves everything as it was —
-		 * hand-drawing is still there, and it is still the way ADR-0007 expects
-		 * most limits to be finished.
-		 *
-		 * @param root0
-		 * @param root0.lat
-		 * @param root0.lon
-		 */
-		seedSector({ lat, lon }) {
-			this.seeding = false
-			// A draft can be closed or replaced between pressing the button and
-			// clicking the map, and a Place draft has nothing picked at all.
-			if (this.draft?.picked === undefined) {
-				return
-			}
-
-			// Asked before polygonizing, because the two failures need different
-			// words: lines that do not close is something the person can fix by
-			// picking more, and shapes this draft never held is not.
-			if (!canPolygonize(this.draft.picked, this.draft.pickedGeometry)) {
-				this.error = 'Todavía no se conoce el trazado de todas las calles del límite. '
-					+ 'Acerca el mapa a esas calles para cargarlas, o dibuja el sector a mano.'
-				return
-			}
-
-			// From what was picked, not from what is on screen — see
-			// keepPickedGeometry(). The two disagree the moment the map moves.
-			// No filter: the guard above has already refused anything short of every
-			// picked line, so a hole here would be one this cannot see.
-			const picked = this.draft.picked.map((id) => this.draft.pickedGeometry[id])
-			const face = faceAround(picked, [lon, lat])
-
-			if (face === null) {
-				this.error = 'Las calles elegidas no cierran alrededor de ese punto. '
-					+ 'Elige más tramos, haz clic en otro lugar, o dibuja el sector a mano.'
-				return
-			}
-
-			// Straight into the ordinary draft, so nothing downstream knows this
-			// shape was generated.
-			this.draft.geometry = face
-			this.error = ''
 		},
 
 		/**
@@ -1531,19 +1221,6 @@ export default {
 		},
 
 		/**
-		 * Anything that replaces the draft cancels a seed in progress.
-		 *
-		 * Left true, the next map click would be read as a seed for a draft that
-		 * never asked for one — reaching for `picked` on a Place, which does not
-		 * have it — and until then every click on a Sector or a boundary line
-		 * would be swallowed, because `placing` is what tells the map those
-		 * clicks are the draft's.
-		 */
-		stopSeeding() {
-			this.seeding = false
-		},
-
-		/**
 		 * Clicking the map fills in the open draft's coordinates only while
 		 * `placing`, the same predicate the map's click guards read: a saved Place
 		 * in the read-only card is not waiting for one (#194), and a drawn shape has
@@ -1554,13 +1231,6 @@ export default {
 		 * @param root0.lon
 		 */
 		placeDraft({ lat, lon }) {
-			// The seed comes first: while the editor is waiting for one, that click
-			// is what it is for and not a coordinate for the record.
-			if (this.seeding) {
-				this.seedSector({ lat, lon })
-				return
-			}
-
 			if (!this.placing) {
 				return
 			}
@@ -1570,19 +1240,9 @@ export default {
 		},
 
 		closeDraft() {
-			// A load armed while editing must not land after the editor closed and
-			// fetch three thousand rows for nobody.
-			clearTimeout(this.viewTimer)
 			this.draft = null
 			this.selectedId = null
 			this.history = []
-			// Unloaded on leaving the editor, which is the other half of loading
-			// them only inside it: eleven thousand lines are not the map.
-			this.cadastreLines = []
-			this.goneIds = []
-			this.boundaryQuery = ''
-			// Or the next draft opens already waiting for a click nobody asked for.
-			this.stopSeeding()
 		},
 
 		async save() {
@@ -1611,28 +1271,9 @@ export default {
 					return
 				}
 				this.selectedId = data.id
-				// Carried across the save. draftFrom() rebuilds the draft from what
-				// the server returned, and the server does not know about picks yet —
-				// so without this every line someone chose vanished when they pressed
-				// Guardar, silently.
-				//
-				// ponytail: they live in the draft and die with it, so closing the
-				// sidebar still loses them. #15 is what gives a Limit somewhere to be.
-				this.draft = draftFrom(data, this.taxonomy)
-				if (sent.picked !== undefined) {
-					this.draft.picked = sent.picked
-					// The shapes too, not only the ids. Carrying half of it left the
-					// draft able to say WHICH lines were picked and unable to say what
-					// they look like, so Generar failed on a Sector whose lines had
-					// just been chosen — and blamed the lines (issue #49).
-					this.draft.pickedGeometry = sent.pickedGeometry
-				}
+				this.draft = draftFrom(data)
 				// This save wrote a Revision, and the sidebar is still showing the
-				// ones from before it. That was merely incomplete while history was
-				// a list nobody reads twice; it is wrong now that a Sector states
-				// how its line came to be from those same entries (issue #50) — a
-				// polygon generated a second ago would go on calling itself
-				// hand-drawn until somebody closed the record and opened it again.
+				// ones from before it.
 				this.loadHistory(data.id)
 			} catch (exception) {
 				// 422 carries a message naming what to fix; anything else does not.

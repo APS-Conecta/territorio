@@ -15,6 +15,9 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 - The API for other apps: `RegistryService`, its three read-only OCS routes, the generated
   `openapi.json` and the CI step that compared it with the routes. The routes the app's own page
   calls stay (#305).
+- The Limit picker: «Generar», the Boundary features drawn over an open Sector and
+  `@turf/polygonize`. A Sector's «Límite» is one text field; a migration turns each stored Limit
+  into its names (#306).
 
 ### Fixed
 

@@ -21,12 +21,12 @@ It reads three things, because no one of them is complete — and the incomplete
 whole history of this file:
 
 1. **`jq -r '.sources[]' js/*.map`** — every module webpack compiled in, whether or not any
-   manifest of ours mentions it. 49 packages today.
+   manifest of ours mentions it. 43 packages today.
 2. **`.sourcesContent[]`, the *text* of those modules.** A dependency published as an esbuild
    bundle arrives with its own dependencies already concatenated into one file, so they are
    modules of ours that no resolution of ours ever performed and no path of ours names.
    esbuild leaves a `// node_modules/.pnpm/<pkg>@<version>/…` comment at every boundary it
-   merged, and that comment is the literal string that finds them. 16 more packages today,
+   merged, and that comment is the literal string that finds them. 19 more packages today,
    all inside `@geoman-io/leaflet-geoman-free`.
 3. **A literal-byte probe**, for a package that reaches the bundle as bytes. `@mapbox/maki`
    arrives as SVG markup that webpack inlines as an asset, and an asset module carries no
@@ -45,7 +45,7 @@ unattributed.
 
 ### What is not enough, each of which was this file's method at some point
 
-- **`package.json`.** It names 12 packages. 65 ship. Only the manifests were read until
+- **`package.json`.** It names 11 packages. 62 ship. Only the manifests were read until
   2026-08-08, which is exactly how three components shipped unattributed — the words "Apache"
   and "MPL" did not appear in this file while a dual-licensed component was in every page
   load. A manifest summary — the organisation's retired checker's `docs.py licences`
@@ -56,7 +56,7 @@ unattributed.
   travel inside the distribution — but as a *census* they saw 18 of 51 when #87 was filed.
   Reconciling this file against them, which is what this section told you to do until today,
   reproduces that gap forever.
-- **The source maps alone.** They cannot see the 16 packages inlined into a published `dist`,
+- **The source maps alone.** They cannot see the 19 packages inlined into a published `dist`,
   and they cannot see a package that ships as bytes rather than as a module.
 
 ### Two corrections to what this section used to say
@@ -67,8 +67,7 @@ is a *string inside `@geoman-io/leaflet-geoman-free`'s published `dist`*, left t
 esbuild run on its authors' machine. It therefore appears in the map's `.sourcesContent[]` and
 never in its `.sources[]`: the earlier claim that "`js/territorio-main.js.map` names
 `node_modules/.pnpm/splaytree-ts@1.0.2/…` outright" was true of the file and false of the field
-anyone would look in. Following that up is what turned three inlined packages into the sixteen
-listed below.
+anyone would look in. Following that up is what found the inlined packages listed below.
 
 **Deriving the package from a source path needs the *last* `/node_modules/`, not any.** A
 checkout whose `node_modules` is a symlink out of the tree produces map paths with the repo
@@ -78,8 +77,8 @@ nested `a/node_modules/b`.
 
 ### The count
 
-Measured 2026-10-19 by `make notices`: **65 packages are compiled into `js/`, and 65 are named
-here.** The tables below add up to that number — 49 from the source maps and 16 found only inside
+Measured 2026-12-15 by `make notices`: **62 packages are compiled into `js/`, and 62 are named
+here.** The tables below add up to that number — 43 from the source maps and 19 found only inside
 geoman's dist; the probe's one package, `@mapbox/maki`, is also named by a source map, so it adds
 none — and `make notices` fails if they ever do not.
 
@@ -88,7 +87,7 @@ package in `js/` has a row, not the converse, so it does not flag a row left beh
 that no longer ships: those rows, their copyright lines and their licence text were removed by
 hand. After any dependency removal, grep this file for each package's name.
 
-`vue` is named as well and is not one of the 65: `import { createApp } from 'vue'` resolves to a
+`vue` is named as well and is not one of the 62: `import { createApp } from 'vue'` resolves to a
 bundler build that re-exports `@vue/runtime-dom`, and what reaches `js/` is those four `@vue/*`
 packages, each MIT, each listed. The wrapper leaves no module of its own behind.
 
@@ -109,7 +108,6 @@ and `nextcloud/ocp` are `require-dev` and are not distributed.
 | MIT | `leaflet.markercluster` |
 | MIT | `@nextcloud/password-confirmation` |
 | MIT | `@turf/boolean-point-in-polygon` |
-| MIT | `@turf/polygonize` |
 | MIT | `vue` |
 
 `@mapbox/maki` is the probed one: eleven of its icons are imported by `src/glyphs.js` and are
@@ -146,12 +144,7 @@ attribution. Every one of these is named by `.sources[]` in a bundle's source ma
 | MIT | `splitpanes` |
 | MIT | `style-loader` |
 | MIT | `tabbable` |
-| MIT | `@turf/bbox` |
-| MIT | `@turf/bbox-polygon` |
-| MIT | `@turf/envelope` |
-| MIT | `@turf/helpers` |
 | MIT | `@turf/invariant` |
-| MIT | `@turf/meta` |
 | MIT | `vue-loader` |
 | MIT | `@vue/reactivity` |
 | MIT | `vue-router` |
@@ -185,19 +178,22 @@ chose or can bump.
 | MIT | `polyclip-ts` | 0.16.8 |
 | MIT | `rbush` | 3.0.1 |
 | MIT | `sweepline-intersections` | 1.5.0 |
+| MIT | `@turf/bbox` | 7.4.0 |
 | MIT | `@turf/boolean-contains` | 7.3.5 |
 | MIT | `@turf/boolean-point-on-line` | 7.3.5 |
 | MIT | `@turf/distance` | 7.3.5 |
 | MIT | `@turf/geojson-rbush` | 7.3.5 |
+| MIT | `@turf/helpers` | 7.4.0 |
 | MIT | `@turf/kinks` | 7.3.5 |
 | MIT | `@turf/line-intersect` | 7.3.5 |
 | MIT | `@turf/line-segment` | 7.3.5 |
 | MIT | `@turf/line-split` | 7.3.5 |
+| MIT | `@turf/meta` | 7.4.0 |
 | MIT | `@turf/nearest-point-on-line` | 7.3.5 |
 | MIT | `@turf/truncate` | 7.3.5 |
 
-Seven more are inlined there too — `point-in-polygon-hao`, `robust-predicates`, `@turf/bbox`,
-`@turf/boolean-point-in-polygon`, `@turf/helpers`, `@turf/invariant`, `@turf/meta` — and are
+Four more are inlined there too — `point-in-polygon-hao`, `robust-predicates`,
+`@turf/boolean-point-in-polygon`, `@turf/invariant` — and are
 listed in the tables above instead, because we also depend on them ourselves and ship both
 copies. They are counted once.
 
@@ -250,7 +246,7 @@ rbush
     Copyright (c) 2016 Vladimir Agafonkin
 @geoman-io/leaflet-geoman-free
     Copyright (c) 2017 Sumit Kumar
-@turf/bbox, @turf/bbox-polygon, @turf/boolean-contains, @turf/boolean-point-in-polygon, @turf/boolean-point-on-line, @turf/distance, @turf/envelope, @turf/geojson-rbush, @turf/helpers, @turf/invariant, @turf/kinks, @turf/line-intersect, @turf/line-segment, @turf/line-split, @turf/meta, @turf/nearest-point-on-line, @turf/polygonize, @turf/truncate
+@turf/bbox, @turf/boolean-contains, @turf/boolean-point-in-polygon, @turf/boolean-point-on-line, @turf/distance, @turf/geojson-rbush, @turf/helpers, @turf/invariant, @turf/kinks, @turf/line-intersect, @turf/line-segment, @turf/line-split, @turf/meta, @turf/nearest-point-on-line, @turf/truncate
     Copyright (c) 2017 TurfJS
 splitpanes
     Copyright (c) 2018 Antoni Andre
@@ -319,8 +315,7 @@ be reproduced wherever the code is redistributed in binary form — which the bu
 do.
 
 It arrives through `@geoman-io/leaflet-geoman-free`, which publishes a `dist` with its own
-dependencies already inlined. Issue #27 named `@turf/polygonize` as the parent; that is wrong,
-and `@turf/polygonize`'s own dependency list does not reach it.
+dependencies already inlined.
 
 **A correction, recorded because the method is the lesson.** This section first said whether the
 code reached `js/` was *"not established"*, on the evidence that the `SplayTree*` symbols appear

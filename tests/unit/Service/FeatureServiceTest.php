@@ -709,8 +709,8 @@ final class FeatureServiceTest extends TestCase {
 	}
 
 	/**
-	 * A Sector's shape is the clinic's own to draw (ADR-0007's whole
-	 * subject); only the Unidad Vecinal comes from the catastro. The same
+	 * A Sector's shape is the clinic's own to draw; only the Unidad Vecinal
+	 * comes from the catastro. The same
 	 * redraw through the other division flows.
 	 */
 	public function testASectorRedrawnByHandFlows(): void {

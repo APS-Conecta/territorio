@@ -12,8 +12,8 @@ use OCP\Migration\SimpleMigrationStep;
 /**
  * An index for the one read that asks the database about a bounding box.
  *
- * The Sector editor loads the Boundary features on screen and nothing else
- * (issue #13, ADR-0007): a comuna is around eleven thousand lines, and the box
+ * The Boundary features are read for a box and nothing else (issue #13): a
+ * comuna is around eleven thousand lines, and the box
  * is what turns "all of them" into "the few hundred you can see".
  *
  * Deferred twice before this on purpose — Version000200 said "nothing queries

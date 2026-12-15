@@ -50,7 +50,7 @@ Building the removal path found a second pair that can never go, and the consequ
 only the territorial division. Three things resolve «Sin clasificar · Otro» by slug and none of them
 creates it: `ImportService::prepare()` refuses a whole file without it, `defaultSubcategoryId()` in
 `src/taxonomy.js` starts every new record there rather than at whatever Category sorts first, and
-`tools/boundary-features.php` stamps it on every Limit. `EnsureSeedData::FALLBACK` owns the slugs,
+`tools/boundary-features.php` stamps it on every Boundary feature. `EnsureSeedData::FALLBACK` owns the slugs,
 because the seeder is what creates them.
 
 The in-use count is no protection here: being **empty** is this Category's ordinary state on a clinic

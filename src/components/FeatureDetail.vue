@@ -135,6 +135,10 @@
 					<span class="territorio-detail__place-label">Fuente:</span>
 					<span>{{ draft.sourceRef }}</span>
 				</div>
+				<div v-if="draft.limit" class="territorio-detail__place-row">
+					<span class="territorio-detail__place-label">Límite:</span>
+					<span>{{ draft.limit }}</span>
+				</div>
 			</div>
 		</div>
 
@@ -168,21 +172,15 @@
 				<input v-model="colour" type="color">
 			</label>
 
-			<p v-if="hasShape" class="territorio-detail__field territorio-detail__hint">
-				El límite se dibuja en el mapa. Arrastra los vértices para ajustarlo;
-				se pegan a los bordes ya dibujados.
-			</p>
+			<NcTextField
+				v-if="isSector"
+				v-model="draft.limit"
+				class="territorio-detail__field"
+				label="Límite"
+				helperText="Escribe las calles o hitos por donde pasa." />
 
-			<!-- Provenance, never a warning (issue #50). The Limit records intent and
-		     the geometry records the agreed line: they stop matching the moment
-		     somebody drags a vertex, and that is expected rather than drift to be
-		     corrected (CONTEXT.md). So it reads as a plain hint like the one above
-		     it — no colour, no icon, nothing offering to put anything right. -->
-			<p
-				v-if="boundaryProvenance"
-				class="territorio-detail__field territorio-detail__hint"
-				data-testid="boundary-provenance">
-				{{ boundaryProvenance }}
+			<p v-if="hasShape" class="territorio-detail__field territorio-detail__hint">
+				Arrastra los vértices para ajustar la forma; se pegan a los bordes ya dibujados.
 			</p>
 
 			<fieldset v-if="!hasShape" class="territorio-detail__field territorio-detail__coords">
@@ -256,16 +254,6 @@
 			:divisions="divisions"
 			:failed="historyFailed"
 			@retry="$emit('retry')" />
-
-		<!--
-			The Limit editor goes here, not beside this component (issue #35).
-			`position: sticky` is bounded by its containing block, and this form is
-			the action group's: with the editor rendered as a SIBLING of the form,
-			scrolling past the form's own height carried the group away with it —
-			measured at y=-420px on a 620px screen. It is also the same record: the
-			Limit the editor changes is part of the draft Guardar saves.
-		-->
-		<slot />
 	</form>
 </template>
 
@@ -277,7 +265,6 @@ import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import FeatureHistory from './FeatureHistory.vue'
 import { nameOf as boundaryName } from '../boundaries.js'
-import { provenance } from '../limit.js'
 import {
 	DEFAULT_SECTOR_COLOUR,
 	divisionsOf,
@@ -353,7 +340,7 @@ export default {
 
 		/**
 		 * A Sector, and not merely any division — the rule itself lives in
-		 * taxonomy.js, because App.vue asks it too, for the Limit picker (#24).
+		 * taxonomy.js, because draft.js asks it too, for the Limit (#24).
 		 *
 		 * A Unidad Vecinal that already carries a colour KEEPS it: nothing here
 		 * clears it and there is no migration. It simply has nowhere left to
@@ -372,28 +359,6 @@ export default {
 
 		unidadVecinalName() {
 			return this.nameOf(this.draft.unidadVecinalId)
-		},
-
-		/**
-		 * How this Sector's line came to be, in one sentence (issue #50).
-		 *
-		 * Sectores only, and `draft.limit` is what says so — App.vue puts the
-		 * Limit on a draft exactly when the record is a Sector, and it is already
-		 * the app's own test for it (`editingLimit`, `payload()`). A Place's
-		 * history carries geometry edits too, and reading them the same way would
-		 * tell somebody a clinic was drawn by hand.
-		 *
-		 * `datasetId` decides the one thing history cannot: an imported Sector's
-		 * creation records `geometry` and no Limit, byte for byte a hand-drawn
-		 * one's, so without it a boundary the municipality published was told to
-		 * the user as drawn by hand (issue #50, ADR-0018). A record being made has
-		 * no Dataset and no `datasetId` on its draft at all, hence the truthiness
-		 * test rather than a comparison against null.
-		 */
-		boundaryProvenance() {
-			return this.draft.limit === undefined
-				? ''
-				: provenance(this.history, Boolean(this.draft.datasetId))
 		},
 
 		/** Drawn on the map rather than typed as a coordinate. */
@@ -531,9 +496,7 @@ export default {
  * the sticky summary in CapasPanel.vue.
  *
  * This only holds while the form is the whole of what scrolls, because sticky is
- * bounded by its containing block — which is the form. That is why the Limit
- * editor is slotted INSIDE it rather than rendered beside it; measured, with the
- * editor as a sibling this bar left the screen at y=-420px on a 620px viewport.
+ * bounded by its containing block — which is the form.
  *
  * The negative inline margin cancels the form's 4px padding, so nothing scrolls
  * past in the gutters either side of an opaque bar.

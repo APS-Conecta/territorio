@@ -163,6 +163,7 @@
 					<div v-show="pane === 'mapa'" class="territorio-map-container">
 						<TerritorioMap
 							ref="mapComponent"
+							:class="{ 'territorio-map--sheet': phone && draft !== null }"
 							:features="searchable"
 							:taxonomy="taxonomy"
 							:selectedId="selectedId"
@@ -353,7 +354,6 @@
 
 <script>
 import { mdiChartBar, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiMenu, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, mdiTable } from '@mdi/js'
-
 import axios from '@nextcloud/axios'
 import { showError, showUndo } from '@nextcloud/dialogs/toast'
 import { emit } from '@nextcloud/event-bus'
@@ -1791,6 +1791,13 @@ $credit-strip: 28px;
 	:deep(.leaflet-top.leaflet-right) {
 		top: auto;
 		bottom: $credit-strip;
+	}
+
+	// A sheet open rises over the map's foot, where OpenStreetMap's credit lives:
+	// the credit lifts clear of it — nothing hides the credit (ADR-0021), not even
+	// a sheet — and settles back at the foot when the sheet closes.
+	:deep(.territorio-map--sheet .leaflet-bottom.leaflet-right) {
+		bottom: 50%;
 	}
 
 	:deep(.leaflet-bar a) {

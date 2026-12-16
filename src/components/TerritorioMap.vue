@@ -1,5 +1,8 @@
 <template>
-	<div class="territorio-map" :style="tileInks">
+	<div
+		class="territorio-map"
+		:class="{ 'territorio-map--sheet': phone && cardFeature !== null }"
+		:style="tileInks">
 		<NcNoteCard
 			v-if="basemapUnreachable && !basemapNoticeDismissed"
 			type="warning"

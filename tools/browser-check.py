@@ -642,6 +642,17 @@ def expected_console_errors(errors, status):
         ]
 
 
+@contextmanager
+def refused_requests(page, errors, url, status, **answer):
+    """Answer every request to `url` with `status` (and `answer`) while the block runs."""
+    with expected_console_errors(errors, status):
+        page.route(url, lambda route: route.fulfill(status=status, **answer))
+        try:
+            yield
+        finally:
+            page.unroute(url)
+
+
 def the_map_survives_its_tiles_failing_and_recovers(page, tiles, errors, failures):
     with expected_console_errors(errors, 503):
         _the_map_survives_its_tiles_failing_and_recovers(page, tiles, failures)
@@ -1754,17 +1765,14 @@ def a_sector_takes_its_limit_as_text(page, errors, failures):
     field.fill(limit)
 
     refused = "Rechazado por la prueba."
-    page.route(
-        "**/apps/territorio/features",
-        lambda route: route.fulfill(status=422, json={"message": refused}),
-    )
-    with expected_console_errors(errors, 422):
+    with refused_requests(
+        page, errors, "**/apps/territorio/features", 422, json={"message": refused}
+    ):
         page.get_by_role("button", name="Guardar").click()
         if not settles(
             page, lambda: page.get_by_text(refused).count() > 0, timeout=5_000
         ):
             failures.append("a refused save of a Sector said nothing (#306)")
-    page.unroute("**/apps/territorio/features")
     if field.input_value() != limit:
         failures.append(
             f"a refused save left «Límite» at {field.input_value()!r} (#306)"
@@ -5804,8 +5812,7 @@ def a_record_opens_in_the_sidebar(page, errors, failures):
 
     def refused(url, what):
         """Guardar answered 500: the refusal shows in the sidebar, not in the navigation."""
-        with expected_console_errors(errors, 500):
-            page.route(url, lambda route: route.fulfill(status=500, body="{}"))
+        with refused_requests(page, errors, url, 500, body="{}"):
             page.get_by_role("button", name="Guardar").click()
             if not settles(
                 page, lambda: sidebar.get_by_text(refusal).count() > 0, timeout=5_000
@@ -5817,7 +5824,6 @@ def a_record_opens_in_the_sidebar(page, errors, failures):
                 failures.append(
                     f"a refused {what} shows «{refusal}» in the navigation too (#314)"
                 )
-            page.unroute(url)
 
     # A new record: refused, it has no Historial, and once closed the list says why.
     page.get_by_role("button", name="Agregar", exact=True).click()
@@ -9890,8 +9896,7 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
 
     # The record and its history, whose first load fails so «Reintentar» is on screen.
     history = re.compile(r"/apps/territorio/features/\d+/history")
-    with expected_console_errors(errors, 500):
-        page.route(history, lambda route: route.fulfill(status=500, body="{}"))
+    with refused_requests(page, errors, history, 500, body="{}"):
         zoom_out_until(page, lambda: rows_holding(page, name).count() == 1)
         _wears(
             page,
@@ -9907,7 +9912,6 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
             "button", name="Reintentar"
         )
         settles(page, lambda: retry.count() > 0, timeout=5_000)
-        page.unroute(history)
     _wears(
         page,
         {

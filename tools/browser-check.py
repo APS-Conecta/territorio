@@ -2387,6 +2387,20 @@ def agregar_places_a_place_on_the_map(page, errors, failures):
     def cursor():
         return canvas.evaluate("(el) => getComputedStyle(el).cursor")
 
+    def offers_one_undo(saved):
+        # One «Deshacer», so the click after this acts on this save's toast alone.
+        if not settles(
+            page,
+            lambda: (
+                page.get_by_text("Guardado", exact=True).count() > 0
+                and undo.count() == 1
+            ),
+            timeout=5_000,
+        ):
+            failures.append(
+                f"saving {saved} showed «Guardado» and {undo.count()} «Deshacer», not one (#315)"
+            )
+
     def place(name):
         start_a_place(page)
         form_field(page, "Nombre").fill(name)
@@ -2402,6 +2416,8 @@ def agregar_places_a_place_on_the_map(page, errors, failures):
     for way, leave in (
         ("Esc", lambda: page.keyboard.press("Escape")),
         ("«Cancelar»", hint_cancel.click),
+        # Outside the sidebar, the topbar's search box does not keep Esc.
+        ("Esc in the search box", lambda: page.locator(SEARCH).press("Escape")),
     ):
         name = f"Lugar descartado {RUN}"
         if not place(name):
@@ -2484,18 +2500,11 @@ def agregar_places_a_place_on_the_map(page, errors, failures):
         failures.append(
             f"the Registry holds {name!r} at {(lat_stored, lon_stored)}, not where its pin was dropped, {dropped} (#315)"
         )
-    if not settles(
-        page,
-        lambda: (
-            page.get_by_text("Guardado", exact=True).count() > 0 and undo.count() > 0
-        ),
-        timeout=5_000,
-    ):
-        failures.append("saving a new Place showed no «Guardado · Deshacer» (#315)")
+    offers_one_undo(repr(name))
 
     url = f"**/apps/territorio/features/{stored['id']}"
     with refused_requests(page, errors, url, 500):
-        undo.last.click()
+        undo.click()
         said = settles(
             page,
             lambda: page.get_by_text("No se pudo retirar el registro.").count() > 0,
@@ -2537,9 +2546,11 @@ def agregar_places_a_place_on_the_map(page, errors, failures):
         f"Lugar tecleado {RUN}",
         (f"-33.5{310 + NUDGE}", f"-70.5{310 + NUDGE}"),
     )
+    settles(page, lambda: undo.count() == 0, timeout=15_000)
     save_a_new_place(page, typed_name, failures, *typed)
+    offers_one_undo(repr(typed_name))
     with page.expect_response(lambda response: response.request.method == "DELETE"):
-        undo.last.click()
+        undo.click()
     dismiss(page)
     stored = registry_feature(page, typed_name) or {
         "geometry": {"coordinates": []},

@@ -27,7 +27,7 @@ def main():
         check.log_in(page)
         page.wait_for_selector('[data-testid="map-canvas"]')
         check.to_list(page)
-        page.get_by_role("button", name="Agregar", exact=True).click()
+        check.start_a_place(page)
         page.get_by_label("Nombre", exact=True).fill(token + " pin")
         expect(page.get_by_label("Latitud", exact=True)).not_to_be_visible()
         expect(page.get_by_label("Teléfono", exact=True)).not_to_be_visible()
@@ -57,7 +57,7 @@ def main():
         assert saved["phone"] == "+56 9 1234 5678"
         assert saved["notes"] == "Información que debe conservarse"
         check.to_list(page)
-        page.get_by_role("button", name="Agregar", exact=True).click()
+        check.start_a_place(page)
         page.get_by_label("Nombre", exact=True).fill(token + " unlocated")
         check.save(page, failures, "asset awaiting location")
         assert check.registry_feature(page, token + " unlocated")["geometry"] is None

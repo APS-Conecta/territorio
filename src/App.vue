@@ -45,7 +45,6 @@
 					:sectorId="filter.sectorId ?? ''"
 					:extent="extent"
 					@select="selectAndPan"
-					@create="startNew"
 					@update:showRetired="toggleRetired"
 					@retry="loadRetired"
 					@update:sectorId="setMapSector" />
@@ -87,6 +86,21 @@
 						</NcActions>
 
 						<div v-show="pane === 'mapa'" class="territorio-topbar__actions">
+							<!-- «Agregar ▾»: «Lugar» places a new Place (#315); Línea and Área come with #319. -->
+							<NcActions menuName="Agregar" variant="primary" forceMenu>
+								<template #icon>
+									<NcIconSvgWrapper :path="mdiPlus" />
+								</template>
+								<NcActionButton @click="startNew">
+									Lugar
+								</NcActionButton>
+							</NcActions>
+							<div v-if="mapMode === 'placing'" class="territorio-placing">
+								<span class="territorio-placing__line" role="status">Haz clic en el mapa para ubicar el lugar.</span>
+								<NcButton variant="tertiary" @click="leaveMapMode">
+									Cancelar
+								</NcButton>
+							</div>
 							<DrawSectorButton
 								:isDrawing="mapMode === 'drawing'"
 								@drawSector="toggleDrawSector"
@@ -126,6 +140,7 @@
 							:selectedId="selectedId"
 							:draftGeometry="draftGeometry"
 							:draftEditable="draftEditable"
+							:draftPin="draftPin"
 							:draftColour="draft?.colour ?? null"
 							:draftSubcategoryId="draft?.subcategoryId ?? null"
 							:draftName="draft?.name ?? ''"
@@ -226,6 +241,7 @@
 		<!-- Record details and forms (#314): Detalles, and Historial once the record exists. -->
 		<NcAppSidebar
 			v-if="draft !== null"
+			ref="sidebar"
 			v-model:active="sidebarTab"
 			:name="draft.name"
 			@close="closeDraft">
@@ -295,7 +311,7 @@
 </template>
 
 <script>
-import { mdiChartBar, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiRuler, mdiTable } from '@mdi/js'
+import { mdiChartBar, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiPlus, mdiRuler, mdiTable } from '@mdi/js'
 import axios from '@nextcloud/axios'
 import { showError, showUndo } from '@nextcloud/dialogs/toast'
 import { emit } from '@nextcloud/event-bus'
@@ -331,7 +347,7 @@ import { analysisChips, analysisMapFeatures, analysisSummary, emptyAnalysisFilte
 import { messageFrom, safeError, warnError } from './api.js'
 import { viewTargetOf } from './assets.js'
 import { mergeInto } from './composables/useChanges.js'
-import { blankDraft, draftFrom, payload } from './draft.js'
+import { blankDraft, draftFrom, payload, placeGeometry } from './draft.js'
 import {
 	emptyFilter,
 	featureById,
@@ -415,7 +431,7 @@ export default {
 	},
 
 	setup() {
-		return { PANES, measureLine, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiRuler }
+		return { PANES, measureLine, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiPlus, mdiRuler }
 	},
 
 	data() {
@@ -664,6 +680,12 @@ export default {
 			const waiting = this.draft !== null && this.draft.geometry === null
 				&& (this.draft.id === null || this.editing)
 			return waiting ? this.draft : null
+		},
+
+		/** The new Place's geometry while it is placed, for the map's draggable pin (#315). */
+		draftPin() {
+			const placing = this.mapMode === 'placing' && this.waitingPlace?.id === null
+			return placing ? placeGeometry(this.waitingPlace) : null
 		},
 	},
 
@@ -1004,14 +1026,29 @@ export default {
 		},
 
 		/**
-		 * Esc leaves whichever map mode is on (#309).
+		 * Esc leaves whichever map mode is on (#309), except in a field of the
+		 * record form, where it belongs to that field (#315). The sidebar itself
+		 * takes focus when it opens, and Esc there still leaves.
 		 *
 		 * @param {KeyboardEvent} event the keydown
 		 */
 		leaveMapModeOnEscape(event) {
-			if (event.key === 'Escape' && this.mapMode !== null) {
-				this.setMapMode(null)
+			const field = event.target.closest('input, textarea')
+			const inForm = field !== null && (this.$refs.sidebar?.$el.contains(field) ?? false)
+			if (event.key === 'Escape' && this.mapMode !== null && !inForm) {
+				this.leaveMapMode()
 			}
+		},
+
+		/**
+		 * Esc or the hint's «Cancelar»: leaving placing drops a new Place's draft,
+		 * so nothing is created (#315); a saved one's «Editar» stays open.
+		 */
+		leaveMapMode() {
+			if (this.mapMode === 'placing' && this.draft?.id === null) {
+				this.closeDraft()
+			}
+			this.setMapMode(null)
 		},
 
 		prefetchBoundaryStreets() {
@@ -1444,7 +1481,6 @@ export default {
 			this.selectedId = null
 			this.error = ''
 			this.draft = { ...blankDraft(), subcategoryId: defaultSubcategoryId(this.taxonomy) }
-			this.openNavigation()
 		},
 
 		/**
@@ -1526,6 +1562,9 @@ export default {
 						)
 
 				this.mergeFeature(data)
+				if (isNew) {
+					showUndo('Guardado', () => this.retire(data.id))
+				}
 				// The cursor is deliberately NOT advanced here. Jumping it to our
 				// own Revision skips every change that landed between our last poll
 				// and this save — a colleague's edit at Revision 11 is lost for good
@@ -1620,11 +1659,18 @@ export default {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
-	pointer-events: auto;
+	// Wrapped on a narrow map, the strip spans the map's width: like the topbar, it
+	// lets clicks through to what is under its gaps («Capas») and its controls take them.
+	pointer-events: none;
+
+	> * {
+		pointer-events: auto;
+	}
 }
 
-// On the map's own surface, so the measured line reads over any tile.
-.territorio-measure {
+// On the map's own surface, so the measured line and the placing hint read over any tile.
+.territorio-measure,
+.territorio-placing {
 	display: flex;
 	align-items: center;
 	gap: 8px;

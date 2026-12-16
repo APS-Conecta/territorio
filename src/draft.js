@@ -7,7 +7,7 @@
  * only the taxonomy helpers it always consumed.
  *
  * `toNumber` moves with payload() — it is the Chilean decimal-comma rule the
- * server side of the contract never sees, and it had exactly one caller.
+ * server side of the contract never sees; placeGeometry() is its one caller.
  */
 import { isSectorSubcategory } from './taxonomy.js'
 
@@ -116,9 +116,6 @@ export function draftFrom(feature) {
  * @param taxonomy
  */
 export function payload(draft, taxonomy) {
-	const lat = toNumber(draft.lat)
-	const lon = toNumber(draft.lon)
-
 	// The URL addresses the record, so the body never says `id`: NC 34's
 	// dispatcher binds body parameters onto controller arguments by name,
 	// and an integer `id` colliding with the route's `string $id` is a
@@ -136,11 +133,22 @@ export function payload(draft, taxonomy) {
 		// so this guard governs the only copy that travels.
 		...(isSectorSubcategory(taxonomy, draft.subcategoryId) ? { limit } : {}),
 		// A drawn shape wins over the coordinate fields, which the form does
-		// not even show for one. GeoJSON orders positions [longitude,
-		// latitude] — the reverse of how they are said out loud, and of the
-		// form's field order.
-		geometry: draft.geometry ?? (lat === null || lon === null
-			? null
-			: { type: 'Point', coordinates: [lon, lat] }),
+		// not even show for one.
+		geometry: draft.geometry ?? placeGeometry(draft),
 	}
+}
+
+/**
+ * The geometry a draft's coordinate fields make, or null while either is empty
+ * or not a number: what saving sends, and where the new Place's pin stands (#315).
+ * GeoJSON orders positions [longitude, latitude] — the reverse of how they are
+ * said out loud, and of the form's field order.
+ *
+ * @param {{lat: string, lon: string}} draft the draft's coordinate fields
+ * @return {{type: string, coordinates: number[]}|null}
+ */
+export function placeGeometry(draft) {
+	const lat = toNumber(draft.lat)
+	const lon = toNumber(draft.lon)
+	return lat === null || lon === null ? null : { type: 'Point', coordinates: [lon, lat] }
 }

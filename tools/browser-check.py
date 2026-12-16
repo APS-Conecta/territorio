@@ -1336,6 +1336,18 @@ def save(page, failures, what):
         )
 
 
+def save_a_new_place(page, name, failures, lat=None, lon=None):
+    """Type a new Place's name and coordinate and save it; its form and its
+    «Guardado» toast stay open. `lat` and `lon` as in create_a_place()."""
+    to_list(page)
+    start_a_place(page)
+    form_field(page, "Nombre").fill(name)
+    open_optional_fields(page)
+    page.get_by_label("Latitud").fill(lat or f"-33.5{300 + NUDGE}")
+    page.get_by_label("Longitud").fill(lon or f"-70.5{300 + NUDGE}")
+    save(page, failures, "the Place")
+
+
 def create_a_place(page, name, failures, lat=None, lon=None):
     """The #2 criterion nobody ever exercised: create a record end to end.
 
@@ -1348,13 +1360,7 @@ def create_a_place(page, name, failures, lat=None, lon=None):
 
     `lat` and `lon` are typed as given; left out, they are the run's NUDGE spot.
     """
-    to_list(page)
-    page.get_by_role("button", name="Agregar", exact=True).click()
-    form_field(page, "Nombre").fill(name)
-    open_optional_fields(page)
-    page.get_by_label("Latitud").fill(lat or f"-33.5{300 + NUDGE}")
-    page.get_by_label("Longitud").fill(lon or f"-70.5{300 + NUDGE}")
-    save(page, failures, "the Place")
+    save_a_new_place(page, name, failures, lat, lon)
     # Closed, so the next check starts with the map at its full width.
     dismiss(page)
     page.wait_for_timeout(400)
@@ -1414,7 +1420,8 @@ def held_still(page, look):
 def dismiss(page):
     """Leave whatever is open: Escape for a dropdown or a mode, the pin card's
     and the toasts' close buttons (#316), then the sidebar's close button for a
-    record (#314)."""
+    record (#314). Esc on its own closes a new Place's form while placing (#315)."""
+    opened = page.locator(SIDEBAR).count() > 0
     page.keyboard.press("Escape")
     # A pin card that is already closing fades out before it leaves the page.
     close_each(page, page.locator(CARD_CLOSE))
@@ -1424,11 +1431,16 @@ def dismiss(page):
     close = page.locator(SIDEBAR_CLOSE)
     if close.count() > 0 and close.first.is_visible():
         close.first.click()
+    if opened:
         settles(page, lambda: page.locator(SIDEBAR).count() == 0, timeout=2_000)
-        # The map takes the sidebar's width back on a later frame and keeps its
-        # centre, so what it draws moves: wait until it is where the last look saw it.
-        drawn = page.locator(f".leaflet-map-pane, {OVERLAY_PATHS}")
-        held_still(page, lambda: drawn.evaluate_all(BOXES))
+        map_holds_still(page)
+
+
+def map_holds_still(page):
+    """The map takes or gives back the sidebar's width on a later frame and keeps
+    its centre, so what it draws moves: wait until it is where the last look saw it."""
+    drawn = page.locator(f".leaflet-map-pane, {OVERLAY_PATHS}")
+    held_still(page, lambda: drawn.evaluate_all(BOXES))
 
 
 def form_field(page, label):
@@ -1513,10 +1525,22 @@ def to_list(page):
         page.locator(".app-navigation-toggle").click()
 
 
-def _more(page, action):
-    """Choose `action` in the map's «Más ⋯» menu (#311), where Importar and Exportar live."""
-    page.get_by_role("button", name="Más", exact=True).click()
+def _more(page, action, menu="Más"):
+    """Choose `action` in one of the map's menus: «Más ⋯» (#311), where Importar and
+    Exportar live, or «Agregar ▾» (#315)."""
+    page.get_by_role("button", name=menu, exact=True).click()
     page.get_by_role("menuitem", name=action, exact=True).click()
+
+
+def start_a_place(page):
+    """«Agregar ▾» → «Lugar» (#315): placing, with the new Place's form in the sidebar.
+
+    A sidebar that opens takes focus once it has slid in, after the menu hands
+    focus back to «Agregar»: wait for that, so no later key or click races it."""
+    opened = page.locator(SIDEBAR).count() > 0
+    _more(page, "Lugar", menu="Agregar")
+    if not opened:
+        page.locator(f"{SIDEBAR}:focus-within").wait_for()
 
 
 def run(check, page, *args, **kwargs):
@@ -1883,7 +1907,7 @@ def a_save_that_lands_after_leaving_the_record_still_lists_it(page, failures):
     record, and one landing in the window would turn the bug green on some runs.
     """
     name = f"Guardado tardío {RUN}"
-    page.get_by_role("button", name="Agregar", exact=True).click()
+    start_a_place(page)
     form_field(page, "Nombre").fill(name)
     # Clear of this run's other typed records: create_a_place and the Cúmulo
     # pins sit at 300, the export pair at 600 and 700.
@@ -2003,7 +2027,7 @@ def clicking_places_the_coordinate(page, failures):
     selected it — the draft was replaced and the next save edited the cadastre.
     One Unidad Vecinal was renamed that way before this was fixed.
     """
-    page.get_by_role("button", name="Agregar", exact=True).click()
+    start_a_place(page)
     form_field(page, "Nombre").fill(f"Prueba de clic {RUN}")
 
     page.locator('[data-testid="map-canvas"]').click(
@@ -2336,6 +2360,204 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
         retire_the_runs_record(page, b)
 
 
+DRAFT_PIN = ".territorio-draft-pin"
+PLACING_HINT = "Haz clic en el mapa para ubicar el lugar."
+
+
+def agregar_places_a_place_on_the_map(page, errors, failures):
+    """#315: «Agregar ▾» → «Lugar» enters placing, and a map click drops a pin
+    before anything is saved; the coordinate the dragged pin is dropped on is what
+    the Registry holds; Esc or «Cancelar» after the click creates nothing; a new
+    Place's «Guardado» toast offers «Deshacer», which leaves it Retired; typed
+    coordinates still add a Place.
+
+    Centred on the run's Places first, so the records stay in «En esta vista».
+    """
+    centre_on_the_runs_places(page, failures)
+    canvas = page.locator('[data-testid="map-canvas"]')
+    sidebar, pin = page.locator(SIDEBAR), page.locator(DRAFT_PIN)
+    hint = page.get_by_text(PLACING_HINT, exact=True)
+    hint_cancel = page.locator(".territorio-placing").get_by_role(
+        "button", name="Cancelar", exact=True
+    )
+    undo = page.get_by_role("button", name=UNDO)
+    # An earlier check's toast goes first, so each count below is this check's own.
+    settles(page, lambda: undo.count() == 0, timeout=15_000)
+
+    def cursor():
+        return canvas.evaluate("(el) => getComputedStyle(el).cursor")
+
+    def place(name):
+        start_a_place(page)
+        form_field(page, "Nombre").fill(name)
+        # Where clicking_places_the_coordinate clicks: below the controls with the form open.
+        map_holds_still(page)
+        canvas.click(position={"x": MAP_CLEAR["x"] + 100, "y": 300})
+        if settles(page, lambda: pin.count() == 1, timeout=5_000):
+            return True
+        failures.append("a map click after «Agregar» → «Lugar» drew no pin (#315)")
+        dismiss(page)
+        return False
+
+    for way, leave in (
+        ("Esc", lambda: page.keyboard.press("Escape")),
+        ("«Cancelar»", hint_cancel.click),
+    ):
+        name = f"Lugar descartado {RUN}"
+        if not place(name):
+            return
+        if hint.count() != 1 or cursor() != "crosshair":
+            failures.append(
+                f"placing shows {hint.count()} «{PLACING_HINT}» and a {cursor()!r} cursor (#315)"
+            )
+        fields = ("Subcategoría", "Nombre", "Dirección (opcional)")
+        tops = [
+            sidebar.get_by_label(label, exact=True).bounding_box()["y"]
+            for label in fields
+        ]
+        if tops != sorted(tops):
+            failures.append(
+                f"the new Place's form does not open with {fields} in order: {tops} (#315)"
+            )
+        if registry_feature(page, name) is not None:
+            failures.append(f"{name!r} reached the Registry before «Guardar» (#315)")
+        leave()
+        if not settles(page, lambda: sidebar.count() == 0, timeout=5_000):
+            failures.append(
+                f"{way} after the click left the new Place's form open (#315)"
+            )
+            dismiss(page)
+        if pin.count() or hint.count() or cursor() == "crosshair":
+            failures.append(
+                f"{way} after the click left the pin, the hint or the crosshair (#315)"
+            )
+        if registry_feature(page, name) is not None:
+            failures.append(f"{way} after the click created {name!r} (#315)")
+
+    name = f"Lugar arrastrado {RUN}"
+    if not place(name):
+        return
+    # Esc in the record form belongs to its field: the new Place stays, placing too.
+    form_field(page, "Nombre").press("Escape")
+    painted(page)
+    if sidebar.count() == 0 or hint.count() == 0:
+        failures.append("Esc in «Nombre» dropped the new Place or left placing (#315)")
+    open_optional_fields(page)
+    lat, lon = form_field(page, "Latitud"), form_field(page, "Longitud")
+    clicked = float(lat.input_value()), float(lon.input_value())
+    box = pin.bounding_box()
+    centre = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(*centre)
+    page.mouse.down()
+    page.mouse.move(centre[0] + 40, centre[1] + 30, steps=8)
+    page.mouse.up()
+    if not settles(page, lambda: float(lat.input_value()) != clicked[0], timeout=5_000):
+        failures.append(
+            "dragging the new Place's pin left «Latitud» where the click put it (#315)"
+        )
+    dropped = float(lat.input_value()), float(lon.input_value())
+    # Dragged right and down: east and south of the click.
+    if not (dropped[1] > clicked[1] and dropped[0] < clicked[0]):
+        failures.append(
+            f"the pin dragged right and down went from {clicked} to {dropped} (#315)"
+        )
+
+    with refused_requests(page, errors, "**/apps/territorio/features", 500):
+        page.get_by_role("button", name="Guardar").click()
+        said = settles(
+            page,
+            lambda: sidebar.get_by_text("No se pudo guardar").count() > 0,
+            timeout=5_000,
+        )
+    if not said or undo.count() > 0:
+        failures.append(
+            f"a refused save said {said} and showed {undo.count()} «Deshacer» (#315)"
+        )
+
+    save(page, failures, "the dragged Place")
+    stored = registry_feature(page, name)
+    if stored is None:
+        failures.append(f"{name!r} is not in the Registry after «Guardar» (#315)")
+        return
+    lon_stored, lat_stored = stored["geometry"]["coordinates"]
+    if abs(lat_stored - dropped[0]) > 1e-7 or abs(lon_stored - dropped[1]) > 1e-7:
+        failures.append(
+            f"the Registry holds {name!r} at {(lat_stored, lon_stored)}, not where its pin was dropped, {dropped} (#315)"
+        )
+    if not settles(
+        page,
+        lambda: (
+            page.get_by_text("Guardado", exact=True).count() > 0 and undo.count() > 0
+        ),
+        timeout=5_000,
+    ):
+        failures.append("saving a new Place showed no «Guardado · Deshacer» (#315)")
+
+    url = f"**/apps/territorio/features/{stored['id']}"
+    with refused_requests(page, errors, url, 500):
+        undo.last.click()
+        said = settles(
+            page,
+            lambda: page.get_by_text("No se pudo retirar el registro.").count() > 0,
+            timeout=5_000,
+        )
+    if not said or (registry_feature(page, name) or {}).get("retired", True):
+        failures.append(
+            f"a refused «Deshacer» said {said} or retired {name!r} anyway (#315)"
+        )
+
+    # «Editar» places the saved Place: the hint's «Cancelar» keeps it open, and an edit's save has no toast.
+    sidebar.get_by_role("button", name="Editar", exact=True).click()
+    if not settles(page, lambda: hint.count() == 1, timeout=5_000) or pin.count() > 0:
+        failures.append(
+            f"«Editar» on {name!r} did not place it, or drew a new Place's pin (#315)"
+        )
+    hint_cancel.click()
+    if (
+        not settles(page, lambda: hint.count() == 0, timeout=5_000)
+        or sidebar.count() == 0
+    ):
+        failures.append(
+            f"the hint's «Cancelar» while editing {name!r} closed it or stayed placing (#315)"
+        )
+    with page.expect_response(
+        lambda response: response.url.endswith(f"/features/{stored['id']}/history")
+    ):
+        page.get_by_role("button", name="Guardar").click()
+    painted(page)
+    if undo.count() > 0:
+        failures.append(
+            "saving an edit showed «Deshacer»: only a new Feature's save offers it (#315)"
+        )
+    sidebar_retire(page).click()
+    settles(page, lambda: retired(page, name) is True, timeout=6_000)
+    dismiss(page)
+
+    typed_name, typed = (
+        f"Lugar tecleado {RUN}",
+        (f"-33.5{310 + NUDGE}", f"-70.5{310 + NUDGE}"),
+    )
+    save_a_new_place(page, typed_name, failures, *typed)
+    with page.expect_response(lambda response: response.request.method == "DELETE"):
+        undo.last.click()
+    dismiss(page)
+    stored = registry_feature(page, typed_name) or {
+        "geometry": {"coordinates": []},
+        "retired": False,
+    }
+    if [round(value, 7) for value in stored["geometry"]["coordinates"]] != [
+        float(typed[1]),
+        float(typed[0]),
+    ]:
+        failures.append(
+            f"{typed_name!r} typed at {typed} is stored at {stored['geometry']['coordinates']} (#315)"
+        )
+    if not stored["retired"]:
+        failures.append(
+            f"«Deshacer» after saving left {typed_name!r} live, not Retired (#315)"
+        )
+
+
 def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
     """#197: a vertex click is the drawing's, never the open Place's coordinate.
 
@@ -2350,7 +2572,7 @@ def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
     hidden = hide_divisions(page)
     draw = page.locator(".territorio-draw-sector__button")
     try:
-        page.get_by_role("button", name="Agregar", exact=True).click()
+        start_a_place(page)
         form_field(page, "Nombre").fill(f"Prueba de dibujo {RUN}")
         open_optional_fields(page)
         page.get_by_label("Latitud").fill(f"-33.5{300 + NUDGE}")
@@ -2387,11 +2609,10 @@ def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
         def drawing():
             return "Cancelar Dibujo" in draw.inner_text()
 
-        # «Agregar» sits in the list, which an open Place replaces.
         dismiss(page)
         draw.click()
         settles(page, drawing)
-        page.get_by_role("button", name="Agregar", exact=True).click()
+        start_a_place(page)
         if not settles(page, lambda: not drawing()):
             failures.append("«Agregar» while drawing left the drawing on")
         typed["Latitud"] = page.get_by_label("Latitud").input_value()
@@ -2402,15 +2623,12 @@ def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
         if not settles(page, lambda: not drawing()):
             failures.append("Esc did not leave drawing")
 
+        # Esc while placing drops the new Place's form with the mode (#315).
         dismiss(page)
-        page.get_by_role("button", name="Agregar", exact=True).click()
-        typed["Latitud"] = page.get_by_label("Latitud").input_value()
+        start_a_place(page)
         page.keyboard.press("Escape")
-        if placed_by_a_click():
-            failures.append(
-                "a map click after Esc placed the Place: Esc did not leave placing"
-            )
-        # Nothing is saved, as in clicking_places_the_coordinate.
+        if not settles(page, lambda: page.locator(SIDEBAR).count() == 0, timeout=5_000):
+            failures.append("Esc while placing left the new Place's form open (#315)")
         dismiss(page)
     finally:
         if "Cancelar Dibujo" in draw.inner_text():
@@ -2601,9 +2819,11 @@ def _click_a_pin(page, pin, what, failures):
         if pin.count() != 1:
             return False
         area, box = canvas.bounding_box(), pin.bounding_box()
-        # Clear of the topbar and the navigation's toggle (MAP_CLEAR), and inside the canvas.
+        # Below the topbar and the navigation's toggle (MAP_CLEAR's y), and inside the
+        # canvas: with a form in the sidebar, the pin a row click centred sits left of
+        # MAP_CLEAR's x, and the click itself still refuses a pin something covers.
         return box is not None and (
-            area["x"] + MAP_CLEAR["x"] <= box["x"]
+            area["x"] <= box["x"]
             and area["y"] + MAP_CLEAR["y"] <= box["y"]
             and box["x"] + box["width"] <= area["x"] + area["width"]
             and box["y"] + box["height"] <= area["y"] + area["height"]
@@ -2655,7 +2875,7 @@ def _a_pin_click_is_a_map_click_while_placing(page, failures):
         page.wait_for_timeout(1500)
         dismiss(page)
 
-        page.get_by_role("button", name="Agregar", exact=True).click()
+        start_a_place(page)
         form_field(page, "Nombre").fill(typed)
         if not _click_a_pin(
             page,
@@ -3541,7 +3761,7 @@ def an_import_keeps_lookalikes_apart(page, failures):
         failures.append("the «Posibles duplicados» view is still offered")
 
     to_list(page)
-    page.get_by_role("button", name="Agregar", exact=True).click()
+    start_a_place(page)
     form_field(page, "Nombre").fill(twin)
     open_optional_fields(page)
     page.get_by_label("Latitud").fill(str(lat))
@@ -3570,7 +3790,7 @@ def exports_ask_for_a_password_only_when_earned(page, failures):
     # "the file carries the phone" against a record without one would pass or
     # fail for reasons that have nothing to do with exporting.
     contact = f"Contacto Navegador {RUN}"
-    page.get_by_role("button", name="Agregar", exact=True).click()
+    start_a_place(page)
     form_field(page, "Nombre").fill(contact)
     open_optional_fields(page)
     page.get_by_label("Latitud").fill(f"-33.5{400 + NUDGE}")
@@ -3830,7 +4050,7 @@ def the_export_offers_the_live_set_with_retirados_on(page, failures):
     live = f"Exportable {RUN} Vivo"
     gone = f"Exportable {RUN} Retirado"
     for name, offset in ((gone, 600), (live, 700)):
-        page.get_by_role("button", name="Agregar", exact=True).click()
+        start_a_place(page)
         form_field(page, "Nombre").fill(name)
         open_optional_fields(page)
         page.get_by_label("Latitud").fill(f"-33.5{offset + NUDGE}")
@@ -5369,7 +5589,7 @@ def a_pin_says_what_kind_of_place_it_is(page, failures):
 
     name = f"CESFAM del Navegador {RUN}"
 
-    page.get_by_role("button", name="Agregar", exact=True).click()
+    start_a_place(page)
     form_field(page, "Nombre").fill(name)
     open_optional_fields(page)
     page.get_by_label("Latitud").fill(f"-33.5{340 + NUDGE}")
@@ -5507,7 +5727,7 @@ def _a_clustered_place(page, name, subcategory, offset, failures, quality=None):
     (`FeatureDetail.vue`, `v-if="hasCoordinates"`), so it is set last.
     """
     to_list(page)
-    page.get_by_role("button", name="Agregar", exact=True).click()
+    start_a_place(page)
     form_field(page, "Nombre").fill(name)
     open_optional_fields(page)
     page.get_by_label("Latitud").fill(f"-33.5{300 + NUDGE + offset}")
@@ -6454,7 +6674,7 @@ def a_record_opens_in_the_sidebar(page, errors, failures):
                 )
 
     # A new record: refused, it has no Historial, and once closed the list says why.
-    page.get_by_role("button", name="Agregar", exact=True).click()
+    start_a_place(page)
     form_field(page, "Nombre").fill(first)
     refused("**/apps/territorio/features", "new Place")
     if sidebar.locator(".territorio-history").count() > 0:
@@ -9123,8 +9343,7 @@ def _picker_options(page, typed):
     fixture.
     """
     to_list(page)
-    page.get_by_role("button", name="Agregar", exact=True).click()
-    page.wait_for_timeout(400)
+    start_a_place(page)
     # exact=True for the reason given in a_pin_says_what_kind_of_place_it_is():
     # #44's twelve «+» buttons are all named "Agregar subcategoría en «X»".
     field = page.get_by_label("Subcategoría", exact=True)
@@ -11532,6 +11751,7 @@ def main():
         run(the_zoom_controls_are_in_spanish, page, failures)
 
         run(clicking_places_the_coordinate, page, failures)
+        run(agregar_places_a_place_on_the_map, page, errors, failures)
         # Retires its own two Sectores, so the exact counts in search_narrows_everything hold.
         run(a_click_inside_a_sector_while_drawing_is_a_vertex, page, failures)
         run(a_cancelled_drawing_leaves_the_place_coordinate, page, failures)

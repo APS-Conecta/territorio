@@ -8,9 +8,6 @@
 					@click="$emit('update:showRetired', !showRetired)">
 					{{ showRetired ? 'Ver activos' : 'Ver retirados' }}
 				</NcButton>
-				<NcButton v-if="!showRetired" variant="primary" @click="$emit('create')">
-					Agregar
-				</NcButton>
 			</div>
 		</div>
 
@@ -156,7 +153,7 @@ export default {
 		extent: { type: Object, default: null },
 	},
 
-	emits: ['select', 'create', 'retry', 'update:showRetired', 'update:sectorId'],
+	emits: ['select', 'retry', 'update:showRetired', 'update:sectorId'],
 
 	setup() {
 		return { mdiChevronDown, mdiChevronRight }

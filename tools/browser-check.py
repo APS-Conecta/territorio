@@ -30,6 +30,7 @@ else. That took this from passing two runs in three to nine of nine.
 """
 
 import base64
+import datetime
 import html
 import io
 import itertools
@@ -175,6 +176,11 @@ CAPAS_REMOVE = ".territorio-capas__remove"
 CAPAS_INPUT = ".territorio-capas__input"
 
 
+def occ(*args):
+    """Run occ in the instance's Nextcloud container; the caller reads what it answered."""
+    return subprocess.run([*OCC, *args], capture_output=True, timeout=120, check=False)
+
+
 def dismiss_first_run_wizard():
     """Nextcloud's welcome modal intercepts every click, so nothing below works.
 
@@ -198,7 +204,7 @@ def dismiss_first_run_wizard():
         ["user:setting", USER, "firstrunwizard", "show", "0"],
     ):
         try:
-            subprocess.run([*OCC, *args], capture_output=True, timeout=120, check=False)
+            occ(*args)
         except (subprocess.SubprocessError, OSError):
             return
 
@@ -221,6 +227,21 @@ def _reload_map(page):
     """Reload the page and wait until the map canvas is drawn."""
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+
+
+def _web_write(page, method, path, data):
+    """Send `data` as JSON to `path` as the signed-in admin, through the web process.
+
+    `occ` cannot stand in for this: APCu is per-process, so a value occ writes
+    stays invisible to the web workers until they restart.
+    """
+    token = page.evaluate("() => document.head.dataset.requesttoken")
+    return page.request.fetch(
+        f"{BASE}{path}",
+        method=method,
+        data=json.dumps(data),
+        headers={"requesttoken": token, "content-type": "application/json"},
+    )
 
 
 def console_errors(page):
@@ -850,11 +871,8 @@ def the_map_opens_on_the_comuna_extent(page, tiles, failures):
     `the_instance_starts_without_a_comuna` insists on.
     """
     cut, name, (south, west), (north, east) = CONCEPCION
-    token = page.evaluate("() => document.head.dataset.requesttoken")
-    saved = page.request.put(
-        f"{BASE}/apps/territorio/settings/comuna",
-        data=json.dumps({"cut": cut, "name": name}),
-        headers={"requesttoken": token, "content-type": "application/json"},
+    saved = _web_write(
+        page, "PUT", "/apps/territorio/settings/comuna", {"cut": cut, "name": name}
     )
     if not saved.ok:
         failures.append(
@@ -1597,13 +1615,16 @@ def open_card(page, name, when, failures):
     return True
 
 
-def _say_whether_a_mode_was_on(page, name, failures):
+def _say_whether_a_mode_was_on(page, name, failures, pin=None):
     """Name the moving mode the passive measurement cannot see (#364): a redraw
     can replace the dragged pin while «Mover» is still armed, so the mark reads
     False with the mode on. Leave any mode with Esc and click the same pin again
-    — the card opening now says a mode was what the first click hit."""
+    — the card opening now says a mode was what the first click hit. `pin` is
+    the pin to click again, for the callers that draw several and target one."""
     page.keyboard.press("Escape")
-    if not _click_a_pin(page, page.locator(PIN), f"{name!r}'s pin after Esc", failures):
+    if not _click_a_pin(
+        page, pin or page.locator(PIN), f"{name!r}'s pin after Esc", failures
+    ):
         return
     opened = settles(page, lambda: card_names(page, name), timeout=6_000)
     failures.append(
@@ -1674,8 +1695,8 @@ def to_list(page):
 
 
 def _more(page, action, menu="Más"):
-    """Choose `action` in one of the map's menus: «Más ⋯» (#311), where Importar and
-    Exportar live, or «Agregar ▾» (#315)."""
+    """Choose `action` in one of the map's menus: «Más ⋯» (#311), where Importar, Exportar and
+    Imprimir live, or «Agregar ▾» (#315)."""
     page.get_by_role("button", name=menu, exact=True).click()
     page.get_by_role("menuitem", name=action, exact=True).click()
 
@@ -3004,6 +3025,403 @@ def medir_measures_in_the_browser(page, failures):
         if "Cancelar Dibujo" in draw.inner_text():
             draw.click()
         show_divisions(page, hidden)
+
+
+# The papers «Imprimir» offers (#323), portrait, in PostScript points: Carta and Legal
+# are ANSI 8.5 × 11 in and 8.5 × 14 in, A4 is ISO 216's 210 × 297 mm.
+PRINT_PAPERS = {"Carta": (612, 792), "Legal": (612, 1008), "A4": (595.28, 841.89)}
+# What of the sheet takes print: the paper less the 10 mm margin PrintForm's `@page` sets.
+PRINT_MARGIN_PT = 10 / 25.4 * 72
+# What «Imprimir» prints on paper, each of which must fit inside the margin.
+PRINT_PARTS = {
+    "title": ".territorio-print__title",
+    "establishment": ".territorio-print__establishment",
+    "legend": ".territorio-print__legend",
+    "scale bar": ".leaflet-control-scale",
+    "north arrow": ".territorio-print__north",
+    "date": ".territorio-print__date",
+    "OpenStreetMap credit": ".leaflet-control-attribution",
+}
+# What paper must not show: Nextcloud's header, the floating controls, the pin card,
+# the navigation and the sidebar.
+PRINT_HIDDEN = (
+    "#header",
+    ".territorio-topbar",
+    ".leaflet-control-zoom",
+    ".territorio-locate",
+    ".territorio-capas-control",
+    ".territorio-card",
+    ".app-navigation",
+    SIDEBAR,
+)
+# Stands in for the browser's print dialog, which a headless browser cannot show.
+PRINT_RECORDER = "window.print = () => { window.__territorioPrinted = (window.__territorioPrinted || 0) + 1 }"
+# A browser's print layout runs no ResizeObserver and fires no window resize, which
+# Leaflet's own `trackResize` answers: while `window.__territorioPrintLayout` is set,
+# neither reaches the page.
+PRINT_LAYOUT_ONLY = """
+window.ResizeObserver = class extends window.ResizeObserver {
+    constructor(callback) {
+        super((...args) => {
+            if (!window.__territorioPrintLayout) {
+                callback(...args)
+            }
+        })
+    }
+}
+window.addEventListener('resize', (event) => {
+    if (window.__territorioPrintLayout) {
+        event.stopImmediatePropagation()
+    }
+}, true)
+"""
+# The [lat, lng] at the centre of the map on screen.
+SCREEN_CENTRE = """() => {
+    const map = document.querySelector('.leaflet-container')
+    const centre = window.__territorioMap.containerPointToLatLng([map.clientWidth / 2, map.clientHeight / 2])
+    return [centre.lat, centre.lng]
+}"""
+# Whether a `.leaflet-tile-loaded` box holds each corner of the map, 2 px in, and how
+# far in px [lat, lng] lies from the map's centre, to a hundredth of a px: Leaflet pans
+# by whole px, and the projection's round trip adds floating-point noise below that.
+VIEW_ON_THE_MAP = """([lat, lng]) => {
+    const map = document.querySelector('.leaflet-container')
+    const box = map.getBoundingClientRect()
+    const tiles = [...document.querySelectorAll('.leaflet-tile-loaded')].map((tile) => tile.getBoundingClientRect())
+    const corners = [[box.left + 2, box.top + 2], [box.right - 2, box.top + 2], [box.left + 2, box.bottom - 2], [box.right - 2, box.bottom - 2]]
+    const at = window.__territorioMap.latLngToContainerPoint([lat, lng])
+    return {
+        covered: corners.map(([x, y]) => tiles.some((tile) => tile.left <= x && x <= tile.right && tile.top <= y && y <= tile.bottom)),
+        off: Math.round(100 * Math.max(Math.abs(at.x - map.clientWidth / 2), Math.abs(at.y - map.clientHeight / 2))) / 100,
+    }
+}"""
+
+
+def _pdf_sheets(pdf):
+    """How many pages a PDF Chromium wrote holds, and its first page's (width, height) in points."""
+    box = re.search(rb"/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]", pdf)
+    return len(re.findall(rb"/Type\s*/Page\b", pdf)), box and (
+        float(box[1]),
+        float(box[2]),
+    )
+
+
+def _fits(page, selector, failures, what):
+    """Whether the one element `selector` matches shows inside the viewport."""
+    shown = page.locator(selector)
+    if shown.count() != 1 or not shown.is_visible():
+        failures.append(f"«Imprimir» on {what}: {selector} is not shown once")
+        return
+    left, top, right, bottom = shown.evaluate_all(BOXES)[0]
+    size = page.viewport_size
+    # The emulated window is the sheet rounded to whole pixels; the sheet itself is
+    # fractional (calc(11in - 2 * 10mm)), so a part at the sheet's own edge can lie
+    # a fraction of a pixel past the window. One pixel of room measures the sheet,
+    # not the window.
+    if left < 0 or top < 0 or right > size["width"] + 1 or bottom > size["height"] + 1:
+        failures.append(f"«Imprimir» on {what}: {selector} lies outside the sheet")
+
+
+def _on_paper(page):
+    """What «Imprimir» puts on paper, read under print media emulation."""
+    return {
+        "title": page.locator(PRINT_PARTS["title"]).inner_text().strip(),
+        "establishment": page.locator(PRINT_PARTS["establishment"])
+        .inner_text()
+        .strip(),
+        "date": page.locator(PRINT_PARTS["date"]).inner_text().strip(),
+        "legend": [
+            (
+                row.inner_text().strip(),
+                _hex_of(
+                    row.locator(".territorio-print__swatch").evaluate(
+                        "(el) => getComputedStyle(el).backgroundColor"
+                    )
+                ),
+            )
+            for row in page.locator(f"{PRINT_PARTS['legend']} li").all()
+        ],
+    }
+
+
+def _shows_the_view(page, centre, what, failures, tiled=True):
+    """Whether the map lies around `centre`, the [lat, lng] the screen centred: at its
+    centre within 1 px and, when `tiled`, each corner on a loaded tile."""
+    view = page.evaluate(VIEW_ON_THE_MAP, centre)
+    if tiled and not all(view["covered"]):
+        failures.append(
+            f"{what}: a corner of the map has no .leaflet-tile-loaded under it ({view['covered']})"
+        )
+    if view["off"] > 1:
+        failures.append(
+            f"{what}: the screen's centre lies {view['off']:.1f} px from the map's centre"
+        )
+
+
+def _press_imprimir(page, presses, failures):
+    """Press the form's «Imprimir» as a browser's print layout meets it: no
+    ResizeObserver or window resize from just before the press until the print
+    pass ends. Answers the [lat, lng] the screen centred, or None."""
+    page.evaluate("window.__territorioPrintLayout = true")
+    centre = page.evaluate(SCREEN_CENTRE)
+    page.locator(SIDEBAR).get_by_role("button", name="Imprimir", exact=True).click()
+    if not settles(
+        page, lambda: page.evaluate("window.__territorioPrinted") == presses
+    ):
+        failures.append("the form's «Imprimir» did not ask the browser to print")
+        page.evaluate("window.__territorioPrintLayout = false")
+        return None
+    return centre
+
+
+def _a_sheet_of(page, what, size, wanted, failures, centre=None):
+    """One paper and orientation: one sheet of `size` points, each part on it and
+    printing `wanted`, and nothing of PRINT_HIDDEN. With `centre`, the press
+    _press_imprimir answered for: the sheet shows the screen's view around it, and
+    `afterprint` fits the screen around it again."""
+    width, height = size
+    shown = page.viewport_size
+    page.set_viewport_size(
+        {
+            "width": round((width - 2 * PRINT_MARGIN_PT) * 96 / 72),
+            "height": round((height - 2 * PRINT_MARGIN_PT) * 96 / 72),
+        }
+    )
+    page.emulate_media(media="print")
+    try:
+        for selector in PRINT_PARTS.values():
+            _fits(page, selector, failures, what)
+        if _on_paper(page) != wanted:
+            failures.append(
+                f"«Imprimir» on {what} printed {_on_paper(page)}, not {wanted}"
+            )
+        for selector in PRINT_HIDDEN:
+            found = page.locator(selector)
+            if found.count() == 0:
+                failures.append(
+                    f"«Imprimir»: {selector} matched nothing, so its absence proves nothing"
+                )
+            elif any(found.nth(i).is_visible() for i in range(found.count())):
+                failures.append(f"«Imprimir» on {what}: {selector} shows on paper")
+        if centre is not None:
+            _shows_the_view(page, centre, f"«Imprimir» on {what}", failures)
+    finally:
+        page.emulate_media(media="screen")
+        page.set_viewport_size(shown)
+        if centre is not None:
+            page.evaluate(
+                "window.dispatchEvent(new Event('afterprint')); window.__territorioPrintLayout = false"
+            )
+    if centre is not None:
+        # The screen's tiles load after `afterprint`, so only the centre is read.
+        _shows_the_view(
+            page, centre, f"the screen after printing {what}", failures, tiled=False
+        )
+    sheets, box = _pdf_sheets(page.pdf(prefer_css_page_size=True))
+    if sheets != 1 or box is None or max(abs(box[0] - width), abs(box[1] - height)) > 1:
+        failures.append(
+            f"«Imprimir» on {what}: {sheets} sheets of {box}, not one of {size}"
+        )
+
+
+def imprimir_fits_one_sheet(page, failures):
+    """#323: «Más ⋯» › «Imprimir» opens its form in the sidebar, from Tabla onto the
+    map and over an open record, which comes back when it closes. On Carta, Legal and
+    A4, in both orientations, the title, the instance's theming name, the legend of
+    the territorial divisions and Categories «Capas» shows, the scale bar, the north
+    arrow and the date fit one sheet of that size, and no floating control, pin
+    card, navigation or sidebar prints; the form's `@page` size leaves with it. The
+    form's «Imprimir», on Carta horizontal and on A4 vertical, prints the screen's
+    view: the map fills the sheet around the screen's centre, with no
+    ResizeObserver run, as in a browser's print layout.
+
+    The sheet count and size come from Chromium's own PDF of the page (its `@page`
+    size); where each part lies, from print media emulation in a viewport the size
+    of the sheet less its margin. The legend's expected entries and their colours
+    come from the taxonomy the page was served, less what «Capas» hid.
+    """
+    establishment = f"Cesfam de Ensayo de Impresión {RUN}"
+    title, place = f"Plano de prueba {RUN}", f"Plaza del Navegador {RUN}"
+    sidebar = page.locator(SIDEBAR)
+    note = sidebar.get_by_text("Incluye leyenda, escala, norte y fecha.", exact=True)
+    furniture = page.locator(".territorio-print")
+    paper_only = page.locator(f".territorio-print, {PRINT_PARTS['scale bar']}")
+    left_out = None
+    named = _web_write(
+        page,
+        "POST",
+        "/apps/theming/ajax/updateStylesheet",
+        {"setting": "name", "value": establishment},
+    )
+    if not named.ok:
+        failures.append(f"setting the theming name answered {named.status}")
+        return
+    page.add_init_script(PRINT_RECORDER)
+    page.add_init_script(PRINT_LAYOUT_ONLY)
+    try:
+        _reload_map(page)
+        taxonomy = _served_taxonomy(page)
+        divisions = [
+            s["label"]
+            for c in taxonomy
+            if c["slug"] == DIVISIONS_SLUG
+            for s in c["subcategories"]
+        ]
+        tree = [c for c in taxonomy if c["slug"] != DIVISIONS_SLUG]
+        neutral = _frontend_colour("DEFAULT_SECTOR_COLOUR")
+        left_out = next((c["label"] for c in tree if c["subcategories"]), None)
+        if left_out is None:
+            failures.append(
+                "«Imprimir»: the page was served no Category «Capas» can hide"
+            )
+            return
+        toggle_layer(page, "Sector")
+        toggle_layer(page, left_out)
+        wanted = {
+            "title": title,
+            "establishment": establishment,
+            "date": datetime.date.today().strftime("%d-%m-%Y"),
+            "legend": [(label, neutral) for label in divisions if label != "Sector"]
+            + [
+                (c["label"], c["color"].lower()) for c in tree if c["label"] != left_out
+            ],
+        }
+        centre_on_the_runs_places(page, failures)
+        page.evaluate(LEAFLET_MAP_FINDER)
+        page.evaluate(VIEW_RECORDER)
+        open_row(page, place)
+        # «Editar» on a Place enters placing (its draft waits for a coordinate), and
+        # there a pin click belongs to the map (#196). The hint's «Cancelar» leaves
+        # the mode and keeps a saved record's «Editar» open (App.vue's leaveMapMode)
+        # — the card this step needs opens with no mode on, and the form the closing
+        # step brings back is the one «Editar» left.
+        page.locator(".territorio-placing").get_by_role(
+            "button", name="Cancelar", exact=True
+        ).click()
+        canvas = page.locator('[data-testid="map-canvas"]')
+        pin = page.locator(f"{PIN}.territorio-pin__dot--selected")
+
+        def landed():
+            area, box = canvas.bounding_box(), pin.bounding_box()
+            # Leaflet's panBy does not stop a running flyTo, whose next frame would put
+            # the pin back: the flight has landed once the map sits at its last moveend.
+            return (
+                box is not None
+                and abs(box["x"] + box["width"] / 2 - area["x"] - area["width"] / 2) < 2
+                and page.evaluate(
+                    """view => {
+                        if (view === null) {
+                            return false
+                        }
+                        const map = window.__territorioMap
+                        const middle = map.latLngToContainerPoint([
+                            (view.south + view.north) / 2,
+                            (view.west + view.east) / 2,
+                        ])
+                        return view.zoom === map.getZoom()
+                            && middle.distanceTo(map.getSize().divideBy(2)) < 2
+                    }""",
+                    _last_view(page),
+                )
+            )
+
+        # The row flies the map to centre its pin, which with the form open is left of
+        # where a click reaches it (MAP_CLEAR): pan it to the middle of that band.
+        if not settles(page, landed, timeout=6_000):
+            failures.append(f"opening {place!r}'s row did not land the map on its pin")
+            return
+        page.evaluate(
+            "dx => window.__territorioMap.panBy([dx, 0], { animate: false })",
+            -MAP_CLEAR["x"] / 2,
+        )
+        if not _click_a_pin(page, pin, f"{place!r}'s pin", failures):
+            return
+        after_click = _pin_click_state(page)
+        if not settles(page, lambda: card_names(page, place)):
+            # The same measured state open_card carries (#364): this is the one
+            # pin-click settle that kept its own copy of the line, and the run
+            # it failed in had no way to say why.
+            failures.append(
+                f"a click on {place!r}'s pin opened no pin card: "
+                f"right after the click {after_click!r}, "
+                f"at the deadline {_pin_click_state(page)!r}"
+            )
+            _say_whether_a_mode_was_on(page, place, failures, pin)
+            return
+        _pane(page, "Tabla")
+        try:
+            _more(page, "Imprimir")
+        except PlaywrightTimeout:
+            failures.append("«Más ⋯» offers no «Imprimir»")
+            return
+        if not settles(page, note.is_visible):
+            failures.append(
+                "«Imprimir» opened no form with «Incluye leyenda, escala, norte y fecha.»"
+            )
+            return
+        if page.locator(PANE_ACTIVE).inner_text().strip() != "Mapa":
+            failures.append(
+                "«Imprimir» from Tabla did not bring back the map it prints"
+            )
+        if any(paper_only.nth(i).is_visible() for i in range(paper_only.count())):
+            failures.append(
+                "«Imprimir»'s header, footer, north arrow or scale bar shows on screen"
+            )
+        if not page.evaluate(LEAFLET_MAP_FINDER):
+            failures.append(
+                "«Imprimir»: the check could not reach the page's Leaflet map"
+            )
+            return
+        sidebar.get_by_label("Título").fill(title)
+        presses = 0
+        for paper, (short, long) in PRINT_PAPERS.items():
+            for orientation, size in (
+                ("Horizontal", (long, short)),
+                ("Vertical", (short, long)),
+            ):
+                for label in (paper, orientation):
+                    sidebar.locator(".checkbox-radio-switch").filter(
+                        has_text=label
+                    ).locator(".checkbox-radio-switch__text").click()
+                    settles(page, sidebar.get_by_role("radio", name=label).is_checked)
+                centre = None
+                if (paper, orientation) in (
+                    ("Carta", "Horizontal"),
+                    ("A4", "Vertical"),
+                ):
+                    presses += 1
+                    centre = _press_imprimir(page, presses, failures)
+                _a_sheet_of(
+                    page,
+                    f"{paper} {orientation.lower()}",
+                    size,
+                    wanted,
+                    failures,
+                    centre,
+                )
+        page.locator(SIDEBAR_CLOSE).first.click()
+        if not settles(
+            page,
+            lambda: form_field(page, "Nombre").count() == 1 and furniture.count() == 0,
+        ):
+            failures.append(
+                f"closing «Imprimir» did not bring back {place!r} or left its header and footer"
+            )
+        elif form_field(page, "Nombre").input_value() != place:
+            failures.append(
+                f"closing «Imprimir» brought back {form_field(page, 'Nombre').input_value()!r}, not {place!r}"
+            )
+        # The last sheet was A4 vertical; with the form closed its `@page` goes, and
+        # Chromium prints on its own default, Carta vertical.
+        _, box = _pdf_sheets(page.pdf(prefer_css_page_size=True))
+        if box != PRINT_PAPERS["Carta"]:
+            failures.append(f"closing «Imprimir» left its `@page` size: {box}")
+    finally:
+        dismiss(page)
+        if left_out is not None:
+            toggle_layer(page, left_out)
+        show_divisions(page, ["Sector"])
+        _web_write(page, "POST", "/apps/theming/ajax/undoChanges", {"setting": "name"})
 
 
 def _click_a_pin(page, pin, what, failures):
@@ -5527,12 +5945,7 @@ def occ_import_names_the_formats_it_takes(failures):
     is what it was written from: the criterion is that a person typing `--help`
     is told, and only the command can say what it prints.
     """
-    printed = subprocess.run(
-        [*OCC, "territorio:import", "--help"],
-        capture_output=True,
-        timeout=120,
-        check=False,
-    )
+    printed = occ("territorio:import", "--help")
     if printed.returncode != 0:
         skip(
             "occ territorio:import --help did not run, so the formats it names are unchecked"
@@ -7437,18 +7850,24 @@ def _served_categories(page):
     Lower-cased once, here, because `getComputedStyle` always answers in lower
     case and a clinic typing `#B3261E` into the colour input is the same colour.
     """
-    tree = page.evaluate(
-        """() => {
+    return {
+        category["slug"]: category["color"].lower()
+        for category in _served_taxonomy(page)
+        if category["slug"] != DIVISIONS_SLUG
+    }
+
+
+def _served_taxonomy(page):
+    """The taxonomy the page was rendered with, or [] (see `_served_categories`)."""
+    return (
+        page.evaluate(
+            """() => {
             const element = document.getElementById('initial-state-territorio-taxonomy')
             return element === null ? null : JSON.parse(atob(element.value))
         }""",
+        )
+        or []
     )
-
-    return {
-        category["slug"]: category["color"].lower()
-        for category in tree or []
-        if category["slug"] != DIVISIONS_SLUG
-    }
 
 
 def _hex_of(painted):
@@ -11964,6 +12383,7 @@ def main():
         occ_import_names_the_formats_it_takes(failures)
         run(the_list_holds_what_is_in_view, page, failures)
         run(a_long_list_renders_as_it_scrolls, page, failures)
+        run(imprimir_fits_one_sheet, page, failures)
         # Last of all: it leaves the Comuna chosen, which nothing in the app can unchoose,
         # and its two live Places join the bounds the map opens on.
         run(the_map_opens_on_the_comuna_extent, page, tiles, failures)

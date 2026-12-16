@@ -74,6 +74,16 @@ export function isSubcategoryVisible(filter, subcategoryId) {
 }
 
 /**
+ * Whether a Category shows in «Capas»: any of its Subcategories is shown, or it has none.
+ *
+ * @param {object} filter what «Capas» and the search narrow
+ * @param {object} category a Category of the taxonomy tree
+ */
+export function isCategoryVisible(filter, category) {
+	return categoryState(filter, category) !== 'none'
+}
+
+/**
  *
  * @param filter
  * @param subcategoryId

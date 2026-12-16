@@ -28,7 +28,7 @@
 				<NcCheckboxRadioSwitch
 					v-for="{ category, total } in categories"
 					:key="`category-${category.id}`"
-					:modelValue="categoryState(filter, category) !== 'none'"
+					:modelValue="isCategoryVisible(filter, category)"
 					:indeterminate="categoryState(filter, category) === 'some'"
 					@update:modelValue="$emit('toggleCategory', category)">
 					{{ category.label }}
@@ -53,7 +53,7 @@ import L from 'leaflet'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
-import { categoryState, countsFor, isSubcategoryVisible } from '../filters.js'
+import { categoryState, countsFor, isCategoryVisible, isSubcategoryVisible } from '../filters.js'
 import { isDivision, treeOf } from '../taxonomy.js'
 
 /**
@@ -114,6 +114,7 @@ export default {
 
 	methods: {
 		categoryState,
+		isCategoryVisible,
 		isSubcategoryVisible,
 
 		editCategories() {

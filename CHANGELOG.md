@@ -18,6 +18,10 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
   Nombre and Dirección. Esc or «Cancelar» leaves with nothing created, and typed coordinates still
   place it. Saving a new Feature shows «Guardado · Deshacer», Nextcloud's undo toast from
   `@nextcloud/dialogs`, and Deshacer retires it (#315).
+- «Imprimir» in «Más ⋯» opens its form in the sidebar: Título, Papel (Carta, Legal or A4) and
+  Orientación. The browser prints the map on one sheet of that paper, sized by CSS `@page`, with
+  the title, the instance's theming name, a legend of the Categories and territorial divisions
+  «Capas» shows, a scale bar, a north arrow and the date; nothing goes to the server (#323).
 
 ### Changed
 

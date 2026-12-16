@@ -2443,6 +2443,8 @@ def agregar_places_a_place_on_the_map(page, errors, failures):
                 f"{way} after the click left the new Place's form open (#315)"
             )
             dismiss(page)
+            # Closing the form keeps placing on; the hint's «Cancelar» ends it before the next Place.
+            close_each(page, hint_cancel)
         if pin.count() or hint.count() or cursor() == "crosshair":
             failures.append(
                 f"{way} after the click left the pin, the hint or the crosshair (#315)"

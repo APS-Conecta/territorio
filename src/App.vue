@@ -451,6 +451,12 @@ export default {
 			movingId: null,
 			// How many moves each Place has had, by id: moveTo drops an answer a newer move overtook (#317).
 			moves: {},
+			// The Places whose move is in flight. While one is, the change feed cannot
+			// hold anything newer about it than this browser already does — the
+			// optimistic coordinate — so poll() skips the feed's re-delivery of the
+			// stored state, which would otherwise revert the pin mid-move and redraw
+			// it as one «Mover» never armed (#359).
+			movesInFlight: new Set(),
 			// «Medir»'s GeoJSON, null before its first click (#322).
 			measured: null,
 			drawingBoundary: 'sector',
@@ -811,7 +817,16 @@ export default {
 					{ params: { since: this.revision } },
 				)
 				this.revision = data.revision
-				data.features.forEach((incoming) => this.mergeFeature(incoming))
+				data.features.forEach((incoming) => {
+					// A record whose move is in flight: the feed's copy is the stored
+					// state this browser moved past optimistically, and re-delivering it
+					// would revert the pin mid-move — the redraw leaves a pin «Mover»
+					// never armed, and the drag dies with no PUT (#359). Our own answer
+					// is the fresher truth; the next poll takes whatever the feed has then.
+					if (!this.movesInFlight.has(incoming.id)) {
+						this.mergeFeature(incoming)
+					}
+				})
 				this.pollFailed = false
 			} catch (exception) {
 				// One line per outage, not one every five seconds — a clinic that
@@ -1372,6 +1387,7 @@ export default {
 		async moveTo(id, coordinates) {
 			const move = (this.moves[id] ?? 0) + 1
 			this.moves[id] = move
+			this.movesInFlight.add(id)
 			const place = featureById(this.features, this.retiredFeatures, id)
 			const moved = { ...place, geometry: { type: 'Point', coordinates } }
 			this.mergeFeature(moved)
@@ -1397,6 +1413,12 @@ export default {
 				this.mergeFeature(place)
 				showError(await messageFrom(exception, 'No se pudo mover el registro.'))
 				return false
+			} finally {
+				// Unmark only while this move is still the newest: a move that overtook
+				// this one has marked the Place again and owns the unmark.
+				if (this.moves[id] === move) {
+					this.movesInFlight.delete(id)
+				}
 			}
 		},
 

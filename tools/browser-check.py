@@ -156,6 +156,15 @@ TABLA_COLUMNS = ".territorio-tabla__columns"
 # and the map pane it takes its width from.
 SIDEBAR = ".app-sidebar"
 SIDEBAR_CLOSE = ".app-sidebar__close"
+# The pin card a click on a Feature opens (#316), and its close button.
+CARD = ".leaflet-popup.territorio-card"
+CARD_CLOSE = f"{CARD} .leaflet-popup-close-button"
+# Nextcloud's own buttons, in the person's language: a dialog's or a toast's close, and
+# the undo on a toast (@nextcloud/dialogs).
+CLOSE = re.compile("Cerrar|Close")
+UNDO = re.compile(r"^(Deshacer|Undo)$")
+# Geoman's handles on the vertices of an editable Zone.
+VERTEX_HANDLES = ".leaflet-marker-pane .marker-icon"
 MAP_PANE = ".territorio-map-container"
 
 # The Capas panel's own rename affordance (#41): the pencil per row, and the
@@ -1373,10 +1382,33 @@ def click_layer(page, label):
 BOXES = "els => els.map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom] })"
 
 
+def close_each(page, close):
+    """Click `close` until nothing it matches is left. What it closes may also
+    leave on its own between the count and the click, so a click that finds
+    nothing to press is no failure."""
+
+    def none_left():
+        if close.count() == 0:
+            return True
+        try:
+            close.first.click(timeout=1_000)
+        except PlaywrightTimeout:
+            pass
+        return close.count() == 0
+
+    settles(page, none_left, timeout=6_000)
+
+
 def dismiss(page):
-    """Leave whatever is open: Escape for a dropdown or a mode, then the
-    sidebar's close button for a record (#314)."""
+    """Leave whatever is open: Escape for a dropdown or a mode, the pin card's
+    and the toasts' close buttons (#316), then the sidebar's close button for a
+    record (#314)."""
     page.keyboard.press("Escape")
+    # A pin card that is already closing fades out before it leaves the page.
+    close_each(page, page.locator(CARD_CLOSE))
+    # A toast leaves the page as its close button is clicked, so the next one is first;
+    # an undo toast also leaves on its own timer.
+    close_each(page, page.get_by_role("alert").get_by_role("button", name=CLOSE))
     close = page.locator(SIDEBAR_CLOSE)
     if close.count() > 0 and close.first.is_visible():
         close.first.click()
@@ -1396,6 +1428,39 @@ def dismiss(page):
 def form_field(page, label):
     """A field of the record form, in the sidebar: the list's «Ordenar» beside it offers «Nombre (A-Z)»."""
     return page.locator(SIDEBAR).get_by_label(label)
+
+
+def sidebar_retire(page):
+    """The sidebar's «Retirar»: one click retires, with no confirm step (#316)."""
+    return page.locator(SIDEBAR).get_by_role("button", name="Retirar", exact=True)
+
+
+def card_name(page):
+    """The open pin card's name, which opens its record in the sidebar (#316)."""
+    return page.locator(f"{CARD} .territorio-card__name")
+
+
+def card_names(page, name):
+    """Whether the open pin card is `name`'s."""
+    return card_name(page).count() == 1 and card_name(page).inner_text().strip() == name
+
+
+def open_from_card(page):
+    """Open the pin card's record in the sidebar through its name; whether the sidebar opened."""
+    if not settles(page, lambda: card_name(page).count() > 0, timeout=6_000):
+        return False
+    card_name(page).first.click()
+    return settles(page, lambda: page.locator(SIDEBAR).count() > 0, timeout=6_000)
+
+
+def toast(page, text):
+    """Nextcloud's toasts that say `text` (@nextcloud/dialogs)."""
+    return page.get_by_role("alert").filter(has_text=text)
+
+
+def retired(page, name):
+    """Whether the Registry holds `name` Retired; None if it holds no such record."""
+    return (registry_feature(page, name) or {}).get("retired")
 
 
 def open_history(page):
@@ -1423,9 +1488,7 @@ def to_list(page):
     # A dialog left open (an import that was only read, say) swallows every click.
     dialog = page.get_by_role("dialog")
     if dialog.count() > 0:
-        dialog.first.get_by_role(
-            "button", name=re.compile("Cerrar|Close")
-        ).first.click()
+        dialog.first.get_by_role("button", name=CLOSE).first.click()
         page.wait_for_timeout(300)
     if page.locator(".territorio-fullscreen-view").count() > 0:
         _pane(page, "Mapa")
@@ -1457,8 +1520,8 @@ def open_optional_fields(page):
 
 
 def edit(page):
-    """Open the open record's form: «Editar» on the inspection card, if that is what is shown."""
-    button = page.get_by_role("button", name="Editar", exact=True)
+    """Open the open record's form: the sidebar's «Editar», if that is what is shown."""
+    button = page.locator(SIDEBAR).get_by_role("button", name="Editar", exact=True)
     if button.count() > 0 and button.first.is_visible():
         button.first.click()
         page.wait_for_timeout(300)
@@ -1734,7 +1797,7 @@ def _draw(page, name, failures, colour, save_it):
 
     # A new record is editable without «Editar»: the map has only App's word for
     # it, so a Sector drawn a moment ago must already have its handles (#195).
-    if page.locator(".leaflet-marker-pane .marker-icon").count() == 0:
+    if page.locator(VERTEX_HANDLES).count() == 0:
         failures.append("a Sector drawn a moment ago has no draggable vertices (#195)")
 
     form_field(page, "Nombre").fill(name)
@@ -2108,6 +2171,7 @@ def clicking_places_the_coordinate(page, failures):
             )
             return
         page.mouse.click(spot["x"], spot["y"])
+        open_from_card(page)
         title = page.locator(".territorio-detail__place-title")
 
         def shown():
@@ -2125,9 +2189,14 @@ def clicking_places_the_coordinate(page, failures):
 
 
 def _a_click_opens(page, point, name, when, failures):
-    """Click a point on the map and say whether it opened the named record."""
+    """Click a point on the map and say whether it opened the named record, with
+    «Editar» and «Retirar» on its pin card (#316)."""
     page.mouse.click(*point)
-    if not settles(
+    for label in ("Editar", "Retirar"):
+        button = page.locator(CARD).get_by_role("button", name=label, exact=True)
+        if not settles(page, lambda button=button: button.count() == 1, timeout=6_000):
+            failures.append(f"the pin card of {name!r} {when} lacks «{label}» (#316)")
+    if not open_from_card(page) or not settles(
         page, lambda: page.locator(".territorio-history").count() > 0, timeout=6_000
     ):
         failures.append(f"a click on {name!r} {when} opened nothing")
@@ -2159,7 +2228,7 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
     dismiss(page)
 
     draw = page.locator(".territorio-draw-sector__button")
-    handles = page.locator(".leaflet-marker-pane .marker-icon:not(.cursor-marker)")
+    handles = page.locator(f"{VERTEX_HANDLES}:not(.cursor-marker)")
     try:
         # Read before arming: Geoman adds its own working path to the overlay pane.
         path = _only_shape(page, a).first
@@ -2551,7 +2620,7 @@ def _a_pin_click_is_a_map_click_while_placing(page, failures):
 
     A Leaflet Marker does not bubble its click to the map, so a pin opened its own
     record instead and the typed draft was replaced with no word said. The same pin
-    with no record open still opens it.
+    with no record open opens its pin card (#316).
     """
     plaza, typed = f"Plaza del Navegador {RUN}", f"Prueba de clic {RUN}"
     stored = registry_feature(page, plaza)
@@ -2610,14 +2679,10 @@ def _a_pin_click_is_a_map_click_while_placing(page, failures):
         # Cancelled, never saved: closing the sidebar drops the new record's draft.
         dismiss(page)
 
-        # With the list showing, the same pin opens its record exactly as before.
+        # With the list showing, the same pin opens its pin card (#316).
         if _click_a_pin(
             page, page.locator(PIN), f"{plaza!r}'s pin with no record open", failures
-        ) and not settles(
-            page,
-            lambda: title.count() > 0 and title.first.inner_text().strip() == plaza,
-            timeout=6_000,
-        ):
+        ) and not settles(page, lambda: card_names(page, plaza), timeout=6_000):
             failures.append(
                 f"a click on {plaza!r}'s pin with no record open did not open its card"
             )
@@ -2671,7 +2736,12 @@ def a_pin_opens_its_record_while_a_place_card_is_open(page, failures):
         ):
             return
 
-        if not settles(
+        if not settles(page, lambda: card_names(page, names[1]), timeout=6_000):
+            failures.append(
+                f"a click on {names[1]!r}'s pin with {names[0]!r}'s read-only card open did not "
+                f"open its pin card (#316)"
+            )
+        elif not open_from_card(page) or not settles(
             page,
             lambda: title.count() > 0 and title.first.inner_text().strip() == names[1],
             timeout=6_000,
@@ -2717,6 +2787,239 @@ def the_assignment_is_shown_and_not_editable(page, failures):
         if page.get_by_role("textbox", name=label, exact=True).count() > 0:
             failures.append(f"{label} is an editable field, which ADR-0008 forbids")
 
+    dismiss(page)
+
+
+def _card_about(page, stored):
+    """What a pin card's second line says of `stored`, read from the served taxonomy
+    and the Registry: Category · Subcategory · Sector, «sin asignar» with no live Sector."""
+    category, subcategory = next(
+        (category["label"], subcategory["label"])
+        for category in served_taxonomy(page)
+        for subcategory in category["subcategories"]
+        if subcategory["id"] == stored["subcategoryId"]
+    )
+    sector = next(
+        (
+            feature["name"]
+            for feature in registry_features(page)
+            if feature["id"] == stored["sectorId"] and not feature["retired"]
+        ),
+        "sin asignar",
+    )
+    return f"{category} · {subcategory} · {sector}"
+
+
+def _retirar_retires_and_deshacer_restores(page, name, where, failures):
+    """After «Retirar» on `where`: a «Retirado» toast, `name` Retired in the Registry and
+    its pin gone, with no second click; then «Deshacer» brings both back (#316)."""
+    said = toast(page, "Retirado").filter(has=page.get_by_role("button", name=UNDO))
+    if not settles(page, lambda: said.count() == 1, timeout=6_000):
+        failures.append(
+            f"«Retirar» on {where} showed {said.count()} «Retirado» toasts with «Deshacer», not 1 (#316)"
+        )
+        return False
+    if not settles(
+        page,
+        lambda: (
+            retired(page, name) is True
+            and page.locator(PIN).count() == 0
+            and page.locator(CARD).count() == 0
+        ),
+        timeout=6_000,
+    ):
+        failures.append(
+            f"«Retirar» on {where} did not retire {name!r} at once: the Registry says "
+            f"retired={retired(page, name)!r}, {page.locator(PIN).count()} pins and "
+            f"{page.locator(CARD).count()} pin cards are drawn (#316)"
+        )
+        return False
+
+    said.get_by_role("button", name=UNDO).click()
+    if not settles(
+        page,
+        lambda: retired(page, name) is False and page.locator(PIN).count() == 1,
+        timeout=6_000,
+    ):
+        failures.append(
+            f"«Deshacer» after «Retirar» on {where} did not bring {name!r} back: the Registry "
+            f"says retired={retired(page, name)!r} and {page.locator(PIN).count()} pins are drawn (#316)"
+        )
+        return False
+    return True
+
+
+def a_pin_card_retires_and_deshacer_restores(page, errors, failures):
+    """#316: a Place's pin card says what it is, its name opens the sidebar, its
+    «Editar» opens the Place's form, and «Retirar» on the card or in the sidebar
+    retires at once, with «Deshacer» to bring it back. Each step is read back from
+    the Registry.
+
+    A refused retire leaves the Place live and a refused restore leaves it
+    Retired, each saying so in a toast. The Place ends Retired.
+    """
+    name = f"Tarjeta {RUN}"
+    create_a_place(page, name, failures, lon=f"-70.5{340 + NUDGE}")
+    stored = registry_feature(page, name)
+    if stored is None:
+        failures.append(
+            f"{name!r} is not in the Registry, so the pin card checks could not run"
+        )
+        return
+
+    url = f"**/apps/territorio/features/{stored['id']}"
+    card = page.locator(CARD)
+    retire = card.get_by_role("button", name="Retirar", exact=True)
+    title = page.locator(".territorio-detail__place-title")
+
+    def open_card(when):
+        if not _click_a_pin(
+            page, page.locator(PIN), f"{name!r}'s pin {when}", failures
+        ):
+            return False
+        if not settles(page, lambda: card_names(page, name), timeout=6_000):
+            failures.append(
+                f"a click on {name!r}'s pin {when} opened no pin card (#316)"
+            )
+            return False
+        return True
+
+    def refused(route, button, said, what):
+        with refused_requests(page, errors, route, 500, body="{}"):
+            button.click()
+            if not settles(page, lambda: toast(page, said).count() > 0, timeout=6_000):
+                failures.append(f"a refused {what} said nothing (#316)")
+
+    _only_on_the_map(page, name)
+    try:
+        if not open_card("with nothing open"):
+            return
+        about = card.locator(".territorio-card__about").inner_text().strip()
+        expected = _card_about(page, stored)
+        if about != expected:
+            failures.append(
+                f"{name!r}'s pin card says {about!r}, not {expected!r} (#316)"
+            )
+
+        retire.click()
+        if not _retirar_retires_and_deshacer_restores(
+            page, name, "the pin card", failures
+        ):
+            return
+
+        if not open_card("after «Deshacer»"):
+            return
+        if not open_from_card(page) or not settles(
+            page,
+            lambda: title.count() == 1 and title.inner_text().strip() == name,
+            timeout=6_000,
+        ):
+            failures.append(
+                f"the name on {name!r}'s pin card did not open it in the sidebar (#316)"
+            )
+            return
+        sidebar_retire(page).click()
+        if not _retirar_retires_and_deshacer_restores(
+            page, name, "the sidebar", failures
+        ):
+            return
+
+        if not open_card("after the sidebar's «Deshacer»"):
+            return
+        card.get_by_role("button", name="Editar", exact=True).click()
+        # Latitud first: the read-only sidebar has no field, and a field read waits for one.
+        if not settles(
+            page,
+            lambda: (
+                page.get_by_label("Latitud").count() > 0
+                and form_field(page, "Nombre").input_value().strip() == name
+            ),
+            timeout=6_000,
+        ):
+            failures.append(
+                f"«Editar» on {name!r}'s pin card did not open its form (#316)"
+            )
+            return
+        dismiss(page)
+
+        if not open_card("with deleting refused"):
+            return
+        refused(url, retire, "No se pudo retirar el registro.", "«Retirar»")
+        if retired(page, name) is not False or page.locator(PIN).count() != 1:
+            failures.append(f"a refused «Retirar» took {name!r} off the map (#316)")
+            return
+
+        retire.click()
+        undo = toast(page, "Retirado").get_by_role("button", name=UNDO)
+        if not settles(page, lambda: undo.count() == 1, timeout=6_000):
+            failures.append(
+                f"«Retirar» on {name!r}'s pin card showed {undo.count()} «Deshacer», not 1 (#316)"
+            )
+            return
+        refused(
+            f"{url}/restore",
+            undo,
+            "No se pudo restaurar el registro.",
+            "«Deshacer»",
+        )
+        if retired(page, name) is not True:
+            failures.append(f"a refused «Deshacer» brought {name!r} back (#316)")
+    finally:
+        dismiss(page)
+        _whole_map(page)
+
+
+def _a_unidad_vecinal_card_offers_no_edits(page, uv, failures):
+    """#316: a Unidad Vecinal's pin card offers neither «Editar» nor «Retirar», and
+    its sidebar no «Editar», so the Zone gets no vertex to drag.
+
+    Opened with Enter, the keyboard's way in (makeOperable): drawn with no fill, the
+    Zone is a hairline a pointer barely hits. «Centrar» in the same sidebar bar
+    is what says the bar was drawn before «Editar» is counted.
+    """
+    to_list(page)
+    path = _only_shape(page, uv)
+    if path.count() == 0:
+        failures.append(
+            f"{uv!r} is not drawn, so its pin card could not be opened (#316)"
+        )
+        return
+    path.first.focus()
+    page.keyboard.press("Enter")
+    if not settles(page, lambda: card_names(page, uv), timeout=6_000):
+        failures.append(f"Enter on {uv!r} opened no pin card (#316)")
+        return
+    offered = [
+        label
+        for label in ("Editar", "Retirar")
+        if page.locator(CARD).get_by_role("button", name=label, exact=True).count() > 0
+    ]
+    if offered:
+        failures.append(
+            f"{uv!r}'s pin card offers {offered}: the clinic only reads a Unidad Vecinal (#316)"
+        )
+
+    if not open_from_card(page):
+        failures.append(
+            f"the name on {uv!r}'s pin card did not open the sidebar (#316)"
+        )
+        return
+    bar = page.locator(SIDEBAR)
+    if not settles(
+        page,
+        lambda: bar.get_by_role("button", name="Centrar", exact=True).count() > 0,
+        timeout=6_000,
+    ):
+        failures.append(
+            f"{uv!r}'s sidebar drew no action bar to look for «Editar» in (#316)"
+        )
+    elif (
+        bar.get_by_role("button", name="Editar", exact=True).count() > 0
+        or page.locator(VERTEX_HANDLES).count() > 0
+    ):
+        failures.append(
+            f"{uv!r}'s sidebar offers «Editar», or its Zone has vertices to drag (#316)"
+        )
     dismiss(page)
 
 
@@ -2773,7 +3076,7 @@ def a_pin_opens_a_record_while_the_retired_list_is_shown(page, failures):
         return
 
     largest(shape).click(force=True)
-    if not settles(
+    if not open_from_card(page) or not settles(
         page, lambda: page.locator(".territorio-detail").count() > 0, timeout=6_000
     ):
         failures.append(
@@ -3386,13 +3689,11 @@ def retire_the_runs_record(page, name):
     open_row(page, name)
     page.wait_for_timeout(1200)
 
-    # Two clicks: retiring asks first, because nothing else in this app does.
-    ask = page.get_by_role("button", name="Retirar del mapa")
-    if ask.count() > 0:
-        ask.first.click()
-        page.wait_for_timeout(400)
-        page.get_by_role("button", name="Retirar", exact=True).first.click()
-        page.wait_for_timeout(1500)
+    # One click: «Deshacer» on the toast is the way back, not a confirm step (#316).
+    retire = sidebar_retire(page)
+    if retire.count() > 0:
+        retire.first.click()
+        settles(page, lambda: retired(page, name) is True, timeout=6_000)
 
     dismiss(page)
 
@@ -5554,7 +5855,7 @@ def a_sector_can_be_reached_and_opened_with_the_keyboard(page, failures):
         )
 
     page.keyboard.press("Enter")
-    if not settles(
+    if not open_from_card(page) or not settles(
         page, lambda: page.locator(".territorio-detail").count() > 0, timeout=6_000
     ):
         failures.append(
@@ -5698,7 +5999,7 @@ def a_dragged_vertex_stays_with_its_own_record(page, failures):
     open_row(page, sector)
     page.wait_for_timeout(1200)
 
-    handles = page.locator(".leaflet-marker-pane .marker-icon")
+    handles = page.locator(VERTEX_HANDLES)
     if handles.count() == 0:
         failures.append(
             "the open Sector had no draggable vertex, so nothing was dragged"
@@ -5984,7 +6285,7 @@ def cancelling_a_dragged_sector_restores_its_shape(page, failures):
         dismiss(page)
         return
 
-    handles = page.locator(".leaflet-marker-pane .marker-icon")
+    handles = page.locator(VERTEX_HANDLES)
     page.locator(".territorio-detail__actions").get_by_role(
         "button", name="Cancelar", exact=True
     ).click()
@@ -6021,7 +6322,7 @@ def a_read_only_sector_has_no_vertex_handles(page, failures):
 
     rows_holding(page, name).first.click()
     page.wait_for_timeout(1200)
-    handles = page.locator(".leaflet-marker-pane .marker-icon")
+    handles = page.locator(VERTEX_HANDLES)
     if handles.count() > 0:
         failures.append(
             "a Sector shown in the read-only card has draggable vertices (#195)"
@@ -6157,6 +6458,7 @@ def a_division_renders_as_a_division(page, failures):
     _the_list_draws_a_ring_and_the_form_offers_a_colour(page, uv, sector, failures)
     _ground_stays_ground_while_it_is_open(page, uv, failures)
     _the_chart_excludes_territorial_divisions(page, failures)
+    _a_unidad_vecinal_card_offers_no_edits(page, uv, failures)
 
     retire_the_runs_record(page, uv)
 
@@ -7154,7 +7456,7 @@ def _contrast(front, back):
     thing it could not name was a destructive control painted in a colour that
     is not a foreground colour: Nextcloud's `--color-error` is #FFE7E7, the pale
     tint an error BANNER is filled with, and `--color-error-text` (#8A0000) is
-    the readable one. Written as `--color-error`, «Retirar del mapa» came out
+    the readable one. Written as `--color-error`, «Retirar» came out
     near-white on white — a ratio of 1.06 — and every assertion in this file
     passed, because they all ask where the button is and none what it looks like.
     """
@@ -7176,7 +7478,7 @@ def _contrast(front, back):
 
 
 def _the_destructive_action_is_legible(page, failures):
-    """#35 criterion 2: «Retirar del mapa» reads as a destructive outline.
+    """#35 criterion 2: «Retirar» reads as a destructive outline.
 
     Measured rather than looked at, because looking at it is what nearly did not
     happen. Both the text and the border are asserted against the bar's own
@@ -7212,7 +7514,7 @@ def _the_destructive_action_is_legible(page, failures):
         ratio = _contrast(colour, painted["bar"])
         if ratio < 4.5:
             failures.append(
-                f"«Retirar del mapa»'s {what} is {colour} on {painted['bar']} — a contrast of "
+                f"«Retirar»'s {what} is {colour} on {painted['bar']} — a contrast of "
                 f"{ratio:.2f}:1, under the 4.5:1 it needs to be seen at all (#35)",
             )
 
@@ -7224,13 +7526,13 @@ def _the_destructive_action_is_legible(page, failures):
         )
     if "rgba(0, 0, 0, 0)" not in painted["retireFill"]:
         failures.append(
-            f"«Retirar del mapa» is filled with {painted['retireFill']} — it is meant to be an "
+            f"«Retirar» is filled with {painted['retireFill']} — it is meant to be an "
             "outline beside the filled Guardar, not a second filled button (#35)",
         )
 
 
 def the_retire_control_is_reachable_without_scrolling(page, failures):
-    """#35: «Retirar del mapa» is inside the viewport, whatever the sidebar holds.
+    """#35: «Retirar» is inside the viewport, whatever the sidebar holds.
 
     Reported as "there is no button that allows deletion". The button was there
     the whole time, 721px below the bottom of a 620px screen — which is the one
@@ -7301,7 +7603,7 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
             open_row(page, name)
             page.wait_for_timeout(1200)
 
-            control = page.get_by_role("button", name="Retirar del mapa")
+            control = sidebar_retire(page)
             if not settles(
                 page, lambda control=control: control.count() > 0, timeout=5_000
             ):
@@ -7313,12 +7615,10 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
 
             box = control.first.bounding_box()
             if box is None:
-                failures.append(
-                    f"«Retirar del mapa» is not rendered for {name!r} (#35)"
-                )
+                failures.append(f"«Retirar» is not rendered for {name!r} (#35)")
             elif box["y"] + box["height"] > height:
                 failures.append(
-                    f"«Retirar del mapa» ends {round(box['y'] + box['height'])}px down a "
+                    f"«Retirar» ends {round(box['y'] + box['height'])}px down a "
                     f"{height}px screen for {name!r} — below the fold (#35)",
                 )
 
@@ -7344,7 +7644,7 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
                 if sidebar.count() == 0:
                     failures.append(
                         f"no Detalles tab to scroll for {name!r} at {width}x{height}, so "
-                        "nothing measured whether «Retirar del mapa» stays put (#35)",
+                        "nothing measured whether «Retirar» stays put (#35)",
                     )
                     dismiss(page)
                     continue
@@ -7387,7 +7687,7 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
                         or stuck["y"] + stuck["height"] > frame["y"] + frame["height"]
                     ):
                         failures.append(
-                            f"«Retirar del mapa» scrolled away with the form for {name!r} at "
+                            f"«Retirar» scrolled away with the form for {name!r} at "
                             f"{width}x{height} ({where}) — the action group is not stuck (#35)",
                         )
                     elif (width, height) == (1362, 620):
@@ -8657,7 +8957,7 @@ def _remove_in_capas(page, row, what, failures, confirm=True):
     branch adds below it.
 
     The two-step is not incidental here — it IS a criterion. ADR-0016 says
-    removing asks first, in the same inline shape retiring a record uses and
+    removing asks first, in two inline steps and
     never a `confirm()`, so a panel that acted on the first click is a failure
     even when it removes the right thing. `confirm=False` answers «Cancelar»
     instead, which is how the other half of that criterion gets proved: asking
@@ -8676,7 +8976,7 @@ def _remove_in_capas(page, row, what, failures, confirm=True):
     if not settles(page, lambda: question.count() > 0, timeout=4_000):
         failures.append(
             f"the remove control on {what} acted on the first click without asking — ADR-0016 "
-            f"says removing asks first, in the two-step inline shape retiring a record uses",
+            f"says removing asks first, in two inline steps",
         )
         return False
 
@@ -10913,6 +11213,7 @@ def main():
         run(a_cancelled_drawing_leaves_the_place_coordinate, page, failures)
         run(medir_measures_in_the_browser, page, failures)
         run(a_pin_opens_its_record_while_a_place_card_is_open, page, failures)
+        run(a_pin_card_retires_and_deshacer_restores, page, errors, failures)
         run(the_assignment_is_shown_and_not_editable, page, failures)
         run(search_narrows_everything, page, failures)
         run(an_import_keeps_lookalikes_apart, page, failures)

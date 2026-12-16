@@ -33,6 +33,12 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
   close button replaces «← Volver a la lista» and gives the map its full width. `NcAppSidebar`
   ships `@vueuse/components` and `linkifyjs`; `js/territorio-main.js` goes from 1,793,527 to
   1,901,185 bytes (#314).
+- A click on a Feature opens its card on the map: its name, Category · Subcategory · Sector, and
+  «Editar» and «Retirar». The name or «Editar» opens the sidebar. «Retirar», on the card or in the
+  sidebar, retires at once with no confirm step and shows «Retirado» with «Deshacer», which
+  restores the record. A Unidad Vecinal's card has no «Editar» or «Retirar», and its sidebar no
+  «Editar», so it cannot be reshaped. The toast is `@nextcloud/dialogs`; `js/territorio-main.js`
+  goes from 1,914,562 to 2,224,098 bytes (#316).
 
 ### Removed
 

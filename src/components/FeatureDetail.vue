@@ -8,8 +8,7 @@
 			"first" is only above the fold until somebody scrolls.
 
 			Inside the form on purpose: Guardar stays a real `type="submit"`, which is
-			the thing that was broken for eight slices, and the confirm step keeps
-			working exactly as it did beside it.
+			the thing that was broken for eight slices.
 		-->
 		<div v-if="!retired" class="territorio-detail__actions">
 			<!-- `type`, not `native-type`. In @nextcloud/vue 9 `type` IS the native
@@ -29,7 +28,8 @@
 				</NcButton>
 			</template>
 			<template v-else>
-				<NcButton variant="primary" @click="$emit('update:editing', true)">
+				<!-- None for a Unidad Vecinal: the clinic reads it from the cadastre and never reshapes it (#316). -->
+				<NcButton v-if="!isUnidadVecinal" variant="primary" @click="$emit('update:editing', true)">
 					Editar
 				</NcButton>
 				<NcButton variant="tertiary" @click="$emit('center')">
@@ -37,33 +37,15 @@
 				</NcButton>
 			</template>
 
-			<!-- Two-step, inline. Never a browser confirm(): it blocks the page, and
-			     there is nothing irreversible to warn about anyway — retiring keeps
-			     the record and its history (ADR-0005). The two steps matter more now
-			     that the destructive button sits beside the primary one, so they stay
-			     exactly as they were. Nothing to retire until the record exists. -->
-			<template v-if="draft.id !== null">
-				<NcButton
-					v-if="!confirmingRetire"
-					class="territorio-detail__retire"
-					variant="tertiary"
-					@click="confirmingRetire = true">
-					Retirar del mapa
-				</NcButton>
-
-				<template v-else>
-					<p class="territorio-detail__hint territorio-detail__confirm">
-						Se retira del mapa y de la lista. No se borra: conserva su historial y
-						se puede restaurar.
-					</p>
-					<NcButton variant="error" @click="$emit('retire')">
-						Retirar
-					</NcButton>
-					<NcButton variant="tertiary" @click="confirmingRetire = false">
-						Cancelar
-					</NcButton>
-				</template>
-			</template>
+			<!-- One click, no confirm step: «Deshacer» on the toast brings the record back (ADR-0005, #316).
+			     Nothing to retire until the record exists. -->
+			<NcButton
+				v-if="draft.id !== null"
+				class="territorio-detail__retire"
+				variant="tertiary"
+				@click="$emit('retire')">
+				Retirar
+			</NcButton>
 		</div>
 
 		<NcNoteCard v-if="error" type="error">
@@ -248,6 +230,7 @@ import {
 	divisionsOf,
 	indexSubcategories,
 	isSectorSubcategory,
+	isUnidadVecinalSubcategory,
 	subcategoryOptions,
 	treeOf,
 } from '../taxonomy.js'
@@ -279,12 +262,6 @@ export default {
 	},
 
 	emits: ['save', 'retire', 'center', 'update:editing'],
-
-	data() {
-		return {
-			confirmingRetire: false,
-		}
-	},
 
 	computed: {
 		subcategories() {
@@ -326,6 +303,10 @@ export default {
 		 */
 		isSector() {
 			return isSectorSubcategory(this.taxonomy, this.draft.subcategoryId)
+		},
+
+		isUnidadVecinal() {
+			return isUnidadVecinalSubcategory(this.taxonomy, this.draft.subcategoryId)
 		},
 
 		/** What the record's Sector is called, or that it is in none. */
@@ -384,12 +365,6 @@ export default {
 
 		hasCoordinates() {
 			return String(this.draft.lat).trim() !== '' && String(this.draft.lon).trim() !== ''
-		},
-	},
-
-	watch: {
-		'draft.id': function() {
-			this.confirmingRetire = false
 		},
 	},
 
@@ -510,21 +485,6 @@ export default {
 .territorio-detail__actions .territorio-detail__retire {
 	border-color: var(--color-error-text);
 	color: var(--color-error-text);
-}
-
-/*
- * Its own row, so the promise reads as a sentence rather than as a label
- * squeezed between two buttons. The gap already separates the rows, so it drops
- * the hint's bottom margin.
- *
- * Selected through the group for the same reason the retire button is: the
- * paragraph carries `territorio-detail__hint` too, and under `scoped` a bare
- * class ties with it on specificity — `.territorio-detail__hint` is declared
- * after this rule and would win the tie, leaving `margin-bottom: 0` dead.
- */
-.territorio-detail__actions .territorio-detail__confirm {
-	flex-basis: 100%;
-	margin-bottom: 0;
 }
 
 .territorio-detail__hint {

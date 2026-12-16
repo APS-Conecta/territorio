@@ -54,9 +54,9 @@
 
 		<NcAppContent>
 			<ErrorBoundary>
-				<div class="territorio-app-viewport">
+				<div class="territorio-app-viewport" :style="{ '--territorio-topbar-clearance': topbarClearance }">
 					<!-- Top floating Omnibox bar and action controls (Google Maps command strip) -->
-					<div class="territorio-topbar">
+					<div ref="topbar" class="territorio-topbar">
 						<OmniboxControl
 							:modelValue="omniboxQuery"
 							:assets="searchable"
@@ -130,7 +130,6 @@
 							:draftSubcategoryId="draft?.subcategoryId ?? null"
 							:draftName="draft?.name ?? ''"
 							:mode="mapMode"
-							@select="select"
 							@mapClick="placeDraft"
 							@draw="startBoundary"
 							@reshape="reshapeDraft"
@@ -146,6 +145,22 @@
 									@toggleCategory="onToggleCategory"
 									@toggleDivision="onToggleSubcategory"
 									@editCategories="showTaxonomyDrawer = true" />
+							</template>
+							<template #card="{ feature, close }">
+								<NcButton variant="tertiary" class="territorio-card__name" @click="close(); select(feature.id)">
+									{{ feature.name }}
+								</NcButton>
+								<p class="territorio-card__about">
+									{{ cardAbout(feature) }}
+								</p>
+								<div v-if="!isUnidadVecinal(feature)" class="territorio-card__actions">
+									<NcButton @click="close(); editFromCard(feature.id)">
+										Editar
+									</NcButton>
+									<NcButton @click="retire(feature.id)">
+										Retirar
+									</NcButton>
+								</div>
 							</template>
 						</TerritorioMap>
 					</div>
@@ -221,7 +236,7 @@
 					</template>
 					<NcNoteCard v-if="selectedIsRetired" type="warning" class="territorio-restore-card">
 						Este registro está retirado: no aparece en el mapa ni en la lista de activos.
-						<NcButton class="territorio-restore" variant="primary" @click="restore">
+						<NcButton class="territorio-restore" variant="primary" @click="restore(draft.id)">
 							Restaurar
 						</NcButton>
 					</NcNoteCard>
@@ -236,7 +251,7 @@
 						:retired="selectedIsRetired"
 						@update:editing="setEditing"
 						@save="save"
-						@retire="retire"
+						@retire="retire(draft.id)"
 						@center="centerSelected" />
 				</NcAppSidebarTab>
 				<NcAppSidebarTab
@@ -277,6 +292,7 @@
 <script>
 import { mdiChartBar, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiRuler, mdiTable } from '@mdi/js'
 import axios from '@nextcloud/axios'
+import { showError, showUndo } from '@nextcloud/dialogs/toast'
 import { emit } from '@nextcloud/event-bus'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
@@ -323,6 +339,7 @@ import {
 } from './filters.js'
 import { measureLine } from './measure.js'
 import { prefetchStreets } from './streets.js'
+import { rowsFor } from './tabla.js'
 import {
 	boundsOfRecords,
 	customAreaSubcategoryId,
@@ -330,8 +347,8 @@ import {
 	defaultSubcategoryId,
 	divisionsOf,
 	indexSubcategories,
+	isUnidadVecinalSubcategory,
 	sectorSubcategoryId,
-	UNIDAD_VECINAL_SLUG,
 } from './taxonomy.js'
 
 /**
@@ -410,6 +427,8 @@ export default {
 			mapAnalysisFilter: null,
 			// What the map shows, for the list of the Features in view (#313).
 			extent: null,
+			// How far the topbar reaches over the map, as measured; null until then.
+			topbarClearance: null,
 			// Which pane fills the main area. Named `pane`, not `view`, because
 			// View is the glossary's word for the whole personal on-screen state —
 			// of which this is one part, alongside the filter above.
@@ -601,7 +620,7 @@ export default {
 		 * one name apart, and it has nothing to do with what is on screen.
 		 */
 		unidadesVecinales() {
-			return this.divisions.filter((feature) => this.subcategories.get(feature.subcategoryId)?.slug === UNIDAD_VECINAL_SLUG)
+			return this.divisions.filter((feature) => this.isUnidadVecinal(feature))
 		},
 
 		divisions() {
@@ -663,10 +682,18 @@ export default {
 		this.prefetchBoundaryStreets()
 		document.addEventListener('visibilitychange', this.onVisibilityChange)
 		document.addEventListener('keydown', this.leaveMapModeOnEscape)
+		// The topbar wraps onto a second row when the sidebar narrows the map, so the
+		// pin card pans clear of its measured height: its offset, the box, and as much air.
+		this.topbarObserver = new ResizeObserver(() => {
+			const topbar = this.$refs.topbar
+			this.topbarClearance = `${2 * topbar.offsetTop + topbar.offsetHeight}px`
+		})
+		this.topbarObserver.observe(this.$refs.topbar)
 	},
 
 	beforeUnmount() {
 		clearTimeout(this.searchTimer)
+		this.topbarObserver.disconnect()
 		this.stopPolling()
 		document.removeEventListener('visibilitychange', this.onVisibilityChange)
 		document.removeEventListener('keydown', this.leaveMapModeOnEscape)
@@ -845,6 +872,19 @@ export default {
 			} else {
 				this.select(this.selectedId)
 			}
+		},
+
+		/**
+		 * The pin card's «Editar» (#316): open the record, then its form. The
+		 * draft.id watcher clears edit mode when another record opens, so the flag
+		 * is set once that watcher has run.
+		 *
+		 * @param {number} id the Feature the pin card shows
+		 */
+		async editFromCard(id) {
+			this.select(id)
+			await this.$nextTick()
+			this.editing = true
 		},
 
 		async selectAndPan(id) {
@@ -1027,15 +1067,19 @@ export default {
 			}
 		},
 
-		/** Retiring keeps the record; it only leaves the live set (ADR-0005). */
-		async retire() {
-			const id = this.draft.id
+		/**
+		 * Retiring keeps the record; it only leaves the live set (ADR-0005), and
+		 * «Deshacer» on the toast restores it (#316).
+		 *
+		 * @param {number} id the record's id
+		 */
+		async retire(id) {
 			try {
 				const { data } = await axios.delete(generateUrl(`/apps/territorio/features/${id}`))
 				this.mergeFeature(data)
-				this.closeDraft()
+				showUndo('Retirado', () => this.restore(id))
 			} catch (exception) {
-				this.error = await messageFrom(exception, 'No se pudo retirar el registro.')
+				showError(await messageFrom(exception, 'No se pudo retirar el registro.'))
 			}
 		},
 
@@ -1288,15 +1332,40 @@ export default {
 			)
 		},
 
-		async restore() {
-			const id = this.draft.id
+		/**
+		 * Bring a Retired record back to the live set: «Deshacer» after «Retirar» (#316).
+		 *
+		 * @param {number} id the record's id
+		 */
+		async restore(id) {
 			try {
 				const { data } = await axios.post(generateUrl(`/apps/territorio/features/${id}/restore`))
 				this.mergeFeature(data)
-				this.closeDraft()
 			} catch (exception) {
-				this.error = await messageFrom(exception, 'No se pudo restaurar el registro.')
+				showError(await messageFrom(exception, 'No se pudo restaurar el registro.'))
 			}
+		},
+
+		/**
+		 * The pin card's second line (#316): Category · Subcategory · Sector, read
+		 * the way the Tabla reads its row (rowsFor), so the two say one thing.
+		 *
+		 * @param {object} feature the Feature the card shows
+		 * @return {string}
+		 */
+		cardAbout(feature) {
+			const [{ cells }] = rowsFor([feature], this.subcategories, this.divisions)
+			return [cells.category, cells.subcategory, cells.sector].join(' · ')
+		},
+
+		/**
+		 * A Unidad Vecinal is read from the cadastre: no «Editar» or «Retirar» on its card (#316).
+		 *
+		 * @param {object} feature a Feature of the map
+		 * @return {boolean}
+		 */
+		isUnidadVecinal(feature) {
+			return isUnidadVecinalSubcategory(this.taxonomy, feature.subcategoryId)
 		},
 
 		startNew() {
@@ -1412,6 +1481,16 @@ export default {
 </script>
 
 <style scoped lang="scss">
+.territorio-card__about {
+	color: var(--color-text-maxcontrast);
+	margin: 0 0 8px;
+}
+
+.territorio-card__actions {
+	display: flex;
+	gap: 8px;
+}
+
 .territorio-restore {
 	margin-top: 8px;
 }
@@ -1421,6 +1500,10 @@ export default {
 }
 
 .territorio-app-viewport {
+	// How far the topbar reaches over the map: 12px offset + 48px box + 12px of air,
+	// until App measures it (mounted). The full-screen views start below it and the
+	// pin card pans clear of it.
+	--territorio-topbar-clearance: 72px;
 	position: relative;
 	width: 100%;
 	height: 100%;
@@ -1534,10 +1617,8 @@ export default {
 	font-size: var(--font-size-small);
 }
 
-// Starts below the topbar, which on these views holds the search box and «Más ⋯»:
-// 12px offset + 48px box + 12px of air.
+// Starts below the topbar, which on these views holds the search box and «Más ⋯».
 .territorio-fullscreen-view {
-	--territorio-topbar-clearance: 72px;
 	position: absolute;
 	top: var(--territorio-topbar-clearance);
 	left: 0;

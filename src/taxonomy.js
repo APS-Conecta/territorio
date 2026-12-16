@@ -159,6 +159,18 @@ export function isSectorSubcategory(taxonomy, subcategoryId) {
 	return subcategoryId !== null && subcategoryId === sectorSubcategoryId(taxonomy)
 }
 
+/**
+ * Whether a record filed under this Subcategory is a Unidad Vecinal: the clinic
+ * reads it from the cadastre and never edits it, so it gets no «Editar» (#316).
+ *
+ * @param {Array} taxonomy the Category tree from initial state
+ * @param {number|null} subcategoryId the record's Subcategory
+ * @return {boolean}
+ */
+export function isUnidadVecinalSubcategory(taxonomy, subcategoryId) {
+	return divisionsOf(taxonomy).some((division) => division.id === subcategoryId && division.slug === UNIDAD_VECINAL_SLUG)
+}
+
 class Extent {
 	constructor() {
 		this.south = Infinity

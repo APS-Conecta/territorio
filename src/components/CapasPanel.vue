@@ -194,9 +194,8 @@
 							out, and the hint above the tree says why in the block where it
 							IS drawn.
 
-							Asking happens in the row itself, the two-step inline shape
-							`FeatureDetail` uses for retiring a record and never a
-							`confirm()`, which blocks the page (ADR-0016).
+							Asking happens in the row itself, in two inline steps and
+							never a `confirm()`, which blocks the page (ADR-0016).
 						-->
 						<NcButton
 							v-if="crud && confirming !== keyOf(category)"
@@ -775,7 +774,7 @@ export default {
 		/**
 		 * Ask before removing, in the row itself (#47).
 		 *
-		 * The same two-step inline shape retiring a record uses, and never a
+		 * In two inline steps, and never a
 		 * `confirm()`: ADR-0016 says so in as many words, and a browser dialog
 		 * blocks the page. The last refusal is cleared on the way, for the reason
 		 * `open()` gives — the note card names no row, so one left over from
@@ -1006,9 +1005,8 @@ export default {
 }
 
 /* The theme's readable foreground red, which flips with the theme — the same
-   one FeatureDetail's «Retirar del mapa» wears, because it is the same step in
-   the same two-step shape. Only on hover and focus: eleven red bins down the
-   panel would read as eleven warnings. */
+   one FeatureDetail's «Retirar» wears. Only on hover and focus: eleven red bins
+   down the panel would read as eleven warnings. */
 .territorio-capas__body .territorio-capas__remove:hover,
 .territorio-capas__body .territorio-capas__remove:focus-visible {
 	color: var(--color-error-text);

@@ -12,7 +12,7 @@
 export function fold(value) {
 	return String(value ?? '')
 		.normalize('NFD')
-		.replace(/\p{Diacritic}/gu, '')
+		.replace(/\p{Mn}/gu, '')
 		.toLowerCase()
 }
 
@@ -36,13 +36,12 @@ export function textMatches(query, fields) {
 /**
  * What a list shows: the narrowed live set, or the retired recovery screen.
  *
- * The retired list is deliberately NOT narrowed by the browsing filter —
- * it is the recovery screen (territorio#ADR-0005), and gating it on a
- * forgotten toggle tells someone the record they are looking for was
- * destroyed. The search DOES reach it: a query is someone saying out loud
- * what they are looking for, and ignoring it would overrule an explicit
- * instruction. Stated once here; both apps' domain filters pass their own
- * narrowing and matching as callbacks.
+ * The retired list deliberately ignores the browsing filter — it is the
+ * recovery screen (farmacia#ADR-0002), and a highlighted lens there would
+ * advertise a narrowing that never happened. The search DOES reach it: a
+ * query is someone saying out loud what they are looking for, and ignoring
+ * it would overrule an explicit instruction. Stated once here; the caller's
+ * domain filters pass their own narrowing and matching as callbacks.
  *
  * @param root0
  * @param root0.live

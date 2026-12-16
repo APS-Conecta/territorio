@@ -1,6 +1,8 @@
 <template>
 	<div class="territorio-omnibox" :class="{ 'territorio-omnibox--active': isFocused || query.trim() !== '' }">
 		<div class="territorio-omnibox__bar">
+			<!-- What the parent puts before the search icon: ☰ on a phone (#324). -->
+			<slot />
 			<div class="territorio-omnibox__icon" aria-hidden="true">
 				<svg
 					width="20"

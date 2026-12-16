@@ -7,6 +7,10 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ### Added
 
+- On a phone the map shows first: ☰ in the search box opens the navigation, and a view or a row
+  picked there closes it. A record, a form and a pin card open as bottom sheets over the map; zoom,
+  locate and «Capas» sit at the bottom right, clear of the OpenStreetMap credit; every button is at
+  least 44 px (#324).
 - «Medir» on the map: each click shows the running distance, and closing the ring shows its area,
   in m or km and m² or ha. `@turf/length` and `@turf/area` measure it in the browser and nothing
   goes to the server; Esc or «Cancelar» ends it. `js/territorio-main.js` goes from 1,793,450 to

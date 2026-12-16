@@ -152,6 +152,8 @@ TABLA = '[data-testid="tabla-table"]'
 PANE_LINKS = ".territorio-navigation__panes .app-navigation-entry-link"
 PANE_NAMES = f"{PANE_LINKS} .app-navigation-entry__name"
 NAVIGATION_CLOSED = ".territorio-navigation.app-navigation--closed"
+# ☰ in the search box, which opens the navigation on a phone (#324).
+MENU = ".territorio-omnibox__menu"
 PANE_ACTIVE = f'{PANE_LINKS}[aria-current="page"]'
 TABLA_COLUMNS = ".territorio-tabla__columns"
 # NcAppSidebar, where a record's details and forms open (#314), its close button,
@@ -559,7 +561,7 @@ def the_attribution_is_visible(page, failures):
                 if (toggle.get_attribute("aria-expanded") == "true") != (
                     navigation_state == "open"
                 ):
-                    toggle.click()
+                    toggle_navigation(page)
                     page.wait_for_timeout(450)
 
                 where = (
@@ -1691,7 +1693,14 @@ def to_list(page):
         _pane(page, "Mapa")
     dismiss(page)
     if page.locator(NAVIGATION_CLOSED).count() > 0:
-        page.locator(".app-navigation-toggle").click()
+        toggle_navigation(page)
+
+
+def toggle_navigation(page):
+    """Open or close the navigation with its own toggle, or with ☰ in the search box
+    where a phone hides the toggle of a closed navigation (#324)."""
+    toggle = page.locator(".app-navigation-toggle")
+    (toggle if toggle.is_visible() else page.locator(MENU)).click()
 
 
 def _more(page, action, menu="Más"):
@@ -2876,6 +2885,17 @@ LEAFLET_MAP_FINDER = """
 }
 """
 
+
+def _lat_lng_at(page, point):
+    """The latitude and longitude Leaflet puts at `point`, in the map's own pixels.
+    LEAFLET_MAP_FINDER has run first."""
+    return page.evaluate(
+        "([x, y]) => { const p = window.__territorioMap.containerPointToLatLng([x, y]);"
+        " return [p.lat, p.lng] }",
+        list(point),
+    )
+
+
 # The mean Earth radius: one degree of latitude is 111.2 km on it.
 EARTH_RADIUS_M = 6_371_000
 DISTANCE_UNITS = {"km": 1000, "m": 1}
@@ -2896,7 +2916,8 @@ def _measured(line, label, units):
 def medir_measures_in_the_browser(page, failures):
     """#322: «Medir» gives two clicks' distance and a triangle's area within 1 %
     of the known geometry's, asks the server nothing, keeps its line and «Cancelar»
-    clear of the other controls at LAYOUT_SIZES, and Esc or «Cancelar» ends it.
+    clear of the other controls at LAYOUT_SIZES and on a phone (#324), and Esc or
+    «Cancelar» ends it.
 
     The triangle's legs run along a meridian and a parallel, so its sides come
     from the sphere alone: R·Δφ and R·Δλ·cos φ. Leaflet gives the coordinates of
@@ -2958,12 +2979,7 @@ def medir_measures_in_the_browser(page, failures):
         a = (MAP_CLEAR["x"] + 100, 400)
         b, c = (a[0], a[1] - 150), (a[0] + 150, a[1])
         (lat_a, lon_a), (lat_b, _), (_, lon_c) = (
-            page.evaluate(
-                "([x, y]) => { const p = window.__territorioMap.containerPointToLatLng([x, y]);"
-                " return [p.lat, p.lng] }",
-                list(point),
-            )
-            for point in (a, b, c)
+            _lat_lng_at(page, point) for point in (a, b, c)
         )
         side = EARTH_RADIUS_M * math.radians(lat_b - lat_a)
         base = (
@@ -2995,6 +3011,8 @@ def medir_measures_in_the_browser(page, failures):
                 (*SHARED_PARTS, *LAYOUT_PARTS["Mapa"]),
                 failures,
             )
+        page.set_viewport_size(PHONE)
+        _phone_fits(page, "at 390x844 while measuring", failures)
         page.set_viewport_size(shown)
         # A poll while measuring shows the recorder sees the app's requests.
         if not settles(page, lambda: polls):
@@ -10398,6 +10416,26 @@ def _omnibox_pick(page, typed, title, nth=0):
 # Two of the sizes at which spec #303 has the map's controls never cover each other.
 LAYOUT_SIZES = ((1440, 900), (1280, 800))
 
+# The third, a phone's (#324), where the map's controls are these, the credit among them.
+PHONE = {"width": 390, "height": 844}
+PHONE_PARTS = (
+    ".territorio-omnibox",
+    ".territorio-topbar > .action-item",
+    ".territorio-topbar__actions > .action-item",
+    ".territorio-draw-sector",
+    ".territorio-measure",
+    ".leaflet-control-zoom",
+    ".territorio-locate",
+    LAYERS_BUTTON,
+    ".leaflet-control-attribution",
+)
+# What a finger presses on a phone's map, each at least FINGER px each way (#324).
+PHONE_BUTTONS = (
+    ":is(.territorio-topbar, .leaflet-control-container, .territorio-card-sheet)"
+    " :is(button, [role=button], summary)"
+)
+FINGER = 44
+
 # On screen in every view: the navigation, its toggle and the search box.
 SHARED_PARTS = (
     ".territorio-navigation",
@@ -10452,6 +10490,254 @@ def _parts_fit(page, where, parts, failures):
             failures.append(f"{where}, {one} overlaps {two}")
 
 
+def _within(inner, outer):
+    """Whether one bounding box lies wholly inside another."""
+    return (
+        outer["x"] <= inner["x"]
+        and inner["x"] + inner["width"] <= outer["x"] + outer["width"]
+        and outer["y"] <= inner["y"]
+        and inner["y"] + inner["height"] <= outer["y"] + outer["height"]
+    )
+
+
+def _phone_fits(page, where, failures):
+    """#324: each of PHONE_PARTS is wholly on screen and meets no other one, and
+    each of PHONE_BUTTONS on screen is at least FINGER px each way. Measured once ☰
+    shows, which the app draws with the rest of the phone's layout."""
+    if not settles(page, page.locator(MENU).is_visible, timeout=5_000):
+        failures.append(f"{where}, {MENU} is not on screen")
+    _parts_fit(page, where, PHONE_PARTS, failures)
+    buttons = page.locator(PHONE_BUTTONS).evaluate_all(
+        """(buttons) => buttons.filter((button) => button.checkVisibility()).map((button) => {
+            const box = button.getBoundingClientRect()
+            return [button.getAttribute('aria-label') || button.textContent.trim(), box.width, box.height]
+        })"""
+    )
+    if not buttons:
+        failures.append(f"{where}, {PHONE_BUTTONS} matches no button on screen")
+    small = [button for button in buttons if min(button[1], button[2]) < FINGER]
+    if small:
+        failures.append(f"{where}, buttons under {FINGER} px: {small}")
+
+
+def _a_bottom_sheet(page, selector, where, failures):
+    """#324: `selector` comes to span the map's width along its foot, below the map's
+    middle, once it has slid in."""
+    canvas, sheet = page.locator('[data-testid="map-canvas"]'), page.locator(selector)
+
+    def along_the_foot():
+        map_box, box = canvas.bounding_box(), sheet.bounding_box()
+        return box is not None and (
+            abs(box["x"] - map_box["x"]) <= 1
+            and abs(box["width"] - map_box["width"]) <= 1
+            and abs(box["y"] + box["height"] - map_box["y"] - map_box["height"]) <= 1
+            and box["y"] >= map_box["y"] + map_box["height"] / 2 - 1
+        )
+
+    if not settles(page, along_the_foot, timeout=5_000):
+        failures.append(
+            f"{where}, {selector} is no bottom sheet: {sheet.bounding_box()} on {canvas.bounding_box()}"
+        )
+
+
+def _on_a_phone(page, place, failures):
+    """#324 at PHONE: the map shows first; ☰ in the search box opens the navigation;
+    a view or a row picked there closes it; a row's record and a pin's card are bottom
+    sheets; the controls fit PHONE_PARTS and FINGER; and a tap on the map adds a Place.
+
+    Loaded at that size, since the navigation picks its open state as the page loads.
+    The page goes back to 1400x900 and reloads after, whatever failed.
+    """
+    page.set_viewport_size(PHONE)
+    _reload_map(page)
+    try:
+        canvas = page.locator('[data-testid="map-canvas"]')
+        menu, sidebar = page.locator(MENU), page.locator(SIDEBAR)
+        card = page.locator(".territorio-card-sheet")
+
+        def closed():
+            return page.locator(NAVIGATION_CLOSED).count() == 1
+
+        def on_top(selector, box):
+            return page.evaluate(
+                "([selector, x, y]) => !!document.elementFromPoint(x, y)?.closest(selector)",
+                [selector, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2],
+            )
+
+        middle = {"x": 0, "y": 0, **PHONE}
+        if not settles(
+            page, lambda: closed() and on_top('[data-testid="map-canvas"]', middle)
+        ):
+            failures.append(
+                "at 390x844 the page opens with something over the map (#324)"
+            )
+        if (
+            menu.count() != 1
+            or not _within(
+                menu.bounding_box(), page.locator(".territorio-omnibox").bounding_box()
+            )
+            or page.locator(".app-navigation-toggle").is_visible()
+        ):
+            failures.append(
+                "at 390x844 ☰ is not in the search box, or the navigation's own toggle shows (#324)"
+            )
+            return
+        _phone_fits(page, "at 390x844 on Mapa", failures)
+        # Locate and «Capas» in the map's bottom right, Leaflet's 10 px from its edge.
+        map_box = canvas.bounding_box()
+        for corner in (".territorio-locate", LAYERS_BUTTON):
+            box = page.locator(corner).bounding_box()
+            if (
+                box["y"] < map_box["y"] + map_box["height"] / 2
+                or map_box["x"] + map_box["width"] - box["x"] - box["width"] > 12
+            ):
+                failures.append(
+                    f"at 390x844 {corner} is not at the map's bottom right: {box} (#324)"
+                )
+
+        menu.click()
+        link = page.locator(PANE_LINKS, has_text="Mapa")
+        if not settles(
+            page, lambda: not closed() and on_top(PANE_LINKS, link.bounding_box())
+        ):
+            failures.append(
+                "at 390x844 ☰ did not open the navigation over the map (#324)"
+            )
+        for view, shown in (("Tabla", TABLA), ("Mapa", '[data-testid="map-canvas"]')):
+            if closed():
+                menu.click()
+            page.locator(PANE_LINKS, has_text=view).click()
+            if not settles(
+                page,
+                lambda shown=shown: closed() and page.locator(shown).first.is_visible(),
+            ):
+                failures.append(
+                    f"at 390x844 «{view}» in the navigation left it over the view (#324)"
+                )
+
+        # Zoomed out while the navigation is closed: a click outside it closes it on a phone.
+        stored = registry_feature(page, place)
+        if stored is None or not bring_into_the_list(page, place):
+            failures.append(f"at 390x844 the list never held {place!r} (#324)")
+            return
+        menu.click()
+        rows_holding(page, place).first.click()
+        if not settles(
+            page,
+            lambda: (
+                closed() and sidebar.get_by_text(stored["name"], exact=True).count() > 0
+            ),
+        ):
+            failures.append(
+                f"at 390x844 a row of {place!r} did not close the navigation on its record (#324)"
+            )
+        _a_bottom_sheet(page, SIDEBAR, "at 390x844 with a record open", failures)
+
+        # The record's pin, where the Registry has it, opens its card as a sheet.
+        page.locator(SIDEBAR_CLOSE).click()
+        settles(page, lambda: sidebar.count() == 0, timeout=5_000)
+        if not page.evaluate(LEAFLET_MAP_FINDER):
+            failures.append(
+                "at 390x844 the check could not reach the page's Leaflet map"
+            )
+            return
+        lon, lat = stored["geometry"]["coordinates"]
+
+        def pin():
+            """Where the Registry has the record, in the map's own pixels."""
+            return page.evaluate(
+                "([lat, lon]) => { const p = window.__territorioMap.latLngToContainerPoint([lat, lon]);"
+                " return {x: p.x, y: p.y} }",
+                [lat, lon],
+            )
+
+        def tap_the_pin():
+            canvas.click(position=pin())
+            return settles(
+                page,
+                lambda: (
+                    card.is_visible()
+                    and card.locator(".territorio-card__name").inner_text().strip()
+                    == stored["name"]
+                ),
+            )
+
+        if not tap_the_pin():
+            failures.append(
+                f"at 390x844 a tap on {place!r}'s pin opened no card sheet (#324)"
+            )
+        # A tap on the map away from the pin closes the sheet, as a click closes the popup.
+        away = pin()
+        canvas.click(position={"x": away["x"], "y": away["y"] - 80})
+        if not settles(page, lambda: not card.is_visible(), timeout=5_000):
+            failures.append(
+                "at 390x844 a tap on the map left the pin card sheet open (#324)"
+            )
+        # Widened past the phone's breakpoint and back, the card is closed, not left in the sheet.
+        tap_the_pin()
+        page.set_viewport_size({"width": 1400, "height": 900})
+        settles(page, lambda: menu.count() == 0, timeout=5_000)
+        page.set_viewport_size(PHONE)
+        if not settles(page, menu.is_visible, timeout=5_000) or card.is_visible():
+            failures.append(
+                "widened to 1400x900 and back, the pin card sheet stayed open (#324)"
+            )
+        tap_the_pin()
+        _a_bottom_sheet(
+            page, ".territorio-card-sheet", "at 390x844 with a pin card open", failures
+        )
+        _phone_fits(page, "at 390x844 with a pin card open", failures)
+        card.get_by_role("button", name="Cerrar", exact=True).click()
+        if not settles(page, lambda: not card.is_visible(), timeout=5_000):
+            failures.append("at 390x844 «Cerrar» left the pin card sheet open (#324)")
+
+        _a_place_by_tap(page, canvas, failures)
+    finally:
+        dismiss(page)
+        page.set_viewport_size({"width": 1400, "height": 900})
+        _reload_map(page)
+
+
+def _a_place_by_tap(page, canvas, failures):
+    """#324: «Agregar ▾» → «Lugar», a tap on the map between the topbar and the form's
+    sheet, and «Guardar» store the Place where Leaflet puts the tapped spot. «Deshacer»
+    then retires it, so it leaves no live record to later checks."""
+    name = f"Lugar tocado {RUN}"
+    start_a_place(page)
+    form_field(page, "Nombre").fill(name)
+    top = page.locator(".territorio-topbar").bounding_box()
+    sheet = page.locator(SIDEBAR).bounding_box()
+    map_box = canvas.bounding_box()
+    tap = (
+        round(map_box["width"] / 2),
+        round((top["y"] + top["height"] + sheet["y"]) / 2 - map_box["y"]),
+    )
+    if sheet["y"] - top["y"] - top["height"] < FINGER:
+        failures.append(
+            f"at 390x844 placing leaves no map to tap between {top} and {sheet} (#324)"
+        )
+        return
+    lat, lon = _lat_lng_at(page, tap)
+    canvas.click(position={"x": tap[0], "y": tap[1]})
+    if not settles(page, lambda: page.locator(DRAFT_PIN).count() == 1, timeout=5_000):
+        failures.append("at 390x844 a tap after «Agregar» → «Lugar» drew no pin (#324)")
+        return
+    save(page, failures, "the tapped Place")
+    stored = registry_feature(page, name)
+    if stored is None:
+        failures.append(
+            f"at 390x844 {name!r} is not in the Registry after «Guardar» (#324)"
+        )
+        return
+    lon_stored, lat_stored = stored["geometry"]["coordinates"]
+    if abs(lat_stored - lat) > 2e-5 or abs(lon_stored - lon) > 2e-5:
+        failures.append(
+            f"at 390x844 the Registry holds {name!r} at {(lat_stored, lon_stored)}, not at the tap's {(lat, lon)} (#324)"
+        )
+    with page.expect_response(lambda response: response.request.method == "DELETE"):
+        page.get_by_role("button", name=UNDO).click()
+
+
 def _nothing_cut_off_or_overlapping(page, width, height, failures):
     """#310: at width x height, on each view, every part is on screen, no two
     parts overlap, and each navigation link shows its whole name."""
@@ -10462,6 +10748,11 @@ def _nothing_cut_off_or_overlapping(page, width, height, failures):
         _parts_fit(page, f"{at} on {view}", (*SHARED_PARTS, *own), failures)
         if view in LAYOUT_CONTROLS:
             _parts_fit(page, f"{at} on {view}", LAYOUT_CONTROLS[view], failures)
+        # Beside the navigation's own toggle, shown above, ☰ is a phone's alone (#324).
+        if page.locator(MENU).count():
+            failures.append(
+                f"{at} on {view}, {MENU} shows beside the navigation's toggle"
+            )
         names = page.locator(PANE_NAMES)
         if not names.count():
             failures.append(f"{at} on {view}, {PANE_NAMES} matches nothing")
@@ -10926,6 +11217,7 @@ def the_redesigned_controls_work(page, errors, failures):
         failures.append("«Cancelar Dibujo» did not leave drawing mode")
 
     page.screenshot(path=str(SHOTS / "redesign.png"), full_page=False)
+    _on_a_phone(page, place, failures)
 
 
 # A theme no Nextcloud ships, laid over the app's own light palette: a map control that

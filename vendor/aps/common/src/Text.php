@@ -18,9 +18,8 @@ final class Text {
 
 	/**
 	 * Text as it is compared: accents off, case down, runs of whitespace one
-	 * space. The duplicate queue's own rule (territorio DuplicateFinder::fold),
-	 * extracted — a CSV column with a doubled space is a spelling difference
-	 * too. Note the asymmetry the twins test pins: the JS fold collapses
+	 * space. A CSV column with a doubled space is a spelling difference too.
+	 * Note the asymmetry the twins test pins: the JS fold collapses
 	 * nothing, so a search needle keeps its internal spacing.
 	 */
 	public static function fold(string $value): string {

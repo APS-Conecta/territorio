@@ -65,6 +65,16 @@
   "slug": "farmaco_dci"
  },
  {
+  "input": "Agua D´Alibour",
+  "folded": "agua d´alibour",
+  "slug": "agua_d_alibour"
+ },
+ {
+  "input": "a\u0363b",
+  "folded": "ab",
+  "slug": "ab"
+ },
+ {
   "input": "",
   "folded": "",
   "slug": ""

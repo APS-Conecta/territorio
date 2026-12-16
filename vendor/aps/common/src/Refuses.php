@@ -20,7 +20,7 @@ use OCP\AppFramework\Http\JSONResponse;
  * "depends on no OCP class" rule.
  *
  * Adopters, named because "every controller answers through this trait" was
- * never quite true: territorio's Feature, Boundary, Duplicate, Category,
+ * never quite true: territorio's Feature, Boundary, Category,
  * Import, Export, AdminSettings, Changes; farmacia's Import, Medication,
  * Category, Abastece — Page is the one outside, because a page render has
  * nothing to refuse; farmacia's ApiController keeps its own envelope-shaped

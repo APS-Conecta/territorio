@@ -451,11 +451,11 @@ export default {
 			movingId: null,
 			// How many moves each Place has had, by id: moveTo drops an answer a newer move overtook (#317).
 			moves: {},
-			// The Places whose move is in flight. While one is, the change feed cannot
-			// hold anything newer about it than this browser already does — the
-			// optimistic coordinate — so poll() skips the feed's re-delivery of the
-			// stored state, which would otherwise revert the pin mid-move and redraw
-			// it as one «Mover» never armed (#359).
+			// The Places whose move is in flight. While one is, poll() skips the
+			// feed's copy of it: that copy is the stored state the move started from,
+			// which this browser moved past optimistically, and re-delivering it would
+			// revert the pin mid-move and redraw it as one «Mover» never armed (#359).
+			// The move's own answer settles the record either way.
 			movesInFlight: new Set(),
 			// «Medir»'s GeoJSON, null before its first click (#322).
 			measured: null,
@@ -818,11 +818,12 @@ export default {
 				)
 				this.revision = data.revision
 				data.features.forEach((incoming) => {
-					// A record whose move is in flight: the feed's copy is the stored
-					// state this browser moved past optimistically, and re-delivering it
-					// would revert the pin mid-move — the redraw leaves a pin «Mover»
-					// never armed, and the drag dies with no PUT (#359). Our own answer
-					// is the fresher truth; the next poll takes whatever the feed has then.
+					// A record whose move is in flight: the feed's copy is the stored state
+					// the move started from, and re-delivering it would revert the pin
+					// mid-move — the redraw leaves a pin «Mover» never armed, and the drag
+					// dies with no PUT (#359). The move's own answer settles the record;
+					// anything a colleague stored meanwhile is last-writer-wins either
+					// way, the same as before the skip.
 					if (!this.movesInFlight.has(incoming.id)) {
 						this.mergeFeature(incoming)
 					}
@@ -1387,11 +1388,14 @@ export default {
 		async moveTo(id, coordinates) {
 			const move = (this.moves[id] ?? 0) + 1
 			this.moves[id] = move
-			this.movesInFlight.add(id)
 			const place = featureById(this.features, this.retiredFeatures, id)
 			const moved = { ...place, geometry: { type: 'Point', coordinates } }
-			this.mergeFeature(moved)
 			try {
+				// Inside the try, before the optimistic merge: anything after this that
+				// throws still reaches the finally and unmarks, so the feed is never
+				// left muted for this Place.
+				this.movesInFlight.add(id)
+				this.mergeFeature(moved)
 				const { data } = await axios.put(
 					generateUrl(`/apps/territorio/features/${id}`),
 					payload(draftFrom(moved), this.taxonomy),

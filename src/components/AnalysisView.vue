@@ -30,49 +30,22 @@
 						placeholder="Nombre, dirección o contacto"
 						@input="update('query', $event.target.value)">
 				</label>
-				<label>
-					<span>Dentro de</span>
-					<select aria-label="Dentro de" :value="filter.areaId" @change="update('areaId', $event.target.value)">
-						<option value="">Todo el territorio</option>
-						<optgroup v-for="group in zoneGroups" :key="group.id" :label="group.label">
-							<option v-for="zone in group.zones" :key="zone.id" :value="zone.id">{{ zone.name }}</option>
-						</optgroup>
-					</select>
-				</label>
-				<label>
-					<span>Categoría</span>
-					<select aria-label="Categoría" :value="filter.categoryId" @change="update('categoryId', $event.target.value)">
-						<option value="">Todas las categorías</option>
-						<option v-for="category in inventory.categories" :key="category.id" :value="category.id">{{ category.label }}</option>
-					</select>
-				</label>
+				<NcSelect
+					v-for="key in ['areaId', 'categoryId']"
+					:key="key"
+					class="territorio-analisis__select"
+					v-bind="pickerProps(key)"
+					@update:modelValue="update(key, $event)" />
 			</div>
 			<details class="territorio-analisis__more">
 				<summary>Más filtros<span v-if="advancedCount"> ({{ advancedCount }} activos)</span></summary>
 				<div class="territorio-analisis__filter-grid territorio-analisis__filter-grid--more">
-					<label>
-						<span>Subcategoría</span>
-						<select aria-label="Subcategoría" :value="filter.subcategoryId" @change="update('subcategoryId', $event.target.value)">
-							<option value="">Todas las subcategorías</option>
-							<optgroup v-for="category in subcategoryGroups" :key="category.id" :label="category.label">
-								<option v-for="subcategory in category.subcategories" :key="subcategory.id" :value="subcategory.id">{{ subcategory.label }}</option>
-							</optgroup>
-						</select>
-					</label>
-					<label>
-						<span>Tipo de activo</span>
-						<select aria-label="Tipo de activo" :value="filter.kind" @change="update('kind', $event.target.value)">
-							<option value="">Todos los tipos</option>
-							<option v-for="kind in kinds" :key="kind.id" :value="kind.id">{{ kind.label }}</option>
-						</select>
-					</label>
-					<label>
-						<span>Ubicación</span>
-						<select aria-label="Ubicación" :value="filter.location" @change="update('location', $event.target.value)">
-							<option value="">Todas las ubicaciones</option>
-							<option v-for="location in locations" :key="location.id" :value="location.id">{{ location.label }}</option>
-						</select>
-					</label>
+					<NcSelect
+						v-for="key in ['subcategoryId', 'kind', 'location']"
+						:key="key"
+						class="territorio-analisis__select"
+						v-bind="pickerProps(key)"
+						@update:modelValue="update(key, $event)" />
 				</div>
 			</details>
 			<div v-if="chips.length" class="territorio-analisis__chips" aria-label="Filtros aplicados">
@@ -82,7 +55,10 @@
 					class="territorio-analisis__chip"
 					:aria-label="`Quitar ${chip.label}`"
 					@click="update(chip.key, '')">
-					{{ chip.label }} <span aria-hidden="true">×</span>
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiClose" />
+					</template>
+					{{ chip.label }}
 				</NcButton>
 				<NcButton variant="tertiary" @click="clear">
 					Limpiar filtros
@@ -215,12 +191,37 @@
 </template>
 
 <script>
+import { mdiClose } from '@mdi/js'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import { ANALYSIS_KINDS, ANALYSIS_LOCATIONS, analysisChips, emptyAnalysisFilter } from '../analytics.js'
+
+/**
+ * NcSelect options in what a filter stores: each choice's id as a String ('' is «all»).
+ *
+ * @param {Array<object>} choices the choices, each with an id
+ * @param {(choice: object) => string} label the text a choice shows
+ * @return {Array<object>} one option per choice
+ */
+function options(choices, label = (choice) => choice.label) {
+	return choices.map((choice) => ({ id: String(choice.id), label: label(choice) }))
+}
+
+/**
+ * NcSelect has no option groups: each group's name is a row of its own that cannot be picked.
+ *
+ * @param {Array<object>} groups the groups, each with an id and a label
+ * @param {(group: object) => Array<object>} rows the options of a group
+ * @return {Array<object>} each group's name row, then its options
+ */
+function grouped(groups, rows) {
+	return groups.flatMap((group) => [{ id: `group-${group.id}`, label: group.label, group: true }, ...rows(group)])
+}
 
 export default {
 	name: 'AnalysisView',
-	components: { NcButton },
+	components: { NcButton, NcIconSvgWrapper, NcSelect },
 	props: {
 		inventory: { type: Object, required: true },
 		summary: { type: Object, required: true },
@@ -228,9 +229,12 @@ export default {
 	},
 
 	emits: ['update:filter', 'showMap', 'export'],
+
+	setup() {
+		return { mdiClose }
+	},
+
 	computed: {
-		kinds() { return ANALYSIS_KINDS },
-		locations() { return ANALYSIS_LOCATIONS },
 		chips() { return analysisChips(this.inventory, this.filter) },
 		advancedCount() { return this.chips.filter((chip) => !['query', 'categoryId', 'areaId'].includes(chip.key)).length },
 
@@ -247,12 +251,33 @@ export default {
 			return this.inventory.categories.filter((category) => !this.filter.categoryId || String(category.id) === String(this.filter.categoryId))
 		},
 
+		pickers() {
+			const all = (label) => ({ id: '', label })
+			return {
+				areaId: { inputLabel: 'Dentro de', options: [all('Todo el territorio'), ...grouped(this.zoneGroups, (group) => options(group.zones, (zone) => zone.name))] },
+				categoryId: { inputLabel: 'Categoría', options: [all('Todas las categorías'), ...options(this.inventory.categories)] },
+				subcategoryId: { inputLabel: 'Subcategoría', options: [all('Todas las subcategorías'), ...grouped(this.subcategoryGroups, (category) => options(category.subcategories))] },
+				kind: { inputLabel: 'Tipo de activo', options: [all('Todos los tipos'), ...options(ANALYSIS_KINDS)] },
+				location: { inputLabel: 'Ubicación', options: [all('Todas las ubicaciones'), ...options(ANALYSIS_LOCATIONS)] },
+			}
+		},
+
 		shownCategories() { return this.summary.categories.filter((category) => category.total > 0) },
 		categoryMax() { return Math.max(1, ...this.summary.categories.map((category) => category.total)) },
 		sectorMax() { return Math.max(1, ...this.summary.sectors.map((sector) => sector.total)) },
 	},
 
 	methods: {
+		pickerProps(key) {
+			return {
+				...this.pickers[key],
+				modelValue: String(this.filter[key] ?? ''),
+				reduce: (option) => option.id,
+				selectable: (option) => !option.group,
+				clearable: false,
+			}
+		},
+
 		update(key, value) {
 			const filter = { ...this.filter, [key]: value }
 			if (key === 'categoryId') {
@@ -292,8 +317,9 @@ export default {
 .territorio-analisis__filters { padding: 16px; border: 1px solid var(--color-border); border-radius: 12px; }
 .territorio-analisis__filter-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
 .territorio-analisis__filter-grid--more { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-top: 12px; }
+.territorio-analisis .territorio-analisis__select { width: 100%; min-width: 0; }
 .territorio-analisis label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: var(--font-size-small); font-weight: 600; }
-.territorio-analisis input, .territorio-analisis select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 6px; color: var(--color-main-text); background: var(--color-main-background); font-size: var(--default-font-size); }
+.territorio-analisis input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 6px; color: var(--color-main-text); background: var(--color-main-background); font-size: var(--default-font-size); }
 .territorio-analisis__more { margin-top: 8px; }
 .territorio-analisis summary { cursor: pointer; padding: 10px 0; font-size: var(--font-size-small); font-weight: 600; }
 .territorio-analisis__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

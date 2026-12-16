@@ -16,28 +16,25 @@
 		</div>
 		<div class="territorio-ods-review__rows">
 			<article v-for="row in preview.rows" :key="row.row" class="territorio-ods-review__row">
-				<label class="territorio-ods-review__choice">
-					<input
-						type="checkbox"
-						:checked="!!decision(row.row)"
-						:disabled="disabled || row.status === 'invalid'"
-						@change="toggle(row, $event.target.checked)">
+				<NcCheckboxRadioSwitch
+					class="territorio-ods-review__choice"
+					:modelValue="!!decision(row.row)"
+					:disabled="disabled || row.status === 'invalid'"
+					@update:modelValue="toggle(row, $event)">
 					<strong>Fila {{ row.row }} · {{ row.name || 'Sin nombre' }}</strong>
 					<span>{{ statusLabel(row.status) }}</span>
-				</label>
+				</NcCheckboxRadioSwitch>
 				<p v-for="error in row.errors" :key="error" class="territorio-ods-review__error">
 					{{ error }}
 				</p>
 				<div v-if="row.status === 'invalid'" class="territorio-ods-review__classification">
-					<label :for="`ods-classification-${row.row}`">Corregir clasificación de fila {{ row.row }}</label>
-					<select :id="`ods-classification-${row.row}`" v-model="corrections[row.row]" :disabled="disabled">
-						<option value="">
-							Elegir categoría y subcategoría
-						</option>
-						<option v-for="choice in preview.classifications" :key="choice.id" :value="choice.id">
-							{{ choice.label }}
-						</option>
-					</select>
+					<NcSelect
+						v-model="corrections[row.row]"
+						:inputLabel="`Corregir clasificación de fila ${row.row}`"
+						placeholder="Elegir categoría y subcategoría"
+						:options="preview.classifications"
+						:reduce="(choice) => choice.id"
+						:disabled="disabled" />
 					<NcButton :disabled="disabled || !corrections[row.row]" @click="$emit('correctClassification', { row: row.row, subcategoryId: Number(corrections[row.row]) })">
 						Aplicar clasificación
 					</NcButton>
@@ -52,14 +49,15 @@
 					</dl>
 					<fieldset v-if="row.status === 'update' && decision(row.row)">
 						<legend>Borrar información existente (opcional)</legend>
-						<label v-for="field in preview.clearable" :key="field" class="territorio-ods-review__clear">
-							<input
-								type="checkbox"
-								:checked="decision(row.row).clear.includes(field)"
-								:disabled="disabled"
-								@change="clearField(row.row, field, $event.target.checked)">
+						<NcCheckboxRadioSwitch
+							v-for="field in preview.clearable"
+							:key="field"
+							class="territorio-ods-review__clear"
+							:modelValue="decision(row.row).clear.includes(field)"
+							:disabled="disabled"
+							@update:modelValue="clearField(row.row, field, $event)">
 							{{ fieldLabel(field) }}
-						</label>
+						</NcCheckboxRadioSwitch>
 					</fieldset>
 				</details>
 			</article>
@@ -72,13 +70,15 @@
 
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import { decisionsForPreview } from '../odsReview.js'
 
 const LABELS = { name: 'Nombre', subcategoryId: 'Clasificación', geometry: 'Coordenadas', address: 'Dirección', phone: 'Teléfono', email: 'Correo', contactPerson: 'Persona de contacto', contactRole: 'Cargo', openingHours: 'Horario', notes: 'Notas', sourceRef: 'Fuente', locationQuality: 'Ubicación' }
 
 export default {
 	name: 'OdsReview',
-	components: { NcButton },
+	components: { NcButton, NcCheckboxRadioSwitch, NcSelect },
 	props: {
 		preview: { type: Object, required: true },
 		modelValue: { type: Array, required: true },
@@ -141,7 +141,7 @@ export default {
 <style scoped>
 .territorio-ods-review { margin-top: 20px; }
 .territorio-ods-review__classification { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
-.territorio-ods-review__classification select { max-width: 100%; }
+.territorio-ods-review__classification .select { max-width: 100%; }
 .territorio-ods-review__summary, .territorio-ods-review__actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .territorio-ods-review__summary span { padding: 4px 10px; border-radius: 16px; background: var(--color-background-dark); }
 .territorio-ods-review__rows { max-height: 45vh; overflow-y: auto; }

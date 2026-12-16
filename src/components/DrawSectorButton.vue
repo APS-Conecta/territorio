@@ -6,7 +6,7 @@
 			:title="isDrawing ? 'Cancelar dibujo' : 'Dibujar un nuevo sector en el mapa'"
 			@click="toggleDrawing">
 			<template #icon>
-				<span aria-hidden="true">{{ isDrawing ? '⏹️' : '✏️' }}</span>
+				<NcIconSvgWrapper :path="isDrawing ? mdiStop : mdiPencil" />
 			</template>
 			{{ isDrawing ? 'Cancelar Dibujo' : 'Dibujar Sector' }}
 		</NcButton>
@@ -25,12 +25,14 @@
 </template>
 
 <script>
+import { mdiPencil, mdiStop } from '@mdi/js'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 
 export default {
 	name: 'DrawSectorButton',
 
-	components: { NcButton },
+	components: { NcButton, NcIconSvgWrapper },
 
 	props: {
 		isDrawing: {
@@ -40,6 +42,10 @@ export default {
 	},
 
 	emits: ['drawSector', 'drawArea', 'cancelDraw'],
+
+	setup() {
+		return { mdiPencil, mdiStop }
+	},
 
 	methods: {
 		drawCustomArea() {

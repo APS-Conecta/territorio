@@ -6219,7 +6219,7 @@ def _whole_map(page):
     _pane(page, "Mapa")
 
 
-def _pick(page, label, option, failures, what):
+def _pick(page, label, option, failures, what, within=None):
     """Commit an NcSelect choice through the keyboard, once its option is offered.
 
     The fill-and-Enter this replaces committed nothing whenever the dropdown
@@ -6243,9 +6243,10 @@ def _pick(page, label, option, failures, what):
 
     `exact=True` on the field for the reason the checks below state: the label
     "Subcategoría" is a substring of the accessible name of each of #44's
-    twelve «+» buttons.
+    twelve «+» buttons. `within` scopes the field where another control wears
+    the same label (the Tabla's «Sector» column toggle and the list's «Sector»).
     """
-    field = page.get_by_label(label, exact=True)
+    field = (within or page).get_by_label(label, exact=True)
     rows = page.locator(".vs__dropdown-option")
 
     def offered():
@@ -10411,6 +10412,13 @@ LAYOUT_PARTS = {
     "Análisis": (".territorio-fullscreen-view",),
 }
 
+# The controls inside a view's own part, which fit beside each other too (#326):
+# Análisis's search box and filters, «Más filtros» closed, then opened.
+FILTER_GRID = ".territorio-analisis__filter-grid"
+ANALYSIS_FILTERS = tuple(f"{FILTER_GRID} > :nth-child({n})" for n in (1, 2, 3))
+MORE_FILTERS = tuple(f"{FILTER_GRID}--more > :nth-child({n})" for n in (1, 2, 3))
+LAYOUT_CONTROLS = {"Análisis": ANALYSIS_FILTERS}
+
 
 def _meet(one, two):
     """Whether two bounding boxes overlap; boxes that only touch do not."""
@@ -10452,6 +10460,8 @@ def _nothing_cut_off_or_overlapping(page, width, height, failures):
     for view, own in LAYOUT_PARTS.items():
         page.locator(PANE_LINKS, has_text=view).click()
         _parts_fit(page, f"{at} on {view}", (*SHARED_PARTS, *own), failures)
+        if view in LAYOUT_CONTROLS:
+            _parts_fit(page, f"{at} on {view}", LAYOUT_CONTROLS[view], failures)
         names = page.locator(PANE_NAMES)
         if not names.count():
             failures.append(f"{at} on {view}, {PANE_NAMES} matches nothing")
@@ -10934,13 +10944,17 @@ STAND_IN_THEME = {
 def the_map_has_one_search_box_and_a_more_menu(page, failures):
     """One search box on the map, and «Más ⋯» opens the Importar and Exportar dialogs (#311).
 
-    Counted inside the app: Nextcloud's header has a "Buscar contactos" field of its own.
+    Counted inside the app: Nextcloud's header has a "Buscar contactos" field of its own,
+    and each NcSelect's combobox input, inside its `.vs__search` field, is a search input too.
     """
     _pane(page, "Mapa")
     boxes = '.territorio-light-theme input[type="search"]:visible'
-    if page.locator(boxes).count() != 1:
+    count = page.locator(boxes).evaluate_all(
+        "(inputs) => inputs.filter((input) => !input.closest('.vs__search')).length"
+    )
+    if count != 1:
         failures.append(
-            f"{page.locator(boxes).count()} boxes match {boxes!r} on the map, not one"
+            f"{count} boxes outside an NcSelect match {boxes!r} on the map, not one"
         )
     for action, name in (("Importar", "Importar y deshacer"), ("Exportar", "Exportar")):
         try:
@@ -11507,7 +11521,7 @@ def an_ods_import_is_reviewed_before_it_writes(page, failures):
         {
             ".territorio-ods-review__actions > :first-child": (True, None, None, font),
             ".territorio-ods-review__actions > :last-child": (True, None, None, font),
-            ".territorio-ods-review__classification button": (True, None, None, font),
+            ".territorio-ods-review__classification > button": (True, None, None, font),
         },
         failures,
     )
@@ -11521,7 +11535,13 @@ def an_ods_import_is_reviewed_before_it_writes(page, failures):
         page, lambda: tally.inner_text().startswith("1 por añadir"), timeout=2_000
     ):
         failures.append(f"«Seleccionar válidos» left «{tally.inner_text()}»")
-    review.get_by_label("Corregir clasificación de fila 3").select_option(index=1)
+    _pick(
+        page,
+        "Corregir clasificación de fila 3",
+        "Salud · CESFAM",
+        failures,
+        f"the {corrected!r} row",
+    )
     review.get_by_role("button", name="Aplicar clasificación", exact=True).click()
     if not settles(
         page,
@@ -11653,13 +11673,31 @@ def analytics_has_its_own_filters(page, failures):
         within = analysis.get_by_label("Dentro de", exact=True)
 
         def groups_offering(zone):
-            """[index, label] of each «Dentro de» option group that offers the Zone."""
-            return within.evaluate(
-                """(select, id) => [...select.querySelectorAll('optgroup')].flatMap(
-                    (group, index) => [...group.children].some((option) => option.value === id)
-                        ? [[index, group.label]] : [])""",
-                str(zone["id"]),
+            """[index, label] of each «Dentro de» group whose rows offer the Zone.
+
+            NcSelect has no option groups: a group's name is a row that cannot be
+            picked, and the rows after it, up to the next such row, are its options.
+            """
+            within.click()
+            menu = page.locator(".vs__dropdown-menu").first
+            if not settles(page, menu.is_visible, timeout=5_000):
+                return []
+            held = menu.evaluate(
+                """(menu, name) => {
+                    let group = null
+                    return [...menu.querySelectorAll('.vs__dropdown-option')].flatMap((row, index) => {
+                        const said = row.textContent.trim()
+                        if (row.classList.contains('vs__dropdown-option--disabled')) {
+                            group = [index, said]
+                            return []
+                        }
+                        return group && said === name ? [group] : []
+                    })
+                }""",
+                zone["name"],
             )
+            within.press("Escape")
+            return held
 
         # #321: one option group per Subcategory, named as the served taxonomy names it.
         labels = {
@@ -11681,7 +11719,13 @@ def analytics_has_its_own_filters(page, failures):
         sector_a = groups_offering(zones["Sector A"])
         if len(sector_a) != 1 or sector_a != groups_offering(zones["Sector B"]):
             failures.append("«Dentro de» did not list both Sectors under one group")
-        within.select_option(str(_fixture(stored, token, "Sector A")["id"]))
+        _pick(
+            page,
+            "Dentro de",
+            _fixture(stored, token, "Sector A")["name"],
+            failures,
+            "the «Dentro de» filter",
+        )
         if total() != 2:
             failures.append(
                 "Sector filtering omitted the polygon asset or kept the location-less record"
@@ -11692,7 +11736,7 @@ def analytics_has_its_own_filters(page, failures):
         # #321: an ordinary drawn Zone is a «Dentro de» area too. Of the fixtures, only
         # the Farmacia lies inside the Zona, which is not counted inside itself.
         zone, inside = _fixture(stored, token, "Zona"), [f"{token} Farmacia"]
-        within.select_option(str(zone["id"]))
+        _pick(page, "Dentro de", zone["name"], failures, "the «Dentro de» filter")
         salud = analysis.get_by_role(
             "button",
             name=f"Salud: {len(inside)} activos. Filtrar categoría",
@@ -11769,7 +11813,16 @@ def analytics_has_its_own_filters(page, failures):
         analysis.locator(".territorio-analisis__more > summary").click()
         if analysis.evaluate("node => node.scrollWidth > node.clientWidth + 1"):
             failures.append("Analytics overflows horizontally on a 390px screen")
-        within.select_option(str(_fixture(stored, token, "Área")["id"]))
+        _parts_fit(
+            page, "at 390x844 on Análisis", (*ANALYSIS_FILTERS, *MORE_FILTERS), failures
+        )
+        _pick(
+            page,
+            "Dentro de",
+            _fixture(stored, token, "Área")["name"],
+            failures,
+            "the «Dentro de» filter",
+        )
         if total() != 2:
             failures.append(
                 "the mobile «Dentro de» a Custom area did not include both overlapping assets"
@@ -11857,9 +11910,7 @@ def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
     other = next(sector for sector in sectors if sector != own)
     page.locator(SEARCH).fill(token)
     _pane(page, "Tabla")
-    pick = page.locator(".territorio-list__sort-label", has_text="Sector:").locator(
-        "select"
-    )
+    sort_bar = page.locator(".territorio-list__sort-bar")
 
     def tabla_shows(sector):
         names = sorted(r["name"] for r in stored if r.get("sectorId") == sector)
@@ -11871,7 +11922,9 @@ def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
         return sorted(row.get("name") for row in _tabla_table(page)["rows"]) == names
 
     for sector in (other, own):
-        pick.select_option(str(sector))
+        _pick(
+            page, "Sector", sectors[sector], failures, "Tabla's Sector filter", sort_bar
+        )
         if not settles(page, lambda sector=sector: tabla_shows(sector), timeout=5_000):
             failures.append(
                 f"Tabla's Sector filter at {sectors[sector]} did not list the records stored there"
@@ -11894,7 +11947,7 @@ def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
     ):
         failures.append("the Farmacia's details did not name its stored Sector")
     dismiss(page)
-    pick.select_option("")
+    _pick(page, "Sector", "Todos", failures, "Tabla's Sector filter", sort_bar)
 
 
 def _seed_places(page, dataset, places):

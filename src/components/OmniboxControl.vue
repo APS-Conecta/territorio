@@ -45,7 +45,7 @@
 				aria-label="Limpiar búsqueda"
 				@click="clearQuery">
 				<template #icon>
-					<span aria-hidden="true">✕</span>
+					<NcIconSvgWrapper :path="mdiClose" />
 				</template>
 			</NcButton>
 		</div>
@@ -72,8 +72,7 @@
 				:aria-selected="activeIndex === index ? 'true' : 'false'"
 				@mousedown.prevent="chooseResult(result)">
 				<div class="territorio-omnibox__item-icon" aria-hidden="true">
-					<span v-if="result.kind === 'asset'">📍</span>
-					<span v-else>🛣️</span>
+					<NcIconSvgWrapper :path="result.kind === 'asset' ? mdiMapMarker : mdiRoadVariant" />
 				</div>
 				<div class="territorio-omnibox__item-info">
 					<div class="territorio-omnibox__item-title">
@@ -95,14 +94,16 @@
 </template>
 
 <script>
+import { mdiClose, mdiMapMarker, mdiRoadVariant } from '@mdi/js'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { matchOmnibox } from '../assets.js'
 import { hintFor, placeDetail, searchStatus } from '../streets.js'
 
 export default {
 	name: 'OmniboxControl',
 
-	components: { NcButton },
+	components: { NcButton, NcIconSvgWrapper },
 
 	props: {
 		modelValue: {
@@ -142,6 +143,10 @@ export default {
 	},
 
 	emits: ['update:modelValue', 'selectAsset', 'selectStreet', 'clear'],
+
+	setup() {
+		return { mdiClose, mdiMapMarker, mdiRoadVariant }
+	},
 
 	data() {
 		return {

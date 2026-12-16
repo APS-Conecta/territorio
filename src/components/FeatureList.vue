@@ -2,24 +2,22 @@
 	<NcAppContentList :style="tileInks">
 		<!-- Sort and Sector Filter Bar -->
 		<div class="territorio-list__sort-bar">
-			<label class="territorio-list__sort-label">
-				<span>Ordenar:</span>
-				<select v-model="sortCriteria" class="territorio-list__select">
-					<option value="name:asc">Nombre (A-Z)</option>
-					<option value="name:desc">Nombre (Z-A)</option>
-					<option value="sector:asc">Sector</option>
-					<option value="revision:desc">Más reciente</option>
-				</select>
-			</label>
-			<label v-if="sectors.length > 0" class="territorio-list__sort-label">
-				<span>Sector:</span>
-				<select :value="sectorId" class="territorio-list__select" @change="$emit('update:sectorId', $event.target.value)">
-					<option value="">Todos</option>
-					<option v-for="sec in sectors" :key="sec.id" :value="sec.id">
-						{{ sec.name }}
-					</option>
-				</select>
-			</label>
+			<NcSelect
+				v-model="sortCriteria"
+				class="territorio-list__select"
+				inputLabel="Ordenar"
+				:options="SORTS"
+				:reduce="(option) => option.id"
+				:clearable="false" />
+			<NcSelect
+				v-if="sectors.length > 0"
+				class="territorio-list__select"
+				inputLabel="Sector"
+				:options="sectorOptions"
+				:modelValue="String(sectorId)"
+				:reduce="(option) => option.id"
+				:clearable="false"
+				@update:modelValue="$emit('update:sectorId', $event)" />
 		</div>
 
 		<NcEmptyContent
@@ -84,6 +82,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import { intersectsArea } from '../areaGeometry.js'
 import { sortAssets } from '../assets.js'
 import { glyphFor } from '../glyphs.js'
@@ -93,11 +92,17 @@ import { colourOf, indexSubcategories, isSectorSubcategory } from '../taxonomy.j
 // Entries drawn per page: more than any screen holds, so one page fills it.
 const PAGE = 100
 const UNKNOWN = 'Clasificación desconocida'
+const SORTS = [
+	{ id: 'name:asc', label: 'Nombre (A-Z)' },
+	{ id: 'name:desc', label: 'Nombre (Z-A)' },
+	{ id: 'sector:asc', label: 'Sector' },
+	{ id: 'revision:desc', label: 'Más reciente' },
+]
 
 export default {
 	name: 'FeatureList',
 
-	components: { NcAppContentList, NcButton, NcEmptyContent, NcIconSvgWrapper, NcListItem },
+	components: { NcAppContentList, NcButton, NcEmptyContent, NcIconSvgWrapper, NcListItem, NcSelect },
 
 	props: {
 		features: { type: Array, required: true },
@@ -112,7 +117,7 @@ export default {
 	emits: ['select', 'update:sectorId'],
 
 	setup() {
-		return { mdiChevronDown, mdiChevronRight }
+		return { mdiChevronDown, mdiChevronRight, SORTS }
 	},
 
 	data() {
@@ -134,6 +139,10 @@ export default {
 
 		sectors() {
 			return this.divisions.filter((d) => isSectorSubcategory(this.taxonomy, d.subcategoryId))
+		},
+
+		sectorOptions() {
+			return [{ id: '', label: 'Todos' }, ...this.sectors.map((sector) => ({ id: String(sector.id), label: sector.name }))]
 		},
 
 		displayFeatures() {
@@ -310,28 +319,16 @@ export default {
 
 .territorio-list__sort-bar {
 	display: flex;
-	align-items: center;
+	flex-wrap: wrap;
+	align-items: end;
 	gap: 12px;
 	padding: 4px 12px 10px;
 	border-bottom: 1px solid var(--color-border);
 	font-size: var(--font-size-small);
 }
 
-.territorio-list__sort-label {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--color-text-maxcontrast);
-	font-weight: 500;
-}
-
 .territorio-list__select {
-	background: var(--color-main-background);
-	color: var(--color-main-text);
-	border: 1px solid var(--color-border);
-	border-radius: 4px;
-	font-size: var(--font-size-small);
-	padding: 2px 6px;
-	cursor: pointer;
+	flex: 1 1 120px;
+	min-width: 0;
 }
 </style>

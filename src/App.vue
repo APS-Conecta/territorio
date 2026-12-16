@@ -130,7 +130,9 @@
 							:draftSubcategoryId="draft?.subcategoryId ?? null"
 							:draftName="draft?.name ?? ''"
 							:mode="mapMode"
+							:movingId="mapMode === 'moving' ? movingId : null"
 							@mapClick="placeDraft"
+							@move="dropPlace"
 							@draw="startBoundary"
 							@reshape="reshapeDraft"
 							@drawModeChange="onDrawModeChange"
@@ -156,6 +158,9 @@
 								<div v-if="!isUnidadVecinal(feature)" class="territorio-card__actions">
 									<NcButton @click="close(); editFromCard(feature.id)">
 										Editar
+									</NcButton>
+									<NcButton v-if="feature.geometry.type === 'Point'" @click="close(); moveFromCard(feature.id)">
+										Mover
 									</NcButton>
 									<NcButton @click="retire(feature.id)">
 										Retirar
@@ -437,10 +442,14 @@ export default {
 			// search() narrows the Tabla alone to it after a pause (#303).
 			omniboxQuery: '',
 			showTaxonomyDrawer: false,
-			// The map's one mode: 'placing', 'drawing', 'measuring' or null for none (#309).
+			// The map's one mode: 'placing', 'drawing', 'measuring', 'moving' or null for none (#309).
 			// Set through setMapMode(), which leaves the mode before, except in
 			// onDrawModeChange, which clears it when Geoman's drawing ends.
 			mapMode: null,
+			// The Place whose pin «Mover» lets drag; read only in 'moving' (#317).
+			movingId: null,
+			// How many moves each Place has had, by id: moveTo drops an answer a newer move overtook (#317).
+			moves: {},
 			// «Medir»'s GeoJSON, null before its first click (#322).
 			measured: null,
 			drawingBoundary: 'sector',
@@ -971,7 +980,7 @@ export default {
 		 * Leaving drawing disarms Geoman, whose `pm:drawend` comes back through
 		 * onDrawModeChange.
 		 *
-		 * @param {string|null} mode 'placing', 'drawing', 'measuring' or null
+		 * @param {string|null} mode 'placing', 'drawing', 'measuring', 'moving' or null
 		 */
 		setMapMode(mode) {
 			if (this.mapMode === 'drawing' && mode !== 'drawing') {
@@ -1343,6 +1352,69 @@ export default {
 				this.mergeFeature(data)
 			} catch (exception) {
 				showError(await messageFrom(exception, 'No se pudo restaurar el registro.'))
+			}
+		},
+
+		/**
+		 * The pin card's «Mover» (#317): that Place's pin alone drags, until a drop or Esc.
+		 *
+		 * @param {number} id the Place's id
+		 */
+		moveFromCard(id) {
+			this.movingId = id
+			this.setMapMode('moving')
+		},
+
+		/**
+		 * A dropped pin (#317): saved at once, and «Deshacer» writes the earlier coordinate back.
+		 *
+		 * @param {{id: number, lat: number, lon: number}} drop the Place and where its pin landed
+		 */
+		async dropPlace({ id, lat, lon }) {
+			this.setMapMode(null)
+			const before = featureById(this.features, this.retiredFeatures, id).geometry.coordinates
+			if (await this.moveTo(id, [lon, lat])) {
+				showUndo('Movido', () => this.moveTo(id, before))
+			}
+		},
+
+		/**
+		 * Write a Place at `coordinates`, a Revision (#317). Its pin is drawn there at once and
+		 * goes back if the server refuses; an open record takes the coordinate and its Historial.
+		 * An answer that lands after a newer move of the same Place has started changes nothing.
+		 *
+		 * @param {number} id the Place's id
+		 * @param {number[]} coordinates [longitude, latitude], as GeoJSON orders them
+		 * @return {Promise<boolean>} whether the server stored it and no newer move started meanwhile
+		 */
+		async moveTo(id, coordinates) {
+			const move = (this.moves[id] ?? 0) + 1
+			this.moves[id] = move
+			const place = featureById(this.features, this.retiredFeatures, id)
+			const moved = { ...place, geometry: { type: 'Point', coordinates } }
+			this.mergeFeature(moved)
+			try {
+				const { data } = await axios.put(
+					generateUrl(`/apps/territorio/features/${id}`),
+					payload(draftFrom(moved), this.taxonomy),
+				)
+				if (this.moves[id] !== move) {
+					return false
+				}
+				this.mergeFeature(data)
+				if (this.draft?.id === id) {
+					const { lat, lon } = draftFrom(data)
+					Object.assign(this.draft, { lat, lon })
+					this.loadHistory(id)
+				}
+				return true
+			} catch (exception) {
+				if (this.moves[id] !== move) {
+					return false
+				}
+				this.mergeFeature(place)
+				showError(await messageFrom(exception, 'No se pudo mover el registro.'))
+				return false
 			}
 		},
 

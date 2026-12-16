@@ -149,8 +149,8 @@ without disturbing anything edited since.
 _Avoid_: import job, upload, transaction
 
 **Retired**:
-The state of a record a person has deleted. It leaves the map and every default listing, keeps
-its history, and can be brought back.
+The state of a record a person has deleted. It leaves the map and every listing, keeps its
+history, and is brought back only by «Deshacer».
 _Avoid_: deleted, archived, inactive, soft-deleted
 
 **Export log**:

@@ -279,8 +279,8 @@ describe('App.vue wiring', () => {
 <script>
 export default {
 	props: { modelValue: { type: String, required: true }, isDrawing: Boolean, taxonomy: { type: Array } },
-	emits: ['draw-sector', 'update:modelValue', 'update:showRetired', 'never-fired'],
-	methods: { go() { this.$emit('draw-sector'); this.$emit('update:showRetired') } },
+	emits: ['draw-sector', 'update:modelValue', 'update:sectorId', 'never-fired'],
+	methods: { go() { this.$emit('draw-sector'); this.$emit('update:sectorId') } },
 }
 </script>`
 		const app = (attributes, extra = '') => `<template><Child ${attributes} />${extra}</template>
@@ -295,7 +295,7 @@ export default {
 		const check = (attributes) => wiringProblems(app(attributes), () => child)
 
 		it('accepts matching events, props, v-model and pass-through attributes', () => {
-			expect(check('v-model="q" :is-drawing="d" :taxonomy="t" class="x" data-a="1" @draw-sector="go" @update:show-retired="r"')).toEqual([])
+			expect(check('v-model="q" :is-drawing="d" :taxonomy="t" class="x" data-a="1" @draw-sector="go" @update:sector-id="r"')).toEqual([])
 		})
 
 		it('catches a listener the child never emits', () => {

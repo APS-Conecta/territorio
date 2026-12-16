@@ -114,15 +114,6 @@ class FeatureService {
 	}
 
 	/**
-	 * Retired records, for the screen that offers to bring one back.
-	 *
-	 * @return Feature[]
-	 */
-	public function listRetired(): array {
-		return $this->features->findRetired();
-	}
-
-	/**
 	 * ADR-0005: deleting is retiring. Nothing is destroyed, so nothing needs a
 	 * confirmation that warns about permanence — because there is none.
 	 *

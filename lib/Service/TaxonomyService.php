@@ -537,8 +537,8 @@ class TaxonomyService {
 	 * Which is why the sentence SAYS the retired ones are in it. A person who
 	 * filters Capas down to this one Category and counts nine against a refusal
 	 * that said twelve has been handed a contradiction; naming the difference and
-	 * the list it is visible in turns it back into a next step, which is the half
-	 * of ADR-0016 that is easiest to drop.
+	 * where the live ones are visible turns it back into a next step, which is the
+	 * half of ADR-0016 that is easiest to drop.
 	 *
 	 * @param int[] $subcategoryIds
 	 * @throws InvalidTaxonomyException
@@ -550,9 +550,8 @@ class TaxonomyService {
 		}
 
 		throw new InvalidTaxonomyException(sprintf(
-			'No se puede quitar «%s»: hay %d %s ahí, incluidos los retirados. Para verlos, '
-			. 'deja visible solo «%s» en Capas y revisa «Ver retirados» en Datos. '
-			. 'Reclasifícalos y vuelve a intentarlo.',
+			'No se puede quitar «%s»: hay %d %s ahí, incluidos los retirados. Para ver los del '
+			. 'mapa, deja visible solo «%s» en Capas. Reclasifícalos y vuelve a intentarlo.',
 			$label,
 			$count,
 			$count === 1 ? 'registro clasificado' : 'registros clasificados',

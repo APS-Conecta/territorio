@@ -9,8 +9,8 @@ wrong — and putting them behind an editor group is the reliable way to get a m
 date. Every user who can open Territorio can add, edit and retire records. The risks that
 normally justify permissions are answered directly instead: every mutation appends a history
 entry recording who changed what and when; deletion is retirement, not removal, so a retired
-record disappears from the map and can be restored; and the whole Registry can be exported as a
-snapshot and restored from one.
+record disappears from the map and every listing, and only «Deshacer» brings it back; and the
+whole Registry can be exported as a snapshot and restored from one.
 
 History reuses the monotonic revision counter that ADR-0002 already requires for the live-sync
 cursor — the same sequence answers "what changed since revision N" for both a polling client and

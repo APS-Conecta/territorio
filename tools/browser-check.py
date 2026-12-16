@@ -3098,6 +3098,45 @@ def _retirar_retires_and_deshacer_restores(page, name, where, failures):
     return True
 
 
+def _a_retired_record_shows_nowhere(page, name, failures):
+    """#318: with the map narrowed to `name` and the Registry saying it is Retired, no
+    pin, no list row and no Tabla row show it, and the list offers no Retirados toggle."""
+    to_list(page)
+    in_view = page.locator(".territorio-list__in-view")
+    if not settles(
+        page,
+        lambda: (
+            retired(page, name) is True
+            and page.locator(PIN).count() == 0
+            and in_view.count() == 1
+        ),
+        timeout=6_000,
+    ):
+        failures.append(
+            f"{name!r} is not Retired with its pin gone, or the list is not drawn (#318)"
+        )
+        return
+    toggles = page.get_by_role(
+        "button", name=re.compile("^Ver (retirados|activos)$")
+    ).count()
+    rows = rows_holding(page, name).count()
+    if toggles > 0 or rows > 0:
+        failures.append(
+            f"the list shows the Retired {name!r} in {rows} rows and offers {toggles} "
+            "buttons that switch to the retired records (#318)"
+        )
+    _pane(page, "Tabla")
+    empty = page.locator(".territorio-fullscreen-view").get_by_text(
+        re.compile("^(Nada coincide con los filtros|Todavía no hay registros)$")
+    )
+    if not settles(page, lambda: empty.count() == 1, timeout=5_000):
+        failures.append(
+            f"the Tabla draws {len(_tabla_table(page)['rows'])} rows where only the Retired "
+            f"{name!r} was (#318)"
+        )
+    _pane(page, "Mapa")
+
+
 def a_pin_card_retires_and_deshacer_restores(page, errors, failures):
     """#316: a Place's pin card says what it is, its name opens the sidebar, its
     «Editar» opens the Place's form, and «Retirar» on the card or in the sidebar
@@ -3105,7 +3144,7 @@ def a_pin_card_retires_and_deshacer_restores(page, errors, failures):
     the Registry.
 
     A refused retire leaves the Place live and a refused restore leaves it
-    Retired, each saying so in a toast. The Place ends Retired.
+    Retired, each saying so in a toast. The Place ends Retired, and shows nowhere.
     """
     name = f"Tarjeta {RUN}"
     create_a_place(page, name, failures, lon=f"-70.5{340 + NUDGE}")
@@ -3201,6 +3240,8 @@ def a_pin_card_retires_and_deshacer_restores(page, errors, failures):
         )
         if retired(page, name) is not True:
             failures.append(f"a refused «Deshacer» brought {name!r} back (#316)")
+            return
+        _a_retired_record_shows_nowhere(page, name, failures)
     finally:
         dismiss(page)
         _whole_map(page)
@@ -3537,93 +3578,6 @@ def _a_unidad_vecinal_card_offers_no_edits(page, uv, failures):
             f"{uv!r}'s sidebar offers «Editar», or its Zone has vertices to drag (#316)"
         )
     dismiss(page)
-
-
-def a_pin_opens_a_record_while_the_retired_list_is_shown(page, failures):
-    """#67: the map draws the live Registry whatever the retired toggle says.
-
-    `select()` resolved the clicked id against the Datos list, and once that
-    toggle is on the list holds only retired records — deliberately, so a search
-    reaches them. The two sets are then disjoint, so every click on the map found
-    nothing: the shape took the selected styling and the sidebar never opened.
-
-    Only a browser sees it. Both sets are right on their own, and neither the unit
-    suite nor the integration suite pairs them — which is the same shape as
-    `Guardar` doing nothing for eight slices.
-
-    Draws its own Sector rather than clicking whatever shape lies nearest: the
-    second half of this SAVES the record it opens, and a check may only write to a
-    record it made. The colour is how it is found again, so a Sector left behind
-    by an earlier run cannot be picked up instead.
-    """
-    name = f"Sector Retirados {RUN}"
-    colour = "#8b1a8b"
-    if not draw_a_sector(page, name, failures, colour=colour):
-        return
-
-    dismiss(page)
-    page.wait_for_timeout(500)
-
-    shape = page.locator(f'.leaflet-overlay-pane path[stroke="{colour}"]')
-    if not settles(page, lambda: shape.count() > 0, timeout=6_000):
-        failures.append(
-            f"{name!r} saved but was not drawn, so the retired-toggle check could not run"
-        )
-        retire_the_runs_record(page, name)
-        return
-
-    page.get_by_role("button", name="Ver retirados", exact=True).click()
-    # The retired list is fetched on toggle. Waiting for the button to change its
-    # own label is what says the toggle landed; clicking before it does would be
-    # testing the state this check exists to leave behind.
-    #
-    # And the answer is not discardable. If the toggle never lands, this check
-    # passes without exercising #67 at all, and the cleanup below then raises on a
-    # button that is not there — leaving this run's Sector live on the map, which
-    # reassigns every Place inside it (issue #58).
-    if not settles(
-        page,
-        lambda: page.get_by_role("button", name="Ver activos", exact=True).count() > 0,
-    ):
-        failures.append(
-            "«Ver retirados» did not switch the list, so the dead-click check did not run"
-        )
-        retire_the_runs_record(page, name)
-        return
-
-    largest(shape).click(force=True)
-    if not open_from_card(page) or not settles(
-        page, lambda: page.locator(".territorio-detail").count() > 0, timeout=6_000
-    ):
-        failures.append(
-            "clicking the map with «Ver retirados» on opened nothing — the click is dead (#67)",
-        )
-        page.screenshot(
-            path=str(SHOTS / "retired-toggle-dead-click.png"), full_page=False
-        )
-    else:
-        # And the record it opens has to be savable. `applyIncoming` closed the
-        # draft for any record whose retired flag differed from the toggle — which
-        # was every live one, once this fix made a live one reachable. `save()`
-        # then read `picked` off a null draft, so a save that had ALREADY succeeded
-        # reported "revisa la conexión" and took the sidebar with it.
-        edit(page)
-        page.get_by_role("button", name="Guardar").click()
-        page.wait_for_timeout(1500)
-
-        refusal = page.locator(".notecard--error")
-        if refusal.count() > 0:
-            failures.append(
-                f"saving with «Ver retirados» on reported {refusal.first.inner_text().strip()!r} (#67)",
-            )
-        if page.locator(".territorio-detail").count() == 0:
-            failures.append("saving with «Ver retirados» on closed the sidebar (#67)")
-
-    dismiss(page)
-    page.wait_for_timeout(300)
-    page.get_by_role("button", name="Ver activos", exact=True).click()
-    page.wait_for_timeout(600)
-    retire_the_runs_record(page, name)
 
 
 def settles(page, predicate, timeout=15_000):
@@ -4046,82 +4000,6 @@ def an_export_of_osm_data_names_the_licence(page, failures):
     page.wait_for_timeout(400)
 
 
-def the_export_offers_the_live_set_with_retirados_on(page, failures):
-    """#130: with «Ver retirados» on, Exportar offers the live set, not nothing.
-
-    The Datos list holds only retired records once that toggle is on — it is
-    the recovery screen, and it is why a search reaches them at all — so an
-    export derived from the list offered «0 registros» with its button disabled
-    while the map kept drawing a full live Registry. `exportableIds` follows
-    `liveFiltered` now, the same set the map and the Tabla draw, so the toggle
-    no longer changes what a download carries.
-
-    Two records of this run's own, one retired: the search then matches exactly
-    one live and one retired, so every wrong count says something distinct — 0
-    is the bug as filed, 2 would be counting the retired record too.
-    """
-    live = f"Exportable {RUN} Vivo"
-    gone = f"Exportable {RUN} Retirado"
-    for name, offset in ((gone, 600), (live, 700)):
-        start_a_place(page)
-        form_field(page, "Nombre").fill(name)
-        open_optional_fields(page)
-        page.get_by_label("Latitud").fill(f"-33.5{offset + NUDGE}")
-        page.get_by_label("Longitud").fill(f"-70.5{offset + NUDGE}")
-        save(page, failures, f"the exportable record {name!r}")
-        dismiss(page)
-        page.wait_for_timeout(400)
-
-    retire_the_runs_record(page, gone)
-
-    page.get_by_role("button", name="Ver retirados", exact=True).click()
-    if not settles(
-        page,
-        lambda: page.get_by_role("button", name="Ver activos", exact=True).count() > 0,
-    ):
-        failures.append(
-            "«Ver retirados» did not switch the list, so the export check did not run"
-        )
-        page.locator(SEARCH).fill("")
-        return
-
-    # Both names carry «Exportable» and the run stamp, so one search matches the
-    # retired record in the list and the live record the export must still offer.
-    page.locator(SEARCH).fill(f"Exportable {RUN}")
-    if not bring_into_the_list(page, gone):
-        failures.append(
-            "the retired record was not listed under «Ver retirados», so the export check did not run",
-        )
-        page.locator(SEARCH).fill("")
-        page.get_by_role("button", name="Ver activos", exact=True).click()
-        page.wait_for_timeout(600)
-        return
-
-    _more(page, "Exportar")
-    page.wait_for_timeout(600)
-
-    said = page.locator(".territorio-export__count").inner_text()
-    if "1 registro" not in said:
-        failures.append(
-            f"with «Ver retirados» on, the export did not offer the live set: {said!r} (#130)"
-        )
-    if "2 registro" in said:
-        failures.append(f"the export offered the retired record too: {said!r} (#130)")
-    if not page.get_by_role("button", name="Exportar", exact=True).last.is_enabled():
-        failures.append(
-            "with «Ver retirados» on, the dialog's Exportar button was disabled (#130)"
-        )
-
-    # The export dialog is an NcDialog: Escape does not dismiss it and its
-    # modal mask keeps intercepting clicks, so close through Cancelar (r18).
-    page.get_by_role("button", name="Cancelar", exact=True).first.click()
-    page.wait_for_timeout(300)
-    page.get_by_role("button", name="Ver activos", exact=True).click()
-    page.wait_for_timeout(600)
-    page.locator(SEARCH).fill("")
-    page.wait_for_timeout(400)
-
-
 def the_administrator_can_read_the_export_log(page, failures):
     """ADR-0006: "An administrator can read that list as a report."
 
@@ -4219,6 +4097,31 @@ def retire_the_runs_record(page, name):
     dismiss(page)
 
 
+def park_the_runs_record(page, name):
+    """Reclassify one of the run's live records to «Sin clasificar · Otro», then
+    retire it (ADR-0005: retire, not delete), so it no longer holds its Category.
+
+    Reclassified through the door the refusal sentence itself names
+    («Reclasifícalos y vuelve a intentarlo»). «Sin clasificar» is structural
+    (#47) — it can never itself be removed — so a record parked there can never
+    orphan a Category again. A record not in the list is Retired, with no way
+    back once its «Deshacer» is gone (ADR-0005), or gone with a crashed run: it
+    is left, with its Category, for `make instance-clean`. A pick that never
+    offered its option retires the record where it is. Both stay silent, like
+    `retire_the_runs_record`.
+    """
+    to_list(page)
+    if not bring_into_the_list(page, name):
+        return
+
+    open_row(page, name)
+    settles(page, lambda: form_field(page, "Subcategoría").count() > 0, timeout=6_000)
+    if _pick(page, "Subcategoría", "Sin clasificar · Otro", [], f"{name!r}"):
+        save(page, [], f"{name!r}")  # a throwaway list: teardown stays silent
+    dismiss(page)
+    retire_the_runs_record(page, name)
+
+
 def reclaim_the_runs_category(page, category, *names):
     """Take one of the run's Categories off the instance again (#131).
 
@@ -4227,10 +4130,8 @@ def reclaim_the_runs_category(page, category, *names):
     the Category behind — one per run, each spending a spare colour, until the
     instance walks into the neutral branch and `TaxonomyColourTest` can no
     longer see a walk to measure (#134). This walks the refusal sentence's own
-    route: restore each record (a retired record cannot be saved — the Guardar
-    group is `v-if="!retired"`), reclassify it to «Sin clasificar · Otro»
-    through the Subcategoría picker, retire it again (ADR-0005: retire, not
-    delete), then remove the now-empty Category through the Capas bin two-step.
+    route: park each record (`park_the_runs_record`), then remove the now-empty
+    Category through the Capas bin two-step.
 
     App doors only — the same doors a person has. A fetch or an occ call here
     would tidy the instance while proving nothing about the doors, and a
@@ -4241,91 +4142,12 @@ def reclaim_the_runs_category(page, category, *names):
     not make every later run fail at the same removal. Anything that cannot be
     found is left for `make instance-clean`, the way RUN's own note says.
     """
-    to_list(page)
     for name in names:
-        # A search filters the retired list too (listFor()), so the list must be
-        # in active mode before an empty result may be read as "retired".
-        if page.get_by_role("button", name="Ver retirados", exact=True).count() == 0:
-            back = page.get_by_role("button", name="Ver activos", exact=True)
-            if back.count() > 0:
-                back.first.click()
-                settles(
-                    page,
-                    lambda: (
-                        page.get_by_role(
-                            "button", name="Ver retirados", exact=True
-                        ).count()
-                        > 0
-                    ),
-                    timeout=6_000,
-                )
+        park_the_runs_record(page, name)
 
-        if not bring_into_the_list(page, name):
-            # Absent from the active list: retired, or gone with a crashed run.
-            # Retired must be restored first — the Guardar group is hidden while
-            # the record is retired, and restoring closes the draft, so the
-            # sequence is forced: restore, back to «Ver activos», reopen below.
-            page.get_by_role("button", name="Ver retirados", exact=True).first.click()
-            settled = settles(
-                page,
-                lambda: (
-                    page.get_by_role("button", name="Ver activos", exact=True).count()
-                    > 0
-                ),
-                timeout=6_000,
-            )
-            if not settled or rows_holding(page, name).count() == 0:
-                continue  # gone, not retired: nothing to reclassify
-
-            open_row(page, name)
-            page.wait_for_timeout(1200)
-            restore = page.get_by_role("button", name="Restaurar", exact=True)
-            if restore.count() > 0:
-                restore.first.click()
-                page.wait_for_timeout(1500)
-            dismiss(page)
-            page.wait_for_timeout(300)
-            page.get_by_role("button", name="Ver activos", exact=True).first.click()
-            settles(
-                page,
-                lambda: (
-                    page.get_by_role("button", name="Ver retirados", exact=True).count()
-                    > 0
-                ),
-                timeout=6_000,
-            )
-            page.wait_for_timeout(400)
-
-            if not bring_into_the_list(page, name):
-                continue  # the restore never landed; leave it for instance-clean
-
-        # Reclassified through the door the refusal sentence itself names
-        # («Reclasifícalos y vuelve a intentarlo»). «Sin clasificar» is
-        # structural (#47) — it can never itself be removed — so a record parked
-        # there can never orphan a Category again.
-        open_row(page, name)
-        page.wait_for_timeout(1200)
-        # Reclassified through the door the refusal sentence itself names
-        # («Reclasifícalos y vuelve a intentarlo»). «Sin clasificar» is
-        # structural (#47) — it can never itself be removed — so a record parked
-        # there can never orphan a Category again. A pick that never offered its
-        # option is this helper's own kind of stumble — silent, and the record
-        # goes back retired where it was found, its Category left for
-        # instance-clean like any other it strands.
-        if not _pick(page, "Subcategoría", "Sin clasificar · Otro", [], f"{name!r}"):
-            dismiss(page)
-            page.wait_for_timeout(400)
-            retire_the_runs_record(page, name)
-            continue
-        save(page, [], f"{name!r}")  # a throwaway list: teardown stays silent
-        dismiss(page)
-        page.wait_for_timeout(400)
-
-        retire_the_runs_record(page, name)
-
-    # Empty now — every record the run filed under it is retired under «Sin
-    # clasificar». The bin two-step is the door #47 asserts; the throwaway
-    # failures list keeps a refused removal from failing a passing run.
+    # Empty now when every record was live and is parked under «Sin clasificar».
+    # The bin two-step is the door #47 asserts; the throwaway failures list keeps
+    # a refused removal from failing a passing run.
     row = _capas_category(page, category)
     if row.count() > 0:
         _remove_in_capas(page, row, f"«{category}»", [])
@@ -8792,8 +8614,9 @@ def a_category_can_be_added_without_a_reload(page, errors, failures):
     duplicate by every run after it.
     """
     # The Category cannot be taken away here: `a_category_can_be_given_a_pictogram`
-    # runs on it next, so this finally retires the record only and that check's
-    # teardown reclaims the Category itself (`reclaim_the_runs_category`, #131).
+    # runs on it next, so this finally parks the record only (`park_the_runs_record`)
+    # and that check's teardown reclaims the Category itself
+    # (`reclaim_the_runs_category`, #131).
     # A run killed between the two still spends the spare — `make instance-clean`
     # remains the reset for that.
     added = f"Comité {RUN}"
@@ -8916,8 +8739,9 @@ def a_category_can_be_added_without_a_reload(page, errors, failures):
     finally:
         # The record, not the Category: removing that would be refused while this
         # record is filed under it, retired or not, and the ponytail note above
-        # says why this one stays.
-        retire_the_runs_record(page, filed)
+        # says why this one stays. Parked rather than only retired: a Retired
+        # record has no way back to be reclassified later (ADR-0005).
+        park_the_runs_record(page, filed)
 
 
 # Not one of the eleven the seed ships, so nothing below can pass by accident —
@@ -9255,9 +9079,9 @@ def a_category_can_be_given_a_pictogram(page, failures):
     finally:
         # Both records and then the Category itself: this is the teardown that
         # takes «Comité {RUN}» off the instance, because this check is the last
-        # to need it — the add check above retires its own record only, for this
+        # to need it — the add check above parks its own record only, for this
         # check's sake (#131).
-        reclaim_the_runs_category(page, added, f"Registro {RUN} en Comité", filed)
+        reclaim_the_runs_category(page, added, filed)
 
 
 def _the_same_category_name_twice_is_refused(page, label, slug, errors, failures):
@@ -9746,7 +9570,7 @@ def a_category_in_use_is_refused_and_says_where_to_look(page, errors, failures):
     Run twice against the same Category, with the record live and then retired.
     The second half is the criterion the issue calls out and the obvious way to
     get it wrong: a retired record is not in the count Análisis shows, it is not
-    in the Datos list, and it can be restored — so an implementation that reused
+    in the Datos list, and «Deshacer» restores it — so an implementation that reused
     the display count destroys it here while every screen looks right. The
     integration suite proves the same thing against the real schema; this proves
     a person is told.
@@ -9758,10 +9582,8 @@ def a_category_in_use_is_refused_and_says_where_to_look(page, errors, failures):
     """
     # The two refusals are the behaviour under test, so the Category cannot be
     # removed mid-check: ADR-0016 counts the retired record too, and both
-    # removals are correctly refused. The finally is where the #131 leak closed
-    # — `reclaim_the_runs_category` empties the Category the way the refusal
-    # sentence itself prescribes and takes it away, so the run spends its spare
-    # and puts it back instead of walking the instance into the neutral branch.
+    # removals are correctly refused. The record ends Retired, so the finally's
+    # `reclaim_the_runs_category` leaves this Category for instance-clean.
     before = len(errors)
     added = f"En uso {RUN}"
     filed = f"Registro {RUN} en uso"
@@ -9838,11 +9660,8 @@ def a_category_in_use_is_refused_and_says_where_to_look(page, errors, failures):
                     path=str(SHOTS / "47-refusal.png"),
                 )
     finally:
-        # The #131 leak closed here: this Category used to stay behind, one per
-        # run, because the in-check removals are (correctly) refused and nothing
-        # emptied it afterwards. The reclaim walks the refusal sentence's own
-        # route, so the check proves both refusals and still leaves nothing
-        # behind — including on the early returns above.
+        # On the early returns above the record is still live, and the reclaim
+        # walks the refusal sentence's own route to take the Category away.
         reclaim_the_runs_category(page, added, filed)
 
     # The refusal IS an HTTP 422 and the browser logs every failed response as a
@@ -11758,7 +11577,6 @@ def main():
         # what this needs.
         run(a_dragged_vertex_stays_with_its_own_record, page, failures)
         run(a_pin_says_what_kind_of_place_it_is, page, failures)
-        run(a_pin_opens_a_record_while_the_retired_list_is_shown, page, failures)
 
         run(a_sector_can_be_reached_and_opened_with_the_keyboard, page, failures)
         run(the_zoom_controls_are_in_spanish, page, failures)
@@ -11781,7 +11599,6 @@ def main():
         run(stored_times_are_shown_in_local_time, page, failures)
         run(exports_ask_for_a_password_only_when_earned, page, failures)
         run(an_export_of_osm_data_names_the_licence, page, failures)
-        run(the_export_offers_the_live_set_with_retirados_on, page, failures)
         run(cancelling_an_edit_restores_the_stored_place, page, failures)
         run(cancelling_a_dragged_sector_restores_its_shape, page, failures)
         run(a_read_only_sector_has_no_vertex_handles, page, failures)

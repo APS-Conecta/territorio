@@ -134,6 +134,8 @@ final class TaxonomyRemovalTest extends TestCase {
 			self::assertStringContainsString('retirados', $e->getMessage(),
 				'the refusal does not say that retired records are counted, so the number '
 				. 'disagrees with what the panel shows and reads as a bug');
+			self::assertStringNotContainsString('Ver retirados', $e->getMessage(),
+				'the refusal points to a Retirados view the app does not have (ADR-0005)');
 		}
 	}
 

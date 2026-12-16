@@ -49,10 +49,6 @@ final class RetirementTest extends IntegrationTestCase {
 		$this->service->retire($id);
 
 		self::assertNotContains('Se retira', $this->visibleNames());
-		self::assertContains(
-			'Se retira',
-			array_map(static fn ($f): string => $f->getName(), $this->service->listRetired()),
-		);
 	}
 
 	/**

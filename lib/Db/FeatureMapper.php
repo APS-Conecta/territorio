@@ -199,18 +199,6 @@ class FeatureMapper extends QBMapper {
 		return $count;
 	}
 
-	/** @return Feature[] */
-	public function findRetired(): array {
-		$qb = $this->db->getQueryBuilder();
-		$qb->select('*')
-			->from($this->getTableName())
-			->where($qb->expr()->eq('retired', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
-			->orderBy('revision', 'DESC');
-		$this->withoutBoundaries($qb);
-
-		return $this->findEntities($qb);
-	}
-
 	/**
 	 * Everything already in a Dataset, keyed by the external id a re-import
 	 * matches on — read once per run rather than one query per incoming row.

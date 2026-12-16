@@ -47,6 +47,7 @@ from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
@@ -1465,7 +1466,9 @@ def card_names(page, name):
 
 def _pin_click_state(page):
     """What the map held when a pin click opened no card (#364): each mode's own
-    DOM mark, the popups then on the map, and the map container's classes.
+    DOM mark, the popups then on the map, and the map container's classes — or
+    why they could not be read, because a measurement that throws must not
+    replace the failure it was measuring.
 
     A click that opens no card has two shapes, and the measurement tells them
     apart: the map is in a mode, where the click belongs to the map and not to
@@ -1475,31 +1478,37 @@ def _pin_click_state(page):
     The moving mark is the one that can lie: a redraw that replaces the marker
     leaves its replacement undragged while «Mover» is still armed, so a False
     there does not clear the mode — only an Esc-and-retry does."""
-    return page.evaluate(
-        """() => ({
-            placing: document.querySelector('.territorio-placing') !== null,
-            measuring: document.querySelector('.territorio-measure__line') !== null,
-            drawing: [...document.querySelectorAll('.territorio-draw-sector__button')].some(
-                (button) => button.textContent.includes('Cancelar Dibujo')
-            ),
-            moving: document.querySelector('.leaflet-marker-draggable') !== null,
-            popups: [...document.querySelectorAll('.leaflet-popup')].map(
-                (popup) => popup.className
-            ),
-            card: [...document.querySelectorAll('.territorio-card__name')].map((name) =>
-                name.textContent.trim()
-            ),
-            pins: document.querySelectorAll('.territorio-pin__dot').length,
-            container: document.querySelector('.leaflet-container')?.className ?? null,
-        })"""
-    )
+    try:
+        return page.evaluate(
+            """() => ({
+                placing: document.querySelector('.territorio-placing') !== null,
+                measuring: document.querySelector('.territorio-measure__line') !== null,
+                drawing: [...document.querySelectorAll('.territorio-draw-sector__button')].some(
+                    (button) => button.textContent.includes('Cancelar Dibujo')
+                ),
+                moving: document.querySelector('.leaflet-marker-draggable') !== null,
+                popups: [...document.querySelectorAll('.leaflet-popup')].map(
+                    (popup) => popup.className
+                ),
+                card: [...document.querySelectorAll('.territorio-card__name')].map((name) =>
+                    name.textContent.trim()
+                ),
+                pins: document.querySelectorAll('.territorio-pin__dot').length,
+                container: document.querySelector('.leaflet-container')?.className ?? null,
+            })"""
+        )
+    except PlaywrightError:
+        # The page is exactly what failed; a measurement that cannot reach it
+        # says so instead of replacing the failure it was measuring.
+        return "unmeasured"
 
 
 def open_card(page, name, when, failures):
     """Click `name`'s pin, the one pin drawn, and wait for its pin card; whether it
     opened. A click that opens none says what the map held right after it and at
-    the deadline (#364): the popups say whether anything ever opened, the mode
-    marks whether the click could ever have opened one."""
+    the deadline (#364) — the popups say whether anything ever opened, the mode
+    marks whether the click could ever have opened one — and, when the marks stay
+    silent, an Esc-and-retry says whether a mode was on after all."""
     if not _click_a_pin(page, page.locator(PIN), f"{name!r}'s pin {when}", failures):
         return False
     after_click = _pin_click_state(page)
@@ -1508,8 +1517,24 @@ def open_card(page, name, when, failures):
             f"a click on {name!r}'s pin {when} opened no pin card (#316): "
             f"right after the click {after_click!r}, at the deadline {_pin_click_state(page)!r}"
         )
+        _say_whether_a_mode_was_on(page, name, failures)
         return False
     return True
+
+
+def _say_whether_a_mode_was_on(page, name, failures):
+    """Name the moving mode the passive measurement cannot see (#364): a redraw
+    can replace the dragged pin while «Mover» is still armed, so the mark reads
+    False with the mode on. Leave any mode with Esc and click the same pin again
+    — the card opening now says a mode was what the first click hit."""
+    page.keyboard.press("Escape")
+    if not _click_a_pin(page, page.locator(PIN), f"{name!r}'s pin after Esc", failures):
+        return
+    opened = settles(page, lambda: card_names(page, name), timeout=6_000)
+    failures.append(
+        f"the same click after Esc {'opened' if opened else 'did not open'} "
+        f"{name!r}'s pin card: a map mode {'was' if opened else 'was not'} on (#364)"
+    )
 
 
 def _disarm_mover(page):

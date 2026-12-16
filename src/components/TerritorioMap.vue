@@ -34,6 +34,19 @@
 		<LocateControl v-if="mapReady" :map="map" @notice="onLocateNotice" />
 		<slot v-if="mapReady" :map="map" />
 
+		<!-- On a phone the pin card is a bottom sheet over the map (#324): openCard() moves its content here. -->
+		<div v-show="phone && cardFeature !== null" ref="cardSheet" class="territorio-card-sheet">
+			<NcButton
+				class="territorio-card-sheet__close"
+				variant="tertiary"
+				aria-label="Cerrar"
+				@click="closeCard">
+				<template #icon>
+					<NcIconSvgWrapper :path="mdiClose" />
+				</template>
+			</NcButton>
+		</div>
+
 		<!-- The pin card (#316): Leaflet anchors it to the clicked Feature, the parent fills it. -->
 		<Teleport v-if="cardFeature !== null" :to="cardContent">
 			<slot name="card" :feature="cardFeature" :close="closeCard" />
@@ -42,9 +55,12 @@
 </template>
 
 <script>
+import { mdiClose } from '@mdi/js'
 import { loadState } from '@nextcloud/initial-state'
+import { useIsSmallMobile } from '@nextcloud/vue/composables/useIsMobile'
 import L from 'leaflet'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import LocateControl from './LocateControl.vue'
 import { makeOperable } from '../a11y.js'
@@ -81,7 +97,7 @@ const MEASURE = 'Measure'
 export default {
 	name: 'TerritorioMap',
 
-	components: { LocateControl, NcButton, NcNoteCard },
+	components: { LocateControl, NcButton, NcIconSvgWrapper, NcNoteCard },
 
 	props: {
 		features: { type: Array, required: true },
@@ -121,6 +137,11 @@ export default {
 	},
 
 	emits: ['mapClick', 'draw', 'reshape', 'drawModeChange', 'measure', 'extent', 'move'],
+
+	setup() {
+		// A phone (#324): below Nextcloud's small-mobile breakpoint.
+		return { mdiClose, phone: useIsSmallMobile() }
+	},
 
 	data() {
 		return {
@@ -195,6 +216,11 @@ export default {
 	},
 
 	watch: {
+		// Across the breakpoint the card's content would stay where the old width shows it.
+		phone() {
+			this.closeCard()
+		},
+
 		// Measuring arms the MEASURE draw; leaving it takes its drawing off the map.
 		// Placing wears leaflet.css's crosshair, over every Feature too (#315).
 		mode(now, before) {
@@ -394,6 +420,8 @@ export default {
 		this.drawDraft()
 
 		this.map.on('click', (event) => this.emitMapClick({ lat: event.latlng.lat, lon: event.latlng.lng }))
+		// A click on the map closes the card: the sheet (#324) as Leaflet closes the popup.
+		this.map.on('preclick', () => this.closeCard())
 
 		this.map.on('zoomend', () => this.updateGroundLabels())
 		// Every pan and zoom after the opening is this user's last extent.
@@ -445,6 +473,11 @@ export default {
 		 */
 		async openCard(id, latLng) {
 			this.cardId = id
+			if (this.phone) {
+				this.$refs.cardSheet.append(this.cardContent)
+				return
+			}
+			// Leaflet puts the content back into the popup each time it opens it.
 			// Panned clear of App's topbar, which floats over the map's top edge; Leaflet's own 5px on the left.
 			const topbar = parseFloat(getComputedStyle(this.$el).getPropertyValue('--territorio-topbar-clearance'))
 			this.card.options.autoPanPaddingTopLeft = [5, topbar]
@@ -456,6 +489,7 @@ export default {
 
 		closeCard() {
 			this.card.close()
+			this.cardId = null
 		},
 
 		/**
@@ -994,6 +1028,7 @@ export default {
 
 <style scoped lang="scss">
 .territorio-map {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	height: 100%;
@@ -1007,6 +1042,25 @@ export default {
 	&__canvas {
 		flex: 1 1 auto;
 		min-height: 0;
+	}
+}
+
+// Over Leaflet's controls (z-index 1000), along the map's foot.
+.territorio-card-sheet {
+	position: absolute;
+	inset: auto 0 0;
+	z-index: 1001;
+	padding: calc(2 * var(--default-grid-baseline));
+	padding-inline-end: calc(var(--default-clickable-area) + 2 * var(--default-grid-baseline));
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	border-radius: var(--border-radius-large) var(--border-radius-large) 0 0;
+	box-shadow: 0 -2px 6px var(--color-box-shadow);
+
+	&__close {
+		position: absolute;
+		top: var(--default-grid-baseline);
+		inset-inline-end: var(--default-grid-baseline);
 	}
 }
 </style>

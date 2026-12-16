@@ -1,5 +1,9 @@
 <template>
-	<NcContent appName="territorio" data-theme-light class="territorio-light-theme">
+	<NcContent
+		appName="territorio"
+		data-theme-light
+		class="territorio-light-theme"
+		:class="{ 'territorio-phone': phone }">
 		<NcAppNavigation class="territorio-navigation">
 			<NcAppNavigationList class="territorio-navigation__panes">
 				<NcAppNavigationItem
@@ -7,7 +11,7 @@
 					:key="entry.id"
 					:name="entry.name"
 					:active="pane === entry.id"
-					@click.prevent="pane = entry.id">
+					@click.prevent="pane = entry.id; settleNavigation()">
 					<template #icon>
 						<NcIconSvgWrapper :path="entry.icon" />
 					</template>
@@ -63,7 +67,19 @@
 							:streetsLoaded="streetsLoaded"
 							@update:modelValue="onOmniboxInput"
 							@selectAsset="onSelectAsset"
-							@selectStreet="goToStreet" />
+							@selectStreet="goToStreet">
+							<!-- On a phone the navigation opens from ☰ in the search box (#324). -->
+							<NcButton
+								v-if="phone"
+								class="territorio-omnibox__menu"
+								variant="tertiary"
+								aria-label="Abrir navegación"
+								@click="toggleNavigation(true)">
+								<template #icon>
+									<NcIconSvgWrapper :path="mdiMenu" />
+								</template>
+							</NcButton>
+						</OmniboxControl>
 
 						<!-- Rare actions, out of the way (#311). -->
 						<NcActions menuName="Más" variant="secondary">
@@ -336,12 +352,14 @@
 </template>
 
 <script>
-import { mdiChartBar, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, mdiTable } from '@mdi/js'
+import { mdiChartBar, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiMenu, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, mdiTable } from '@mdi/js'
+
 import axios from '@nextcloud/axios'
 import { showError, showUndo } from '@nextcloud/dialogs/toast'
 import { emit } from '@nextcloud/event-bus'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
+import { useIsSmallMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { markRaw } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -461,7 +479,8 @@ export default {
 	},
 
 	setup() {
-		return { PANES, measureLine, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler }
+		// A phone (#324): below Nextcloud's small-mobile breakpoint.
+		return { PANES, measureLine, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMenu, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, phone: useIsSmallMobile() }
 	},
 
 	data() {
@@ -765,8 +784,14 @@ export default {
 		isFiltered,
 
 		// NcAppNavigation keeps its open state to itself and listens on the event bus.
-		openNavigation() {
-			emit('toggle-navigation', { open: true })
+		toggleNavigation(open) {
+			emit('toggle-navigation', { open })
+		},
+
+		// Where a pick leaves the navigation: open beside the map, or closed on a phone,
+		// where it lies over the map and the views (#324).
+		settleNavigation() {
+			this.toggleNavigation(!this.phone)
 		},
 
 		resetFilter() {
@@ -784,7 +809,7 @@ export default {
 			this.resetFilter()
 			this.mapAnalysisFilter = { ...this.analysisFilter }
 			this.closeDraft()
-			this.openNavigation()
+			this.settleNavigation()
 			this.pane = 'mapa'
 			await this.$nextTick()
 			this.$refs.mapComponent?.fitStreetBounds(boundsOfRecords(this.liveFiltered))
@@ -960,7 +985,7 @@ export default {
 
 		async selectAndPan(id) {
 			this.select(id)
-			this.openNavigation()
+			this.settleNavigation()
 			// From the Tabla the record opens in the navigation
 			// and the map is hidden (`v-show`) at zero size, where Leaflet cannot
 			// compute a view. Back to the map first, and move it once it is laid out.
@@ -1034,7 +1059,7 @@ export default {
 			this.selectedId = null
 			this.error = ''
 			this.draft = { ...blankDraft(), subcategoryId, geometry, colour: DEFAULT_SECTOR_COLOUR }
-			this.openNavigation()
+			this.settleNavigation()
 		},
 
 		/**
@@ -1538,7 +1563,7 @@ export default {
 				geometry,
 				colour: DEFAULT_SECTOR_COLOUR,
 			}
-			this.openNavigation()
+			this.settleNavigation()
 		},
 
 		/**
@@ -1737,12 +1762,52 @@ export default {
 	flex: 0 0 auto;
 }
 
-// Below 1024px the navigation lies over the map and would meet the OpenStreetMap
-// credit Leaflet draws at its bottom-right. The Tile Usage Policy asks that the
-// credit never sit under other UI, so the navigation stops short of its strip.
+// The OpenStreetMap credit's strip at the map's foot. The Tile Usage Policy asks that the
+// credit never sit under other UI.
+$credit-strip: 28px;
+
+// Below 1024px the navigation lies over the map and would meet the credit Leaflet draws
+// at its bottom-right, so the navigation stops short of its strip.
 @media only screen and (width < 1024px) {
 	.territorio-navigation.app-navigation {
-		height: calc(100% - 28px);
+		height: calc(100% - $credit-strip);
+	}
+}
+
+// A phone (#324): every button at least 44 px, the map's corner controls at its bottom
+// right above the credit, and a record or a form as a bottom sheet over the map.
+.territorio-phone {
+	--default-clickable-area: 44px;
+
+	// Closed, the navigation opens from ☰ in the search box instead of its own toggle.
+	.territorio-navigation.app-navigation--closed :deep(.app-navigation-toggle-wrapper) {
+		display: none;
+	}
+
+	.territorio-topbar {
+		left: 12px;
+	}
+
+	:deep(.leaflet-top.leaflet-right) {
+		top: auto;
+		bottom: $credit-strip;
+	}
+
+	:deep(.leaflet-bar a) {
+		width: var(--default-clickable-area);
+		height: var(--default-clickable-area);
+		line-height: var(--default-clickable-area);
+	}
+
+	// As wide as the content, which Nextcloud makes narrower than its own 100vw.
+	:deep(.app-sidebar) {
+		top: auto;
+		bottom: 0;
+		width: 100%;
+		// Half the screen, the rest of it for the map a person is working on.
+		height: 50%;
+		border-radius: var(--border-radius-large) var(--border-radius-large) 0 0;
+		box-shadow: 0 -2px 6px var(--color-box-shadow);
 	}
 }
 

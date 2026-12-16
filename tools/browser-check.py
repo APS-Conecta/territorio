@@ -29,6 +29,7 @@ its own, where it is the subject rather than a step on the way to something
 else. That took this from passing two runs in three to nine of nine.
 """
 
+import base64
 import html
 import io
 import itertools
@@ -776,12 +777,26 @@ def _tile_corners(url):
     return z, x / n * 360 - 180, lat(y + 1), (x + 1) / n * 360 - 180, lat(y)
 
 
-def _serves_no_records(route):
-    """The app's page as an install with no live records serves it: `[]` in base64."""
+def _serve_records(route, rewrite):
+    """Serve the app's page with its records, base64 JSON in initial state, rewritten."""
     response = route.fetch()
-    features = r'(id="initial-state-territorio-features" value=")[^"]*'
-    body = re.sub(features, r"\g<1>W10=", response.text())
+    features = r'(id="initial-state-territorio-features" value=")([^"]*)'
+    body = re.sub(
+        features,
+        lambda found: (
+            found[1]
+            + base64.b64encode(
+                json.dumps(rewrite(json.loads(base64.b64decode(found[2])))).encode()
+            ).decode()
+        ),
+        response.text(),
+    )
     route.fulfill(response=response, body=body)
+
+
+def _serves_no_records(route):
+    """The app's page as an install with no live records serves it: `[]`."""
+    _serve_records(route, lambda records: [])
 
 
 def the_map_opens_on_the_comuna_extent(page, tiles, failures):
@@ -9794,7 +9809,7 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
         failures.append("«Volver al mapa» did not leave the Tabla")
     dismiss(page)
 
-    # Análisis: a bar filters, a chip and «Limpiar filtros» clear it, «Volver al mapa» leaves.
+    # Análisis: a bar filters, a chip and «Limpiar filtros» clear it, the navigation's Mapa leaves.
     _pane(page, "Análisis")
     analysis = page.locator(".territorio-analisis")
     analysis.wait_for(timeout=5_000)
@@ -9832,11 +9847,11 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
     analysis.get_by_role("button", name="Limpiar filtros", exact=True).first.click()
     if not settles(page, lambda: chips.count() == 0, timeout=2_000):
         failures.append("under the stand-in theme «Limpiar filtros» left filters on")
-    analysis.get_by_role("button", name="Volver al mapa", exact=True).click()
+    _pane(page, "Mapa")
     if not settles(
         page, lambda: page.locator(".territorio-analisis").count() == 0, timeout=5_000
     ):
-        failures.append("«Volver al mapa» did not leave Análisis")
+        failures.append("the navigation's Mapa did not leave Análisis")
 
     # The taxonomy drawer and the Capas panel in it, editing: each Category's swatch is an
     # NcButton painted in its own colour, the glyphs it offers too, and «Cerrar» closes it.
@@ -10018,6 +10033,11 @@ def registered_assets(page):
     ]
 
 
+def _fixture(stored, token, suffix):
+    """The served record of one of this run's fixtures, by the name it was given."""
+    return next(record for record in stored if record["name"] == f"{token} {suffix}")
+
+
 def analytics_has_its_own_filters(page, failures):
     """#250: exercise real Registry records, independent filters and explicit transfer."""
     token = f"Analitica-{uuid.uuid4().hex[:8]}"
@@ -10103,16 +10123,77 @@ def analytics_has_its_own_filters(page, failures):
             failures.append(
                 f"Analytics query counted {total()}, expected three assets and no boundaries"
             )
-        sector = next(
-            record for record in stored if record["name"] == f"{token} Sector A"
-        )
-        analysis.get_by_label("Sector", exact=True).select_option(str(sector["id"]))
+        within = analysis.get_by_label("Dentro de", exact=True)
+
+        def groups_offering(zone):
+            """[index, label] of each «Dentro de» option group that offers the Zone."""
+            return within.evaluate(
+                """(select, id) => [...select.querySelectorAll('optgroup')].flatMap(
+                    (group, index) => [...group.children].some((option) => option.value === id)
+                        ? [[index, group.label]] : [])""",
+                str(zone["id"]),
+            )
+
+        # #321: one option group per Subcategory, named as the served taxonomy names it.
+        labels = {
+            subcategory["id"]: f"{category['label']} · {subcategory['label']}"
+            for category in served_taxonomy(page)
+            for subcategory in category["subcategories"]
+        }
+        zones = {
+            suffix: _fixture(stored, token, suffix)
+            for suffix in ("Zona", "Sector A", "Sector B", "Área")
+        }
+        for zone in zones.values():
+            held = groups_offering(zone)
+            if [label for _, label in held] != [labels[zone["subcategoryId"]]]:
+                failures.append(
+                    f"«Dentro de» offered {zone['name']} under {held}, "
+                    f"not once under {labels[zone['subcategoryId']]!r}"
+                )
+        sector_a = groups_offering(zones["Sector A"])
+        if len(sector_a) != 1 or sector_a != groups_offering(zones["Sector B"]):
+            failures.append("«Dentro de» did not list both Sectors under one group")
+        within.select_option(str(_fixture(stored, token, "Sector A")["id"]))
         if total() != 2:
             failures.append(
                 "Sector filtering omitted the polygon asset or kept the location-less record"
             )
         analysis.get_by_role(
-            "button", name=f"Quitar Sector: {token} Sector A", exact=True
+            "button", name=f"Quitar Dentro de: {token} Sector A", exact=True
+        ).click()
+        # #321: an ordinary drawn Zone is a «Dentro de» area too. Of the fixtures, only
+        # the Farmacia lies inside the Zona, which is not counted inside itself.
+        zone, inside = _fixture(stored, token, "Zona"), [f"{token} Farmacia"]
+        within.select_option(str(zone["id"]))
+        salud = analysis.get_by_role(
+            "button",
+            name=f"Salud: {len(inside)} activos. Filtrar categoría",
+            exact=True,
+        )
+        if not settles(
+            page, lambda: total() == len(inside) and salud.count() == 1, timeout=5_000
+        ):
+            failures.append(
+                f"«Dentro de» {zone['name']} counted {total()}, not the {len(inside)} Feature inside it"
+            )
+        analysis.get_by_role("button", name="Ver en el mapa", exact=True).click()
+        drawn = [zone["name"], *inside]
+
+        def shows_the_zone_and_its_features():
+            texts = page.locator(ROWS).all_inner_texts()
+            return len(texts) == len(drawn) and all(
+                any(name in text for text in texts) for name in drawn
+            )
+
+        if not settles(page, shows_the_zone_and_its_features, timeout=5_000):
+            failures.append(
+                f"«Ver en el mapa» from {zone['name']} did not show {drawn}: "
+                f"{page.locator(ROWS).count()} rows"
+            )
+        _pane(page, "Análisis")
+        analysis.get_by_role(
+            "button", name=f"Quitar Dentro de: {zone['name']}", exact=True
         ).click()
         analysis.get_by_role(
             "button", name="Salud: 2 activos. Filtrar categoría", exact=True
@@ -10143,7 +10224,7 @@ def analytics_has_its_own_filters(page, failures):
         _pane(page, "Análisis")
         if total() != 1:
             failures.append("Analytics lost its filter when visiting the map")
-        analysis.get_by_role("button", name="Exportar resultados", exact=True).click()
+        analysis.get_by_role("button", name="Exportar", exact=True).click()
         with page.expect_download() as download:
             page.get_by_role("dialog").get_by_role(
                 "button", name="Exportar", exact=True
@@ -10161,24 +10242,57 @@ def analytics_has_its_own_filters(page, failures):
         analysis.locator(".territorio-analisis__more > summary").click()
         if analysis.evaluate("node => node.scrollWidth > node.clientWidth + 1"):
             failures.append("Analytics overflows horizontally on a 390px screen")
-        analysis.get_by_label("Área personalizada", exact=True).select_option(
-            str(
-                next(
-                    record["id"]
-                    for record in stored
-                    if record["name"] == f"{token} Área"
-                )
-            )
-        )
+        within.select_option(str(_fixture(stored, token, "Área")["id"]))
         if total() != 2:
             failures.append(
-                "the mobile custom-area filter did not include both overlapping assets"
+                "the mobile «Dentro de» a Custom area did not include both overlapping assets"
             )
         page.screenshot(path=str(SHOTS / "analytics-mobile.png"), full_page=False)
         page.set_viewport_size(original_size)
         analysis.get_by_role("button", name="Limpiar filtros", exact=True).click()
         _pane(page, "Mapa")
         page.get_by_role("button", name="Ver todo el mapa", exact=True).click()
+        # #321: a Zone whose Subcategory the taxonomy lacks is still offered, under an
+        # empty label; two such Subcategories stay two groups.
+        missing = 1 + max(labels)
+        orphans = {zones["Zona"]["id"]: missing, zones["Área"]["id"]: missing + 1}
+
+        def orphan(records):
+            for record in records:
+                if record["id"] in orphans:
+                    record["subcategoryId"] = orphans[record["id"]]
+            return records
+
+        page.route(
+            "**/apps/territorio/",
+            lambda route: _serve_records(route, orphan),
+            times=1,
+        )
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+        _pane(page, "Análisis")
+        offered = {}
+
+        def orphans_offered():
+            offered.update(
+                (suffix, groups_offering(zones[suffix])) for suffix in ("Zona", "Área")
+            )
+            return all(len(groups) == 1 for groups in offered.values())
+
+        settles(page, orphans_offered, timeout=5_000)
+        if [label for _, label in offered["Zona"]] != [""]:
+            failures.append(
+                f"«Dentro de» offered {zones['Zona']['name']}, filed under a Subcategory "
+                f"the taxonomy lacks, under {offered['Zona']}, not once under an empty label"
+            )
+        elif offered["Zona"] == offered["Área"]:
+            failures.append(
+                "«Dentro de» put two Zones of two Subcategories the taxonomy lacks in one group"
+            )
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+        _pane(page, "Mapa")
+        _a_places_sector_is_its_stored_assignment(page, token, stored, failures)
         page.locator(SEARCH).fill("")
     finally:
         for record in stored:
@@ -10197,6 +10311,66 @@ def analytics_has_its_own_filters(page, failures):
                 )
         page.reload(wait_until="domcontentloaded")
         page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+
+
+def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
+    """#321, one Sector rule: outside Análisis a Sector is the stored one (ADR-0008).
+
+    Sector A and Sector B cover the same square, so geometry alone cannot say
+    which of them the Registry stored for the Farmacia inside both; the
+    Registry's own answer is the expected value.
+    """
+    farmacia = _fixture(stored, token, "Farmacia")
+    sectors = {
+        r["id"]: r["name"] for r in stored if r["name"].startswith(f"{token} Sector ")
+    }
+    own = farmacia.get("sectorId")
+    if own not in sectors:
+        failures.append(
+            f"the Registry stored {own!r} as the Farmacia's Sector, not A or B"
+        )
+        return
+    other = next(sector for sector in sectors if sector != own)
+    page.locator(SEARCH).fill(token)
+    _pane(page, "Tabla")
+    pick = page.locator(".territorio-list__sort-label", has_text="Sector:").locator(
+        "select"
+    )
+
+    def tabla_shows(sector):
+        names = sorted(r["name"] for r in stored if r.get("sectorId") == sector)
+        if not names:
+            return (
+                page.get_by_text("Nada coincide con los filtros", exact=True).count()
+                == 1
+            )
+        return sorted(row.get("name") for row in _tabla_table(page)["rows"]) == names
+
+    for sector in (other, own):
+        pick.select_option(str(sector))
+        if not settles(page, lambda sector=sector: tabla_shows(sector), timeout=5_000):
+            failures.append(
+                f"Tabla's Sector filter at {sectors[sector]} did not list the records stored there"
+            )
+    cells = [
+        r.get("sector")
+        for r in _tabla_table(page)["rows"]
+        if r.get("name") == farmacia["name"]
+    ]
+    if cells != [sectors[own]]:
+        failures.append(
+            f"Tabla's Sector for the Farmacia read {cells}, not {sectors[own]!r}"
+        )
+    page.locator(f"{TABLA} tbody tr").filter(has_text=farmacia["name"]).click()
+    chip = page.locator(".territorio-detail__place-chip", has_text="Sector:")
+    if not settles(
+        page,
+        lambda: chip.count() == 1 and chip.inner_text() == f"Sector: {sectors[own]}",
+        timeout=5_000,
+    ):
+        failures.append("the Farmacia's details did not name its stored Sector")
+    dismiss(page)
+    pick.select_option("")
 
 
 def main():

@@ -231,8 +231,7 @@
 							:inventory="inventory"
 							:summary="analysisCounts"
 							@showMap="showAnalysisOnMap"
-							@export="exporting = true"
-							@back="pane = 'mapa'" />
+							@export="exporting = true" />
 					</div>
 				</div>
 			</ErrorBoundary>
@@ -284,7 +283,7 @@ import OmniboxControl from './components/OmniboxControl.vue'
 import TablaView from './components/TablaView.vue'
 import TaxonomyDrawer from './components/TaxonomyDrawer.vue'
 import TerritorioMap from './components/TerritorioMap.vue'
-import { analysisChips, analysisSummary, emptyAnalysisFilter, filterInventory, inventoryFor } from './analytics.js'
+import { analysisChips, analysisMapFeatures, analysisSummary, emptyAnalysisFilter, filterInventory, inventoryFor } from './analytics.js'
 import { messageFrom, safeError, warnError } from './api.js'
 import { viewTargetOf } from './assets.js'
 import { mergeInto } from './composables/useChanges.js'
@@ -457,7 +456,7 @@ export default {
 
 		// An explicit transfer copies Analytics criteria; later changes in either View stay independent.
 		mapFeatures() {
-			return this.mapAnalysisFilter ? filterInventory(this.inventory, this.mapAnalysisFilter) : this.features
+			return this.mapAnalysisFilter ? analysisMapFeatures(this.inventory, this.mapAnalysisFilter) : this.features
 		},
 
 		liveFiltered() {

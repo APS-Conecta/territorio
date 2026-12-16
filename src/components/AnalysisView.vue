@@ -11,11 +11,8 @@
 				</p>
 			</div>
 			<div class="territorio-analisis__actions">
-				<NcButton @click="$emit('back')">
-					Volver al mapa
-				</NcButton>
 				<NcButton :disabled="summary.total === 0" @click="$emit('export')">
-					Exportar resultados
+					Exportar
 				</NcButton>
 				<NcButton variant="primary" :disabled="summary.total === 0" @click="$emit('showMap')">
 					Ver en el mapa
@@ -34,10 +31,12 @@
 						@input="update('query', $event.target.value)">
 				</label>
 				<label>
-					<span>Sector</span>
-					<select aria-label="Sector" :value="filter.sectorId" @change="update('sectorId', $event.target.value)">
-						<option value="">Todos los sectores</option>
-						<option v-for="sector in inventory.sectors" :key="sector.id" :value="sector.id">{{ sector.name }}</option>
+					<span>Dentro de</span>
+					<select aria-label="Dentro de" :value="filter.areaId" @change="update('areaId', $event.target.value)">
+						<option value="">Todo el territorio</option>
+						<optgroup v-for="group in zoneGroups" :key="group.id" :label="group.label">
+							<option v-for="zone in group.zones" :key="zone.id" :value="zone.id">{{ zone.name }}</option>
+						</optgroup>
 					</select>
 				</label>
 				<label>
@@ -58,20 +57,6 @@
 							<optgroup v-for="category in subcategoryGroups" :key="category.id" :label="category.label">
 								<option v-for="subcategory in category.subcategories" :key="subcategory.id" :value="subcategory.id">{{ subcategory.label }}</option>
 							</optgroup>
-						</select>
-					</label>
-					<label>
-						<span>Unidad Vecinal</span>
-						<select aria-label="Unidad Vecinal" :value="filter.unidadVecinalId" @change="update('unidadVecinalId', $event.target.value)">
-							<option value="">Todas las unidades</option>
-							<option v-for="unidad in inventory.unidades" :key="unidad.id" :value="unidad.id">{{ unidad.name }}</option>
-						</select>
-					</label>
-					<label>
-						<span>Área personalizada</span>
-						<select aria-label="Área personalizada" :value="filter.areaId" @change="update('areaId', $event.target.value)">
-							<option value="">Todas las áreas</option>
-							<option v-for="area in inventory.areas" :key="area.id" :value="area.id">{{ area.name }}</option>
 						</select>
 					</label>
 					<label>
@@ -207,9 +192,9 @@
 					variant="tertiary"
 					alignment="start"
 					wide
-					:pressed="String(filter.sectorId) === String(sector.id)"
+					:pressed="String(filter.areaId) === String(sector.id)"
 					:aria-label="`${sector.label}: ${sector.total} activos. Filtrar sector`"
-					@click="update('sectorId', String(sector.id))">
+					@click="update('areaId', String(sector.id))">
 					<span class="territorio-analisis__bar-body">
 						<span class="territorio-analisis__bar-label">{{ sector.label }}</span><strong>{{ sector.total }}</strong>
 						<span class="territorio-analisis__track" aria-hidden="true"><span :style="{ width: width(sector.total, sectorMax) }" /></span>
@@ -242,12 +227,22 @@ export default {
 		filter: { type: Object, required: true },
 	},
 
-	emits: ['update:filter', 'back', 'showMap', 'export'],
+	emits: ['update:filter', 'showMap', 'export'],
 	computed: {
 		kinds() { return ANALYSIS_KINDS },
 		locations() { return ANALYSIS_LOCATIONS },
 		chips() { return analysisChips(this.inventory, this.filter) },
-		advancedCount() { return this.chips.filter((chip) => !['query', 'categoryId', 'sectorId'].includes(chip.key)).length },
+		advancedCount() { return this.chips.filter((chip) => !['query', 'categoryId', 'areaId'].includes(chip.key)).length },
+
+		// One group per Subcategory, so a Sector and a Unidad Vecinal of the same name stay apart.
+		zoneGroups() {
+			const groups = new Map()
+			for (const zone of this.inventory.zones) {
+				groups.set(zone.subcategoryId, [...(groups.get(zone.subcategoryId) ?? []), zone])
+			}
+			return [...groups].map(([id, zones]) => ({ id, label: this.inventory.subcategories.get(id)?.label ?? '', zones }))
+		},
+
 		subcategoryGroups() {
 			return this.inventory.categories.filter((category) => !this.filter.categoryId || String(category.id) === String(this.filter.categoryId))
 		},

@@ -1399,6 +1399,18 @@ def close_each(page, close):
     settles(page, none_left, timeout=6_000)
 
 
+def held_still(page, look):
+    """What `look()` returns once two looks in a row agree: a move or an animation has ended."""
+    seen = []
+
+    def holds_still():
+        seen.append(look())
+        return len(seen) > 1 and seen[-1] == seen[-2]
+
+    settles(page, holds_still, timeout=2_000)
+    return seen[-1]
+
+
 def dismiss(page):
     """Leave whatever is open: Escape for a dropdown or a mode, the pin card's
     and the toasts' close buttons (#316), then the sidebar's close button for a
@@ -1416,13 +1428,7 @@ def dismiss(page):
         # The map takes the sidebar's width back on a later frame and keeps its
         # centre, so what it draws moves: wait until it is where the last look saw it.
         drawn = page.locator(f".leaflet-map-pane, {OVERLAY_PATHS}")
-        seen = []
-
-        def holds_still():
-            seen.append(drawn.evaluate_all(BOXES))
-            return len(seen) > 1 and seen[-1] == seen[-2]
-
-        settles(page, holds_still, timeout=2_000)
+        held_still(page, lambda: drawn.evaluate_all(BOXES))
 
 
 def form_field(page, label):
@@ -1445,6 +1451,16 @@ def card_names(page, name):
     return card_name(page).count() == 1 and card_name(page).inner_text().strip() == name
 
 
+def open_card(page, name, when, failures):
+    """Click `name`'s pin, the one pin drawn, and wait for its pin card; whether it opened."""
+    if not _click_a_pin(page, page.locator(PIN), f"{name!r}'s pin {when}", failures):
+        return False
+    if not settles(page, lambda: card_names(page, name), timeout=6_000):
+        failures.append(f"a click on {name!r}'s pin {when} opened no pin card (#316)")
+        return False
+    return True
+
+
 def open_from_card(page):
     """Open the pin card's record in the sidebar through its name; whether the sidebar opened."""
     if not settles(page, lambda: card_name(page).count() > 0, timeout=6_000):
@@ -1463,9 +1479,9 @@ def retired(page, name):
     return (registry_feature(page, name) or {}).get("retired")
 
 
-def open_history(page):
-    """The open record's Historial tab in the sidebar (#314)."""
-    page.locator(SIDEBAR).get_by_role("tab", name="Historial").click()
+def open_tab(page, name):
+    """The open record's Detalles or Historial tab in the sidebar (#314)."""
+    page.locator(SIDEBAR).get_by_role("tab", name=name).click()
 
 
 def served_history(page, feature_id):
@@ -1940,7 +1956,7 @@ def a_save_that_lands_on_another_record_leaves_it_alone(page, failures):
     open_row(page, a)
     page.wait_for_timeout(800)
 
-    with hold(page, f"**/apps/territorio/features/{sector_a['id']}", "PUT") as (
+    with hold(page, feature_route(sector_a["id"]), "PUT") as (
         puts,
         release,
     ):
@@ -2127,7 +2143,7 @@ def clicking_places_the_coordinate(page, failures):
             if not box or box["width"] < 1:
                 return None
             pane = page.locator(MAP_PANE).bounding_box()
-            x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+            x, y = middle_of(box)
             if (
                 pane["x"] <= x <= pane["x"] + pane["width"] - 60
                 and MAP_CLEAR["y"] <= y <= pane["y"] + pane["height"] - 40
@@ -2258,7 +2274,7 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
             )
         else:
             handle = handles.first.bounding_box()
-            x, y = handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
+            x, y = middle_of(handle)
             if abs(x - edge_x) > 2 or not box["y"] <= y <= box["y"] + box["height"]:
                 found.append(
                     f"the vertex is at ({x:.0f}, {y:.0f}), not snapped onto {a!r}'s edge at x={edge_x:.0f}"
@@ -2305,7 +2321,7 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
 
         # Drawing ended, finished or cancelled: a click on A opens it again.
         box = _only_shape(page, a).first.bounding_box()
-        centre = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        centre = middle_of(box)
         _a_click_opens(page, centre, a, "after a finished drawing", failures)
 
         draw.click()
@@ -2867,22 +2883,10 @@ def a_pin_card_retires_and_deshacer_restores(page, errors, failures):
         )
         return
 
-    url = f"**/apps/territorio/features/{stored['id']}"
+    url = feature_route(stored["id"])
     card = page.locator(CARD)
     retire = card.get_by_role("button", name="Retirar", exact=True)
     title = page.locator(".territorio-detail__place-title")
-
-    def open_card(when):
-        if not _click_a_pin(
-            page, page.locator(PIN), f"{name!r}'s pin {when}", failures
-        ):
-            return False
-        if not settles(page, lambda: card_names(page, name), timeout=6_000):
-            failures.append(
-                f"a click on {name!r}'s pin {when} opened no pin card (#316)"
-            )
-            return False
-        return True
 
     def refused(route, button, said, what):
         with refused_requests(page, errors, route, 500, body="{}"):
@@ -2892,7 +2896,7 @@ def a_pin_card_retires_and_deshacer_restores(page, errors, failures):
 
     _only_on_the_map(page, name)
     try:
-        if not open_card("with nothing open"):
+        if not open_card(page, name, "with nothing open", failures):
             return
         about = card.locator(".territorio-card__about").inner_text().strip()
         expected = _card_about(page, stored)
@@ -2907,7 +2911,7 @@ def a_pin_card_retires_and_deshacer_restores(page, errors, failures):
         ):
             return
 
-        if not open_card("after «Deshacer»"):
+        if not open_card(page, name, "after «Deshacer»", failures):
             return
         if not open_from_card(page) or not settles(
             page,
@@ -2924,7 +2928,7 @@ def a_pin_card_retires_and_deshacer_restores(page, errors, failures):
         ):
             return
 
-        if not open_card("after the sidebar's «Deshacer»"):
+        if not open_card(page, name, "after the sidebar's «Deshacer»", failures):
             return
         card.get_by_role("button", name="Editar", exact=True).click()
         # Latitud first: the read-only sidebar has no field, and a field read waits for one.
@@ -2942,7 +2946,7 @@ def a_pin_card_retires_and_deshacer_restores(page, errors, failures):
             return
         dismiss(page)
 
-        if not open_card("with deleting refused"):
+        if not open_card(page, name, "with deleting refused", failures):
             return
         refused(url, retire, "No se pudo retirar el registro.", "«Retirar»")
         if retired(page, name) is not False or page.locator(PIN).count() != 1:
@@ -2969,6 +2973,285 @@ def a_pin_card_retires_and_deshacer_restores(page, errors, failures):
         _whole_map(page)
 
 
+# How far a check drags a pin: right and down, so a moved Place lies east and south.
+DRAG = (60, 40)
+
+
+def _pane_offset(page):
+    """How far Leaflet has panned the map: its map pane's translation, in pixels."""
+    return page.locator(".leaflet-map-pane").evaluate(
+        "(pane) => { const m = new DOMMatrix(getComputedStyle(pane).transform); return [m.m41, m.m42] }"
+    )
+
+
+def _middle(locator):
+    """The middle of the one element `locator` matches; None while it matches another count."""
+    box = locator.bounding_box() if locator.count() == 1 else None
+    return box and middle_of(box)
+
+
+def _at(locator, spot):
+    """Whether the one element `locator` matches has its middle within 3 px of `spot`."""
+    middle = _middle(locator)
+    return bool(middle) and abs(middle[0] - spot[0]) + abs(middle[1] - spot[1]) < 4
+
+
+def a_place_moves_from_its_pin_card(page, errors, failures):
+    """#317: «Mover» on a Place's pin card lets that pin drag. The drop is stored at once as
+    a Revision, says «Movido» with «Deshacer», and «Deshacer» writes the earlier coordinate
+    back as another Revision. An open record follows: Historial and «Latitud».
+
+    With no «Mover», and after Esc, dragging the pin pans the map and writes nothing. A
+    refused move says so and draws the pin back where the Registry holds it. Of two moves
+    in flight, an earlier answer that lands last changes nothing. A pin that sits in a
+    cluster bubble when «Mover» ends pans the map after it. The Places end Retired.
+    """
+    name = f"Movible {RUN}"
+    # Its name holds «Movible»'s, so the map narrowed to «Movible» draws it too.
+    nearby = f"{name} contiguo"
+    create_a_place(page, name, failures, lon=f"-70.5{350 + NUDGE}")
+    stored = registry_feature(page, name)
+    if stored is None:
+        failures.append(
+            f"{name!r} is not in the Registry, so «Mover» could not be checked"
+        )
+        return
+
+    pin = page.locator(PIN)
+    mover = page.locator(CARD).get_by_role("button", name="Mover", exact=True)
+    entries = page.locator(f"{SIDEBAR} .territorio-history__entry")
+    said = toast(page, "Movido").filter(has=page.get_by_role("button", name=UNDO))
+    latitud = form_field(page, "Latitud")
+
+    def where():
+        return registry_feature(page, name)["geometry"]["coordinates"]
+
+    def revisions():
+        return len(served_history(page, stored["id"]))
+
+    def still():
+        return held_still(page, lambda: _pane_offset(page))
+
+    def says_latitud(lat):
+        return settles(
+            page,
+            lambda: (
+                latitud.count() == 1 and abs(float(latitud.input_value()) - lat) < 1e-7
+            ),
+            timeout=6_000,
+        )
+
+    def lists_revisions(when):
+        if not settles(page, lambda: entries.count() == revisions(), timeout=6_000):
+            failures.append(
+                f"Historial lists {entries.count()} Revisions {when}, "
+                f"the Registry served {revisions()} (#317)"
+            )
+
+    def pans(when, sign, drawn=1):
+        """Drag the easternmost of `drawn` pins, the Place's, `sign` times DRAG: the map
+        pans, and the Registry keeps the Place."""
+        if not settles(page, lambda: pin.count() == drawn, timeout=6_000):
+            failures.append(f"{pin.count()} pins are drawn, not {drawn} {when} (#317)")
+            return
+        start, kept, count = still(), where(), revisions()
+        east = max(
+            (each.bounding_box() for each in pin.all()), key=lambda box: box["x"]
+        )
+        drag_by(page, east, sign * DRAG[0], sign * DRAG[1], lambda: _pane_offset(page))
+        if not settles(
+            page,
+            lambda: all(
+                (now - then) * sign >= step / 2
+                for now, then, step in zip(_pane_offset(page), start, DRAG)
+            ),
+            timeout=6_000,
+        ):
+            failures.append(
+                f"dragging {name!r}'s pin {when} did not pan the map (#317)"
+            )
+        elif (where(), revisions()) != (kept, count):
+            failures.append(
+                f"dragging {name!r}'s pin {when} moved it in the Registry (#317)"
+            )
+
+    def armed(when):
+        """«Mover» on the pin card; the map pane's translation once it holds still, or None."""
+        if not open_card(page, name, when, failures):
+            return None
+        if not settles(page, lambda: mover.count() == 1, timeout=6_000):
+            failures.append(f"{name!r}'s pin card {when} offers no «Mover» (#317)")
+            return None
+        mover.click()
+        return still()
+
+    def drop(when):
+        """«Mover», then drag: stored east and south with «Movido», the map unpanned."""
+        start = armed(when)
+        if start is None:
+            return None
+        kept, count, (x, y) = where(), revisions(), _middle(pin)
+        drag_by(page, pin.bounding_box(), *DRAG)
+        if not settles(
+            page, lambda: said.count() == 1 and where() != kept, timeout=6_000
+        ):
+            failures.append(
+                f"dropping {name!r}'s pin {when} showed {said.count()} «Movido» with "
+                f"«Deshacer» and left it at {where()} in the Registry (#317)"
+            )
+            return None
+        moved = where()
+        if moved[0] <= kept[0] or moved[1] >= kept[1] or revisions() != count + 1:
+            failures.append(
+                f"dropping {name!r}'s pin {when} east and south stored {moved} from {kept}, "
+                f"with {revisions() - count} Revisions, not 1 (#317)"
+            )
+        if _pane_offset(page) != start or not settles(
+            page, lambda: _at(pin, (x + DRAG[0], y + DRAG[1])), timeout=6_000
+        ):
+            failures.append(
+                f"{name!r}'s pin is not drawn where it was dropped {when} (#317)"
+            )
+        return moved
+
+    def overtaken(sign, status):
+        """Two moves in flight, `sign` times DRAG each: the second is stored, then the first is
+        answered `status` with the record as it was. The pin stays at the second drop, with 1
+        new Revision."""
+        before, count = registry_feature(page, name), revisions()
+        when = f"of two moves, the first answered {status} last"
+        with (
+            expected_console_errors(errors, status),
+            hold(page, feature_route(stored["id"]), "PUT") as (held, _),
+        ):
+            for _move in range(2):
+                if armed(f"for each {when}") is None:
+                    return
+                x, y = _middle(pin)
+                drag_by(page, pin.bounding_box(), sign * DRAG[0], sign * DRAG[1])
+            if not settles(page, lambda: len(held) == 2, timeout=6_000):
+                failures.append(f"{len(held)} PUTs held, not 2, {when} (#317)")
+                return
+            held.pop().continue_()
+            if not settles(
+                page,
+                lambda: where() != before["geometry"]["coordinates"],
+                timeout=6_000,
+            ):
+                failures.append(f"the second {when} is not in the Registry (#317)")
+                return
+            with page.expect_response(
+                lambda response: (
+                    response.request.method == "PUT" and response.status == status
+                )
+            ):
+                held.pop().fulfill(status=status, json=before)
+            painted(page)
+            if revisions() != count + 1 or not _at(
+                pin, (x + sign * DRAG[0], y + sign * DRAG[1])
+            ):
+                failures.append(
+                    f"the first {when} left {revisions() - count} new Revisions and the pin "
+                    f"at {_middle(pin)}, not 1 and the second drop (#317)"
+                )
+
+    _only_on_the_map(page, name)
+    try:
+        pans("with no «Mover»", 1)
+        if armed("before Esc") is None:
+            return
+        page.keyboard.press("Escape")
+        pans("after «Mover» and Esc", -1)
+
+        if drop("with no record open") is None:
+            return
+        dismiss(page)
+        if not open_card(page, name, "after «Mover»", failures):
+            return
+        if not open_from_card(page):
+            failures.append(
+                f"the name on {name!r}'s pin card did not open it after «Mover» (#317)"
+            )
+            return
+        open_tab(page, "Historial")
+        lists_revisions("after «Mover»")
+        # The open record narrows the canvas: pan the pin clear of MAP_CLEAR.
+        pans("with its record open", 2)
+
+        before = where()
+        moved = drop("with its record open")
+        if moved is None:
+            return
+        lists_revisions("after «Mover» with its record open")
+        open_tab(page, "Detalles")
+        edit(page)
+        if not says_latitud(moved[1]):
+            failures.append(f"«Latitud» does not follow «Mover» to {moved[1]} (#317)")
+        count = revisions()
+        said.get_by_role("button", name=UNDO).click()
+        if not settles(
+            page, lambda: where() == before and revisions() == count + 1, timeout=6_000
+        ):
+            failures.append(
+                f"«Deshacer» after «Mover» left {name!r} at {where()} with "
+                f"{revisions() - count} new Revisions, not at {before} with 1 (#317)"
+            )
+        elif not says_latitud(before[1]):
+            failures.append(
+                f"«Latitud» does not follow «Deshacer» to {before[1]} (#317)"
+            )
+        dismiss(page)
+
+        if armed("with moving refused") is None:
+            return
+        kept, count, start = where(), revisions(), _middle(pin)
+        refusal = "No se pudo mover el registro."
+        url = feature_route(stored["id"])
+        with refused_requests(page, errors, url, 500, body="{}"):
+            drag_by(page, pin.bounding_box(), *DRAG)
+            if not settles(
+                page, lambda: toast(page, refusal).count() > 0, timeout=6_000
+            ):
+                failures.append("a refused «Mover» said nothing (#317)")
+        if said.count() > 0:
+            failures.append(f"a refused «Mover» showed {said.count()} «Movido» (#317)")
+        if (where(), revisions()) != (kept, count) or not settles(
+            page, lambda: _at(pin, start), timeout=6_000
+        ):
+            failures.append(
+                f"a refused «Mover» left {name!r} at {where()} in the Registry and its pin at "
+                f"{_middle(pin)}, not at {kept} and {start} (#317)"
+            )
+
+        overtaken(1, 500)
+        overtaken(-1, 200)
+
+        # A pin inside a cluster bubble when «Mover» ends: Leaflet adds it back undraggable.
+        lon, lat = where()
+        if armed("before its pin joins a cluster bubble") is None:
+            return
+        # 0.0012° west: 112 px off at zoom 17, past markercluster's 80 px; 56 px at zoom 16.
+        status = store_a_place(
+            page, nearby, stored["subcategoryId"], [lon - 0.0012, lat]
+        )
+        if status // 100 != 2:
+            failures.append(f"storing {nearby!r} answered {status} (#317)")
+            return
+        if not zoom_out_until(page, lambda: pin.count() == 0):
+            failures.append(f"{name!r}'s pin never joined a cluster bubble (#317)")
+            return
+        page.keyboard.press("Escape")
+        zoom_until(page, lambda: pin.count() == 2, ".leaflet-control-zoom-in")
+        pans("after «Mover» ended in a cluster bubble", 1, drawn=2)
+    finally:
+        dismiss(page)
+        _whole_map(page)
+        # The nearby Place first: rows holding «Movible»'s name hold its name too.
+        if retired(page, nearby) is False:
+            retire_the_runs_record(page, nearby)
+        retire_the_runs_record(page, name)
+
+
 def _a_unidad_vecinal_card_offers_no_edits(page, uv, failures):
     """#316: a Unidad Vecinal's pin card offers neither «Editar» nor «Retirar», and
     its sidebar no «Editar», so the Zone gets no vertex to drag.
@@ -2991,7 +3274,7 @@ def _a_unidad_vecinal_card_offers_no_edits(page, uv, failures):
         return
     offered = [
         label
-        for label in ("Editar", "Retirar")
+        for label in ("Editar", "Mover", "Retirar")
         if page.locator(CARD).get_by_role("button", name=label, exact=True).count() > 0
     ]
     if offered:
@@ -3134,17 +3417,22 @@ def _listed_names(page):
     return [row.inner_text().splitlines()[0] for row in page.locator(ROWS).all()]
 
 
+def zoom_until(page, wanted, control):
+    """Click the map's zoom `control`, as a person would, until `wanted` holds; whether it does."""
+    button = page.locator(control)
+    while not settles(page, wanted, timeout=1_500):
+        # At its last zoom Leaflet disables the control: wait there instead of clicking it.
+        if button.get_attribute("aria-disabled") == "true":
+            return settles(page, wanted)
+        button.click()
+    return True
+
+
 def zoom_out_until(page, listed):
     """The list holds the Features in view (#313): zoom out, as a person would, until it holds what is wanted."""
-    zoom_out = page.locator(".leaflet-control-zoom-out")
     # Down to the least zoom if need be: a record opened at zoom 17 can sit more
     # than six steps out from the one wanted.
-    while not settles(page, listed, timeout=1_500):
-        # At the least zoom Leaflet disables «Alejar»: wait there instead of clicking it.
-        if zoom_out.get_attribute("aria-disabled") == "true":
-            return settles(page, listed)
-        zoom_out.click()
-    return True
+    return zoom_until(page, listed, ".leaflet-control-zoom-out")
 
 
 def bring_into_the_list(page, text):
@@ -3879,7 +4167,7 @@ def stored_times_are_shown_in_local_time(page, failures):
             f"{name!r} is not in the Registry, so there is no history to read (#211)"
         )
     elif open_the_runs_sector(page, failures):
-        open_history(page)
+        open_tab(page, "Historial")
         entries = page.locator(".territorio-history__entry")
         if not settles(page, lambda: entries.count() > 0, timeout=10_000):
             failures.append(
@@ -5855,6 +6143,13 @@ def a_sector_can_be_reached_and_opened_with_the_keyboard(page, failures):
         )
 
     page.keyboard.press("Enter")
+    # A Sector's pin card offers «Editar» and no «Mover»: only a Place moves (#317).
+    editar = page.locator(CARD).get_by_role("button", name="Editar", exact=True)
+    mover = page.locator(CARD).get_by_role("button", name="Mover", exact=True)
+    if not settles(page, lambda: editar.count() == 1, timeout=6_000):
+        failures.append(f"{stored['name']!r}'s pin card offers no «Editar» (#317)")
+    elif mover.count() > 0:
+        failures.append(f"{stored['name']!r}'s pin card offers «Mover» (#317)")
     if not open_from_card(page) or not settles(
         page, lambda: page.locator(".territorio-detail").count() > 0, timeout=6_000
     ):
@@ -5936,6 +6231,23 @@ def the_zoom_controls_are_in_spanish(page, failures):
             )
 
 
+def feature_route(feature_id):
+    """The glob for one record's own route, the one its save, «Mover» and «Retirar» call."""
+    return f"**/apps/territorio/features/{feature_id}"
+
+
+def store_a_place(page, name, subcategory_id, coordinates):
+    """Store a Place through the route a new record's «Guardar» calls, with no form open; the HTTP status."""
+    return page.evaluate(
+        """async ([name, subcategoryId, coordinates]) => (await fetch('/index.php/apps/territorio/features', {
+            method: 'POST',
+            headers: { requesttoken: window.OC.requestToken, 'content-type': 'application/json' },
+            body: JSON.stringify({ name, subcategoryId, geometry: { type: 'Point', coordinates } }),
+        })).status""",
+        [name, subcategory_id, coordinates],
+    )
+
+
 def registry_features(page):
     """Every record the Registry holds, through the app's own change feed.
 
@@ -5961,6 +6273,27 @@ def registry_feature(page, name):
         (feature for feature in registry_features(page) if feature.get("name") == name),
         None,
     )
+
+
+def middle_of(box):
+    """The middle of a Playwright bounding box, as (x, y)."""
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def drag_by(page, box, dx, dy, still=None):
+    """Press on the middle of `box` and drag it `dx`, `dy` pixels, as a hand does.
+
+    With `still`, the hand lets go once that look holds still: Leaflet adds inertia to a
+    map pan let go within 50 ms of its last move, so the map would pan on by a distance
+    that depends on the runner's speed.
+    """
+    x, y = middle_of(box)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx, y + dy, steps=6)
+    if still is not None:
+        held_still(page, still)
+    page.mouse.up()
 
 
 def a_dragged_vertex_stays_with_its_own_record(page, failures):
@@ -6007,13 +6340,7 @@ def a_dragged_vertex_stays_with_its_own_record(page, failures):
         dismiss(page)
         return
 
-    handle = handles.first.bounding_box()
-    page.mouse.move(
-        handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
-    )
-    page.mouse.down()
-    page.mouse.move(handle["x"] + 40, handle["y"] + 40, steps=6)
-    page.mouse.up()
+    drag_by(page, handles.first.bounding_box(), 40, 40)
     page.wait_for_timeout(400)
 
     # Switch records WITHOUT saving the Sector. This is the whole point: the
@@ -6195,7 +6522,7 @@ def a_record_opens_in_the_sidebar(page, errors, failures):
     feature_id = feature["id"]
     edit(page)
     form_field(page, "Dirección").fill(address)
-    refused(f"**/apps/territorio/features/{feature_id}", "save")
+    refused(feature_route(feature_id), "save")
     if registry_feature(page, first)["address"]:
         failures.append(
             "a refused save in the sidebar still changed the Registry (#314)"
@@ -6208,7 +6535,7 @@ def a_record_opens_in_the_sidebar(page, errors, failures):
             f"saving {first!r} in the sidebar did not reach the Registry (#314)"
         )
 
-    open_history(page)
+    open_tab(page, "Historial")
     served = served_history(page, feature_id)
     entries = sidebar.locator(".territorio-history__entry")
     if len(served) < 2 or not settles(
@@ -6272,10 +6599,7 @@ def cancelling_a_dragged_sector_restores_its_shape(page, failures):
         return
 
     start = vertex.bounding_box()
-    page.mouse.move(start["x"] + start["width"] / 2, start["y"] + start["height"] / 2)
-    page.mouse.down()
-    page.mouse.move(start["x"] + 40, start["y"] + 40, steps=6)
-    page.mouse.up()
+    drag_by(page, start, 40, 40)
     page.wait_for_timeout(500)
     end = vertex.bounding_box()
     if end is None or abs(end["x"] - start["x"]) + abs(end["y"] - start["y"]) < 10:
@@ -10207,7 +10531,7 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
             failures,
         )
         rows_holding(page, name).first.click()
-        open_history(page)
+        open_tab(page, "Historial")
         retry = page.locator(".territorio-history").get_by_role(
             "button", name="Reintentar"
         )
@@ -11214,6 +11538,8 @@ def main():
         run(medir_measures_in_the_browser, page, failures)
         run(a_pin_opens_its_record_while_a_place_card_is_open, page, failures)
         run(a_pin_card_retires_and_deshacer_restores, page, errors, failures)
+        # Retires its own Place, so the exact counts in search_narrows_everything hold.
+        run(a_place_moves_from_its_pin_card, page, errors, failures)
         run(the_assignment_is_shown_and_not_editable, page, failures)
         run(search_narrows_everything, page, failures)
         run(an_import_keeps_lookalikes_apart, page, failures)

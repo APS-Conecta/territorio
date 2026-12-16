@@ -11,6 +11,8 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
   in m or km and m² or ha. `@turf/length` and `@turf/area` measure it in the browser and nothing
   goes to the server; Esc or «Cancelar» ends it. `js/territorio-main.js` goes from 1,793,450 to
   1,800,811 bytes (#322).
+- «Mover» on a Place's pin card lets you drag its pin. The drop is saved at once and says «Movido»,
+  with «Deshacer» to put it back; elsewhere, dragging a pin pans the map (#317).
 
 ### Changed
 

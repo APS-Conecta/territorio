@@ -110,13 +110,15 @@ export default {
 		// permanent label — «a Sector carries a permanent label at its centroid»
 		// (#21) being false for precisely the record being worked on.
 		draftName: { type: String, default: '' },
-		// App's one map mode: 'placing', 'drawing', 'measuring' or null. In a mode a click
-		// belongs to the map — including on top of a Sector or a Unidad Vecinal,
-		// which otherwise swallow the click to open their pin card.
+		// App's one map mode: 'placing', 'drawing', 'measuring', 'moving' or null. In a
+		// mode a click belongs to the map — including on top of a Sector or a Unidad
+		// Vecinal, which otherwise swallow the click to open their pin card.
 		mode: { type: String, default: null },
+		// The Place whose pin drags, for «Mover» (#317); every other pin pans the map.
+		movingId: { type: Number, default: null },
 	},
 
-	emits: ['mapClick', 'draw', 'reshape', 'drawModeChange', 'measure', 'extent'],
+	emits: ['mapClick', 'draw', 'reshape', 'drawModeChange', 'measure', 'extent', 'move'],
 
 	data() {
 		return {
@@ -219,6 +221,17 @@ export default {
 		selectedId() {
 			this.drawMarkers()
 			this.drawShapes()
+		},
+
+		// «Mover» (#317): the pin it names drags, and the one before stops. That one may sit in a
+		// cluster bubble, off the map with no `dragging`: Leaflet's onAdd reads options.draggable.
+		movingId(now, before) {
+			const previous = this.pointLayers.get(before)?.layer
+			if (previous) {
+				previous.options.draggable = false
+				previous.dragging?.disable()
+			}
+			this.pointLayers.get(now)?.layer.dragging?.enable()
 		},
 
 		// A Feature that leaves the map (retired, or hidden by Capas) takes its pin card along.
@@ -514,6 +527,10 @@ export default {
 						return
 					}
 					this.openCard(feature.id, [lat, lon])
+				}).on('dragend', (event) => {
+					// Only a pin «Mover» lets drag is ever dropped (#317).
+					const dropped = event.target.getLatLng()
+					this.$emit('move', { id: feature.id, lat: dropped.lat, lon: dropped.lng })
 				})
 
 				return [id, { layer: marker, signature }]

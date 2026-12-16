@@ -113,11 +113,7 @@
 
 		<!-- Edit Mode Fields -->
 		<template v-if="editing || draft.id === null">
-			<NcTextField v-model="draft.name" label="Nombre" required />
-
-			<!-- Nothing constrains the name. A CESFAM may call its sectores "3",
-		     "Rojo" or "Sector Sur", and Territorio does not know which. -->
-
+			<!-- Subcategoría first, then Nombre and Dirección (#315). -->
 			<NcSelect
 				v-if="!isDivision"
 				v-model="subcategory"
@@ -126,6 +122,15 @@
 				:options="subcategoryOptions"
 				:clearable="false"
 				label="label" />
+
+			<!-- Nothing constrains the name. A CESFAM may call its sectores "3",
+		     "Rojo" or "Sector Sur", and Territorio does not know which. -->
+			<NcTextField
+				v-model="draft.name"
+				class="territorio-detail__field"
+				label="Nombre"
+				required />
+			<NcTextField v-model="draft.address" class="territorio-detail__field" label="Dirección (opcional)" />
 
 			<!-- Native colour input: the browser already has a picker, and it is one
 		     line against a component to configure.
@@ -197,8 +202,6 @@
 					Se deducen de la ubicación. Para corregirlos, corrige el límite.
 				</span>
 			</p>
-
-			<NcTextField v-model="draft.address" class="territorio-detail__field" label="Dirección (opcional)" />
 
 			<details class="territorio-detail__section">
 				<summary>Contacto (opcional)</summary>

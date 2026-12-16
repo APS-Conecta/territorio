@@ -13,6 +13,11 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
   1,800,811 bytes (#322).
 - «Mover» on a Place's pin card lets you drag its pin. The drop is saved at once and says «Movido»,
   with «Deshacer» to put it back; elsewhere, dragging a pin pans the map (#317).
+- «Agregar ▾» on the map: «Lugar» shows a crosshair and «Haz clic en el mapa para ubicar el
+  lugar.», and the click drops a draggable pin with the new Place's form, Subcategoría first, then
+  Nombre and Dirección. Esc or «Cancelar» leaves with nothing created, and typed coordinates still
+  place it. Saving a new Feature shows «Guardado · Deshacer», Nextcloud's undo toast from
+  `@nextcloud/dialogs`, and Deshacer retires it (#315).
 
 ### Changed
 
@@ -54,6 +59,7 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 - The API for other apps: `RegistryService`, its three read-only OCS routes, the generated
   `openapi.json` and the CI step that compared it with the routes. The routes the app's own page
   calls stay (#305).
+- The list's «Agregar»: a Place is added from the map's «Agregar ▾» (#315).
 - The Limit picker: «Generar», the Boundary features drawn over an open Sector and
   `@turf/polygonize`. A Sector's «Límite» is one text field; a migration turns each stored Limit
   into its names (#306).

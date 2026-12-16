@@ -94,6 +94,8 @@ export default {
 		// Whether those vertices may be dragged: the record is new, or «Editar» was
 		// pressed. Owned by App.vue, which alone knows the form's edit state (#195).
 		draftEditable: { type: Boolean, default: false },
+		// The new Place's geometry while it is placed, drawn as a draggable pin; null for none (#315).
+		draftPin: { type: Object, default: null },
 		draftColour: { type: String, default: null },
 		// What the drafted record is FILED as, so the draft layer draws it the way
 		// drawShapes would have. `draftFrom` copies the geometry of any opened
@@ -194,7 +196,9 @@ export default {
 
 	watch: {
 		// Measuring arms the MEASURE draw; leaving it takes its drawing off the map.
+		// Placing wears leaflet.css's crosshair, over every Feature too (#315).
 		mode(now, before) {
+			this.map.getContainer().classList.toggle('leaflet-crosshair', now === 'placing')
 			if (before === 'measuring') {
 				this.map.pm.Draw[MEASURE].disable()
 				this.measuredLayer?.remove()
@@ -260,6 +264,15 @@ export default {
 			this.drawDraft()
 		},
 
+		draftPin() {
+			this.drawDraftPin()
+		},
+
+		// The new Place's pin wears the Subcategoría picked after the click.
+		draftSubcategoryId() {
+			this.drawDraftPin()
+		},
+
 		draftColour() {
 			this.draftLayer?.setStyle(shapeStyle(this.draftSlug, this.draftColour ?? UNKNOWN_COLOUR, true))
 		},
@@ -292,6 +305,7 @@ export default {
 		this.pointLayers = new Map()
 		this.shapeLayers = new Map()
 		this.draftLayer = null
+		this.draftPinLayer = null
 		this.measuredLayer = null
 		this.resizeObserver = null
 		// The pin card's popup and the element the template teleports its content into.
@@ -442,7 +456,8 @@ export default {
 		},
 
 		/**
-		 * The only place `map-click` is emitted: by a map click, and by a pin click in a map mode.
+		 * The only place `map-click` is emitted: by a map click, by a pin click in a map mode,
+		 * and by the new Place's pin where it is dropped.
 		 *
 		 * @param {{lat: number, lon: number}} coordinate where the click lands
 		 */
@@ -693,6 +708,30 @@ export default {
 				layer.remove()
 				this.$emit('draw', geometry)
 			})
+		},
+
+		/**
+		 * The new Place's pin (#315), outside the clusters, in the look of a
+		 * selected record's. Dropped, it hands its coordinate on as a map click
+		 * does, so placing's guard decides for both.
+		 */
+		drawDraftPin() {
+			this.draftPinLayer?.remove()
+			this.draftPinLayer = null
+			if (this.draftPin === null) {
+				return
+			}
+
+			const [lon, lat] = this.draftPin.coordinates
+			this.draftPinLayer = L.marker([lat, lon], {
+				icon: this.iconFor({ id: this.selectedId, subcategoryId: this.draftSubcategoryId }),
+				draggable: true,
+				snapIgnore: true,
+			}).on('dragend', ({ target }) => {
+				const dropped = target.getLatLng()
+				this.emitMapClick({ lat: dropped.lat, lon: dropped.lng })
+			}).addTo(this.map)
+			this.draftPinLayer.getElement().classList.add('territorio-draft-pin')
 		},
 
 		/**

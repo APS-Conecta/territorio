@@ -308,6 +308,7 @@ export default {
 		this.draftPinLayer = null
 		this.measuredLayer = null
 		this.resizeObserver = null
+		this.basemap = null
 		// The pin card's popup and the element the template teleports its content into.
 		this.cardContent = document.createElement('div')
 		this.card = L.popup({ className: 'territorio-card', minWidth: 220 })
@@ -335,6 +336,8 @@ export default {
 			zoomInTitle: 'Acercar',
 			zoomOutTitle: 'Alejar',
 		}).addTo(this.map)
+		// «Imprimir»'s scale bar (#323), in metres; App.vue shows it on paper only.
+		L.control.scale({ imperial: false }).addTo(this.map)
 
 		// Reopen on this user's last extent (CONTEXT.md "View"). The first time, open
 		// where the live records are (initialView, ADR-0021); while their bounds are
@@ -358,7 +361,7 @@ export default {
 			this.map.fitBounds(bounds, { padding: [16, 16], animate: false })
 		}
 
-		addBasemap(this.map, {
+		this.basemap = addBasemap(this.map, {
 			attribution: OSM_ATTRIBUTION,
 			onLoaded: () => { this.basemapUnreachable = false },
 			onFailed: () => { this.basemapUnreachable = true },
@@ -453,6 +456,25 @@ export default {
 
 		closeCard() {
 			this.card.close()
+		},
+
+		/**
+		 * Fit the map to the printed sheet around the view's centre (#323). A browser's
+		 * print layout runs no ResizeObserver, so `layOutSheet(true)` lays the sheet out
+		 * on screen for the map to measure, and `layOutSheet(false)` undoes it before a
+		 * frame shows it. The map keeps the sheet's size until `afterprint`. Resolves once
+		 * the sheet's tiles have loaded, for paper to hold them.
+		 *
+		 * @param {(on: boolean) => void} layOutSheet lays the sheet out on screen with true, undoes it with false
+		 */
+		async fitSheet(layOutSheet) {
+			layOutSheet(true)
+			this.map.invalidateSize()
+			layOutSheet(false)
+			window.addEventListener('afterprint', () => this.map.invalidateSize(), { once: true })
+			if (this.basemap.isLoading()) {
+				await new Promise((resolve) => this.basemap.once('load', resolve))
+			}
 		},
 
 		/**

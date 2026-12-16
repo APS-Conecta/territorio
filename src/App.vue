@@ -79,6 +79,12 @@
 								</template>
 								Exportar
 							</NcActionButton>
+							<NcActionButton @click="openPrint">
+								<template #icon>
+									<NcIconSvgWrapper :path="mdiPrinter" />
+								</template>
+								Imprimir
+							</NcActionButton>
 						</NcActions>
 
 						<div v-show="pane === 'mapa'" class="territorio-topbar__actions">
@@ -118,6 +124,16 @@
 							</div>
 						</div>
 					</div>
+
+					<!-- «Imprimir»'s header (#323): only paper shows it, above the map. -->
+					<header v-if="printing" class="territorio-print territorio-print__header">
+						<h1 class="territorio-print__title">
+							{{ print.title }}
+						</h1>
+						<p class="territorio-print__establishment">
+							{{ establishment }}
+						</p>
+					</header>
 
 					<!-- 100% Canvas Map -->
 					<!--
@@ -179,7 +195,24 @@
 								</div>
 							</template>
 						</TerritorioMap>
+						<div v-if="printing" class="territorio-print territorio-print__north">
+							<NcIconSvgWrapper :path="mdiNavigation" />
+							N
+						</div>
 					</div>
+
+					<!-- «Imprimir»'s footer: the legend of what «Capas» shows, and the date. -->
+					<footer v-if="printing" class="territorio-print territorio-print__footer">
+						<ul class="territorio-print__legend">
+							<li v-for="(entry, index) in printLegend" :key="index">
+								<span class="territorio-print__swatch" :style="{ background: entry.colour }" />
+								{{ entry.label }}
+							</li>
+						</ul>
+						<p class="territorio-print__date">
+							{{ printDate() }}
+						</p>
+					</footer>
 
 					<!-- Slide-over Taxonomy Drawer (replacing old permanent column) -->
 					<TaxonomyDrawer
@@ -232,9 +265,14 @@
 			</ErrorBoundary>
 		</NcAppContent>
 
+		<!-- «Imprimir»'s form (#323), over an open record, which it leaves as it was. -->
+		<NcAppSidebar v-if="printing" name="Imprimir" @close="printing = false">
+			<PrintForm v-model="print" @print="printSheet" />
+		</NcAppSidebar>
+
 		<!-- Record details and forms (#314): Detalles, and Historial once the record exists. -->
 		<NcAppSidebar
-			v-if="draft !== null"
+			v-else-if="draft !== null"
 			ref="sidebar"
 			v-model:active="sidebarTab"
 			:name="draft.name"
@@ -298,7 +336,7 @@
 </template>
 
 <script>
-import { mdiChartBar, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiPlus, mdiRuler, mdiTable } from '@mdi/js'
+import { mdiChartBar, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, mdiTable } from '@mdi/js'
 import axios from '@nextcloud/axios'
 import { showError, showUndo } from '@nextcloud/dialogs/toast'
 import { emit } from '@nextcloud/event-bus'
@@ -327,6 +365,7 @@ import FeatureHistory from './components/FeatureHistory.vue'
 import FeatureList from './components/FeatureList.vue'
 import ImportDialog from './components/ImportDialog.vue'
 import OmniboxControl from './components/OmniboxControl.vue'
+import PrintForm from './components/PrintForm.vue'
 import TablaView from './components/TablaView.vue'
 import TaxonomyDrawer from './components/TaxonomyDrawer.vue'
 import TerritorioMap from './components/TerritorioMap.vue'
@@ -340,7 +379,9 @@ import {
 	featureById,
 	filterFeatures,
 	forgetRemoved,
+	isCategoryVisible,
 	isFiltered,
+	isSubcategoryVisible,
 	toggleCategory,
 	toggleSubcategory,
 } from './filters.js'
@@ -349,6 +390,7 @@ import { prefetchStreets } from './streets.js'
 import { rowsFor } from './tabla.js'
 import {
 	boundsOfRecords,
+	categoryColour,
 	customAreaSubcategoryId,
 	DEFAULT_SECTOR_COLOUR,
 	defaultSubcategoryId,
@@ -356,6 +398,7 @@ import {
 	indexSubcategories,
 	isUnidadVecinalSubcategory,
 	sectorSubcategoryId,
+	treeOf,
 } from './taxonomy.js'
 
 /**
@@ -398,6 +441,7 @@ export default {
 		FeatureHistory,
 		FeatureList,
 		ImportDialog,
+		PrintForm,
 		TablaView,
 		NcActionButton,
 		NcActions,
@@ -417,7 +461,7 @@ export default {
 	},
 
 	setup() {
-		return { PANES, measureLine, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiPlus, mdiRuler }
+		return { PANES, measureLine, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler }
 	},
 
 	data() {
@@ -477,6 +521,10 @@ export default {
 			tabla: { hidden: new Set(), key: 'name', ascending: true },
 			exporting: false,
 			importing: false,
+			printing: false,
+			print: { title: '', paper: 'letter', orientation: 'landscape' },
+			// The instance's theming name, which «Imprimir» prints as the establishment's.
+			establishment: window.OC.theme.name,
 			history: [],
 			// The open sidebar tab: every other record opens on Detalles.
 			sidebarTab: 'detalles',
@@ -516,6 +564,18 @@ export default {
 
 		analysisCounts() {
 			return analysisSummary(this.inventory, this.analysisFiltered)
+		},
+
+		/** «Imprimir»'s legend: each territorial division and Category «Capas» shows, in its order, in its colour. */
+		printLegend() {
+			const divisions = divisionsOf(this.taxonomy)
+				.filter((division) => isSubcategoryVisible(this.filter, division.id))
+				.map(({ label }) => ({ label, colour: DEFAULT_SECTOR_COLOUR }))
+			const categories = treeOf(this.taxonomy)
+				.filter((category) => isCategoryVisible(this.filter, category))
+				.map((category) => ({ label: category.label, colour: categoryColour(category) }))
+
+			return [...divisions, ...categories]
 		},
 
 		// An explicit transfer copies Analytics criteria; later changes in either View stay independent.
@@ -1511,6 +1571,26 @@ export default {
 			this.draft.lon = lon.toFixed(7)
 		},
 
+		/** «Más ⋯» › «Imprimir»: the form, over the map it prints. */
+		openPrint() {
+			this.pane = 'mapa'
+			this.printing = true
+		},
+
+		/**
+		 * The form's «Imprimir»: fit the map to the sheet, then ask the browser to print.
+		 * The sheet's layout is this component's (`territorio-app--sheet`).
+		 */
+		async printSheet() {
+			await this.$refs.mapComponent.fitSheet((on) => this.$el.classList.toggle('territorio-app--sheet', on))
+			window.print()
+		},
+
+		/** The date «Imprimir» prints. */
+		printDate() {
+			return new Date().toLocaleDateString('es-CL')
+		},
+
 		closeDraft() {
 			this.draft = null
 			this.selectedId = null
@@ -1708,5 +1788,145 @@ export default {
 	z-index: 1100;
 	background: var(--color-main-background, #ffffff);
 	overflow-y: auto;
+}
+
+// «Imprimir» (#323): its header, north arrow and footer are for paper only.
+.territorio-print {
+	display: none;
+}
+
+// The sheet: on paper, and on screen while the map measures it (#323).
+@mixin territorio-sheet {
+	// The map pane alone, as one sheet: the header above the map, the footer below it.
+	// The box is the sheet's own size, pinned by the vars, not inset 0: the base
+	// viewport's height leaves room for the topbar, and a print emulation mixes that
+	// rule into the sheet layout — the map would be fitted to a box paper never
+	// shows, and the view's centre would sit off the sheet's centre.
+	.territorio-app-viewport {
+		position: fixed;
+		top: 0;
+		left: 0;
+		width: var(--territorio-sheet-width);
+		height: var(--territorio-sheet-height);
+		z-index: 10000;
+		display: flex;
+		flex-direction: column;
+		background: var(--color-main-background);
+	}
+
+	.territorio-topbar {
+		display: none;
+	}
+
+	.territorio-map-container {
+		position: relative;
+		flex: 1 1 auto;
+		min-height: 0;
+		height: auto;
+	}
+
+	.territorio-print {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin: 0;
+		padding: 8px 0;
+	}
+
+	.territorio-print__title,
+	.territorio-print__establishment,
+	.territorio-print__date {
+		margin: 0;
+	}
+
+	.territorio-print__north {
+		position: absolute;
+		top: 8px;
+		right: 8px;
+		z-index: 1000;
+		flex-direction: column;
+		gap: 0;
+		padding: 4px 8px;
+		font-weight: bold;
+		background: var(--color-main-background);
+		border-radius: var(--border-radius);
+	}
+
+	.territorio-print__legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+
+		li {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+		}
+	}
+
+	// Paper drops backgrounds unless asked to keep them.
+	.territorio-print__swatch {
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		print-color-adjust: exact;
+	}
+}
+
+@media print {
+	@include territorio-sheet;
+}
+
+// «Imprimir» lays the sheet out on screen for as long as the map takes to measure it,
+// at the size PrintForm gives the sheet less its margin.
+.territorio-app--sheet {
+	@include territorio-sheet;
+}
+</style>
+
+<style lang="scss">
+// Leaflet's scale bar is for paper only (#323): TerritorioMap adds it for «Imprimir».
+.territorio-map .leaflet-control-scale {
+	display: none;
+}
+
+@media print {
+	// One sheet: the page clips whatever lies below the map pane.
+	html,
+	body {
+		height: 100%;
+		overflow: hidden;
+	}
+
+	// Nextcloud's header, the navigation, the sidebar, the pin card and every floating
+	// control leave paper; the scale bar and OpenStreetMap's credit (ADR-0021) stay on the map.
+	#header,
+	.app-navigation,
+	.app-sidebar,
+	.territorio-card,
+	.leaflet-control:not(.leaflet-control-scale, .leaflet-control-attribution) {
+		display: none !important;
+	}
+
+	// Nextcloud's frame is fixed and offset — #content sits below the header with
+	// 50px 8px 8px margins, .app-territorio carries the same — and a print layout
+	// lays a fixed descendant at its flow position in that frame, which pushed the
+	// sheet (8, 50) into the page: its right and bottom parts past the paper.
+	// Flatten the frame, and the sheet's fixed box sits at the page's own origin.
+	#content,
+	.app-territorio {
+		position: static !important;
+		inset: auto;
+		margin: 0 !important;
+		padding: 0 !important;
+	}
+
+	.territorio-map .leaflet-control-scale {
+		display: block;
+	}
 }
 </style>

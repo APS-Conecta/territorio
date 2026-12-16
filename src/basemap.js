@@ -39,11 +39,12 @@ export const OSM_ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyri
  *        tile: a healthy server still 404s tiles at the edge of coverage and
  *        still drops the odd one to a rate-limit blip, which `retryTile` owns,
  *        and the banner must not pin itself over either.
+ * @return {L.TileLayer} the basemap
  */
 export function addBasemap(map, hooks) {
 	let loaded = false
 
-	L.tileLayer(OSM_TILE_URL, tileLayerOptions({ attribution: hooks.attribution }))
+	return L.tileLayer(OSM_TILE_URL, tileLayerOptions({ attribution: hooks.attribution }))
 		// Tiles failing is not an error the app should die on: the clinic may
 		// be offline, or the tile host firewalled. Pan, zoom and everything
 		// drawn on top keep working, so we note it and carry on.

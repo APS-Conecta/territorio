@@ -1452,31 +1452,36 @@ def form_field(page, label):
 def _form_state(page):
     """What the record form held when a step found it missing (#361): the
     sidebar's presence, each section's openness, and what had focus, with the
-    toasts and dialogs that could have taken the form away.
+    alerts and dialogs that could have taken the form away.
 
     The «Latitud» read timed out twice in CI and never on this box, and the
     timeout crashed the run before _report could record why. The state the
     check could not show now rides in the failure line, so the next occurrence
     names its own cause — the ticket's two hypotheses are already measured
     dead: a closed «Coordenadas y exactitud» does not block the read (the wait
-    is for attachment, not visibility), and Esc in «Nombre" does not drop the
+    is for attachment, not visibility), and Esc in «Nombre» does not drop the
     form, not even with a focus steal landing inside the press."""
-    return page.evaluate(
-        """() => ({
-            sidebar: document.querySelectorAll('.app-sidebar').length,
-            sections: [...document.querySelectorAll('details.territorio-detail__section')].map(
-                (section) => (section.querySelector('summary')?.textContent || '').slice(0, 24)
-                    + (section.hasAttribute('open') ? ' open' : ' closed')
-            ),
-            active: document.activeElement && document.activeElement.tagName
-                + '.' + String(document.activeElement.className).slice(0, 30),
-            toasts: document.querySelectorAll('.toastify').length,
-            dialogs: document.querySelectorAll('[role="dialog"]').length,
-            hint: [...document.querySelectorAll('span')].some(
-                (span) => span.textContent.includes('ubicar el lugar')),
-            draftPins: document.querySelectorAll('.territorio-draft-pin').length,
-        })"""
-    )
+    try:
+        return page.evaluate(
+            """() => ({
+                sidebar: document.querySelectorAll('.app-sidebar').length,
+                sections: [...document.querySelectorAll('details.territorio-detail__section')].map(
+                    (section) => (section.querySelector('summary')?.textContent || '').slice(0, 24)
+                        + (section.hasAttribute('open') ? ' open' : ' closed')
+                ),
+                active: document.activeElement && document.activeElement.tagName
+                    + '.' + String(document.activeElement.className).slice(0, 30),
+                alerts: document.querySelectorAll('[role="alert"]').length,
+                dialogs: document.querySelectorAll('[role="dialog"]').length,
+                hint: [...document.querySelectorAll('span')].some(
+                    (span) => span.textContent.includes('ubicar el lugar')),
+                draftPins: document.querySelectorAll('.territorio-draft-pin').length,
+            })"""
+        )
+    except PlaywrightError:
+        # The page is exactly what failed; a measurement that cannot reach it
+        # says so instead of replacing the failure it was measuring.
+        return "unmeasured"
 
 
 def sidebar_retire(page):
@@ -2568,7 +2573,11 @@ def agregar_places_a_place_on_the_map(page, errors, failures):
         )
         if sidebar.count() == 0:
             # Nothing after this step can run, and waiting for its «Latitud» would
-            # crash the run before _report could record this (#361).
+            # crash the run before _report could record this (#361). Closing the
+            # form keeps placing on: the hint's «Cancelar» ends it before the next
+            # check, the same cleanup the discard loop below does.
+            dismiss(page)
+            close_each(page, hint_cancel)
             return
     open_optional_fields(page)
     lat, lon = form_field(page, "Latitud"), form_field(page, "Longitud")
@@ -2578,19 +2587,33 @@ def agregar_places_a_place_on_the_map(page, errors, failures):
         failures.append(
             f"the new Place's form holds no «Latitud» to read (#361): {_form_state(page)!r}"
         )
+        dismiss(page)
+        close_each(page, hint_cancel)
         return
-    clicked = float(lat.input_value()), float(lon.input_value())
-    box = pin.bounding_box()
-    centre = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-    page.mouse.move(*centre)
-    page.mouse.down()
-    page.mouse.move(centre[0] + 40, centre[1] + 30, steps=8)
-    page.mouse.up()
-    if not settles(page, lambda: float(lat.input_value()) != clicked[0], timeout=5_000):
+    try:
+        clicked = float(lat.input_value()), float(lon.input_value())
+        box = pin.bounding_box()
+        centre = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(*centre)
+        page.mouse.down()
+        page.mouse.move(centre[0] + 40, centre[1] + 30, steps=8)
+        page.mouse.up()
+        if not settles(
+            page, lambda: float(lat.input_value()) != clicked[0], timeout=5_000
+        ):
+            failures.append(
+                "dragging the new Place's pin left «Latitud» where the click put it (#315)"
+            )
+        dropped = float(lat.input_value()), float(lon.input_value())
+    except (PlaywrightTimeout, TypeError):
+        # The same form loss, one step later: a field wait answers with a timeout,
+        # a pin that left with it with a None box. Name it instead of dying (#361).
         failures.append(
-            "dragging the new Place's pin left «Latitud» where the click put it (#315)"
+            f"the new Place's form was lost mid-drag (#361): {_form_state(page)!r}"
         )
-    dropped = float(lat.input_value()), float(lon.input_value())
+        dismiss(page)
+        close_each(page, hint_cancel)
+        return
     # Dragged right and down: east and south of the click.
     if not (dropped[1] > clicked[1] and dropped[0] < clicked[0]):
         failures.append(

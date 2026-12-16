@@ -1463,14 +1463,62 @@ def card_names(page, name):
     return card_name(page).count() == 1 and card_name(page).inner_text().strip() == name
 
 
+def _pin_click_state(page):
+    """What the map held when a pin click opened no card (#364): each mode's own
+    DOM mark, the popups then on the map, and the map container's classes.
+
+    A click that opens no card has two shapes, and the measurement tells them
+    apart: the map is in a mode, where the click belongs to the map and not to
+    the pin (#196); or the card opened and something closed it. No one DOM mark
+    covers the modes, so each is read from what only it draws — placing its hint,
+    measuring its line, drawing its «Cancelar Dibujo», moving its draggable pin.
+    The moving mark is the one that can lie: a redraw that replaces the marker
+    leaves its replacement undragged while «Mover» is still armed, so a False
+    there does not clear the mode — only an Esc-and-retry does."""
+    return page.evaluate(
+        """() => ({
+            placing: document.querySelector('.territorio-placing') !== null,
+            measuring: document.querySelector('.territorio-measure__line') !== null,
+            drawing: [...document.querySelectorAll('.territorio-draw-sector__button')].some(
+                (button) => button.textContent.includes('Cancelar Dibujo')
+            ),
+            moving: document.querySelector('.leaflet-marker-draggable') !== null,
+            popups: [...document.querySelectorAll('.leaflet-popup')].map(
+                (popup) => popup.className
+            ),
+            card: [...document.querySelectorAll('.territorio-card__name')].map((name) =>
+                name.textContent.trim()
+            ),
+            pins: document.querySelectorAll('.territorio-pin__dot').length,
+            container: document.querySelector('.leaflet-container')?.className ?? null,
+        })"""
+    )
+
+
 def open_card(page, name, when, failures):
-    """Click `name`'s pin, the one pin drawn, and wait for its pin card; whether it opened."""
+    """Click `name`'s pin, the one pin drawn, and wait for its pin card; whether it
+    opened. A click that opens none says what the map held right after it and at
+    the deadline (#364): the popups say whether anything ever opened, the mode
+    marks whether the click could ever have opened one."""
     if not _click_a_pin(page, page.locator(PIN), f"{name!r}'s pin {when}", failures):
         return False
+    after_click = _pin_click_state(page)
     if not settles(page, lambda: card_names(page, name), timeout=6_000):
-        failures.append(f"a click on {name!r}'s pin {when} opened no pin card (#316)")
+        failures.append(
+            f"a click on {name!r}'s pin {when} opened no pin card (#316): "
+            f"right after the click {after_click!r}, at the deadline {_pin_click_state(page)!r}"
+        )
         return False
     return True
+
+
+def _disarm_mover(page):
+    """Esc, when a step that gave up left «Mover» armed: a drag that never dropped
+    does not end the move, and a pin click while a mode is on belongs to the map,
+    not to the pin (#196). Left on, every later pin click of the check reports
+    «opened no pin card» for a cause that step knows (#364); leave it, as a
+    person does. The failure that made the step give up is already recorded."""
+    page.keyboard.press("Escape")
 
 
 def open_from_card(page):
@@ -3400,11 +3448,14 @@ def a_place_moves_from_its_pin_card(page, errors, failures):
         ):
             for _move in range(2):
                 if armed(f"for each {when}") is None:
+                    _disarm_mover(page)
                     return
                 x, y = _middle(pin)
                 drag_by(page, pin.bounding_box(), sign * DRAG[0], sign * DRAG[1])
             if not settles(page, lambda: len(held) == 2, timeout=6_000):
                 failures.append(f"{len(held)} PUTs held, not 2, {when} (#317)")
+                # The drag that never dropped left «Mover» armed.
+                _disarm_mover(page)
                 return
             held.pop().continue_()
             if not settles(

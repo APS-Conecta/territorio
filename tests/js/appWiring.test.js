@@ -124,6 +124,11 @@ function namesOf(script) {
 			const returned = section.body?.body?.find((statement) => statement.type === 'ReturnStatement')
 				?? section.value?.body?.body?.find((statement) => statement.type === 'ReturnStatement')
 			returned?.argument.properties.forEach((property) => names.add(key(property)))
+		} else if (name === 'setup') {
+			// A setup() return is as visible to the template as data() is; the
+			// composable refs App.vue hands down are defined names too.
+			const returned = section.body?.body?.find((statement) => statement.type === 'ReturnStatement')
+			returned?.argument.properties.forEach((property) => names.add(key(property)))
 		}
 	}
 	return names

@@ -1696,9 +1696,20 @@ def to_list(page):
         toggle_navigation(page)
 
 
+# True once the app's layout matches the viewport: the phone layout (#324) follows
+# @nextcloud/vue's useIsSmallMobile, set below 512 px on the window's resize event,
+# so it lags a resize the page has not handled yet.
+PHONE_LAYOUT_MATCHES = (
+    "() => !!document.querySelector('.territorio-phone')"
+    " === document.documentElement.clientWidth < 512"
+)
+
+
 def toggle_navigation(page):
     """Open or close the navigation with its own toggle, or with ☰ in the search box
-    where a phone hides the toggle of a closed navigation (#324)."""
+    where a phone hides the toggle of a closed navigation (#324). Picks the control
+    only once the layout matches a viewport just resized."""
+    page.wait_for_function(PHONE_LAYOUT_MATCHES)
     toggle = page.locator(".app-navigation-toggle")
     (toggle if toggle.is_visible() else page.locator(MENU)).click()
 
@@ -10537,6 +10548,16 @@ def _a_bottom_sheet(page, selector, where, failures):
     if not settles(page, along_the_foot, timeout=5_000):
         failures.append(
             f"{where}, {selector} is no bottom sheet: {sheet.bounding_box()} on {canvas.bounding_box()}"
+        )
+
+    # Open, the sheet covers the map's foot, which is where OpenStreetMap's credit
+    # lives on a wide screen: nothing hides the credit (ADR-0021), not even the
+    # sheet, so the two must not meet — the fit row that runs at rest cannot see it.
+    credit = page.locator(".leaflet-control-attribution")
+    credit_box, sheet_box = credit.bounding_box(), sheet.bounding_box()
+    if credit_box is None or sheet_box is None or _meet(credit_box, sheet_box):
+        failures.append(
+            f"{where}, the sheet covers OpenStreetMap's credit: {credit_box} on {sheet_box}"
         )
 
 

@@ -1,4 +1,4 @@
-import { fold, listFor as sharedListFor, textMatches } from './aps/filters.js'
+import { fold, textMatches } from './aps/filters.js'
 /**
  * The Capas filter: which Subcategories are currently on screen.
  *
@@ -169,43 +169,10 @@ export function categoryState(filter, category) {
 }
 
 /**
- * What the Datos list shows.
- *
- * The retired list is deliberately NOT filtered. It is the recovery screen
- * (ADR-0005), and gating it on a map filter means someone who hid Educación and
- * then retired a colegio is told "No hay registros retirados" — the record they
- * are looking for appears destroyed.
- *
- * This decision lives here rather than in the component so it can be tested;
- * when it lived in a computed property it was wrong and nothing noticed.
- *
- * @param root0
- * @param root0.features
- * @param root0.retiredFeatures
- * @param root0.showRetired
- * @param root0.filter
- * @param root0.subcategories
- */
-export function listFor({ features, retiredFeatures, showRetired, filter, subcategories }) {
-	return sharedListFor({
-		live: features,
-		retired: retiredFeatures,
-		showRetired,
-		filterLive: (live) => filterFeatures(live, filter, subcategories),
-		matchesOf: (feature) => matches(feature, filter.query, subcategories),
-	})
-}
-
-/**
  * The record behind an id, from the two sets the app holds rather than from any
- * one view of them.
- *
- * Selecting is not a list operation. The map draws the live Registry whatever the
- * retired toggle says, and `listFor()` above answers with the retired list alone
- * once that toggle is on — so resolving a map click against the list's answer
- * looked up a live id in a set that by design holds none, found nothing, and left
- * the pin selected with no sidebar (issue #67). The Capas filter narrows the same
- * way: it decides what is listed, never what exists.
+ * one view of them: the live set, and the records retired since the page loaded,
+ * which `mergeInto()` moves out of it. Capas decides what is listed, never what
+ * exists (issue #67).
  *
  * @param features
  * @param retiredFeatures

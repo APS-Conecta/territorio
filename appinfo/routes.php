@@ -9,9 +9,7 @@ return [
 		// Every user who can open the app may edit the Registry (ADR-0005).
 		['name' => 'feature#create', 'url' => '/features', 'verb' => 'POST'],
 		['name' => 'feature#update', 'url' => '/features/{id}', 'verb' => 'PUT'],
-		// Retires rather than destroys (ADR-0005). /features/retired cannot be
-		// confused with /features/{id} because no GET route takes an {id}.
-		['name' => 'feature#retired', 'url' => '/features/retired', 'verb' => 'GET'],
+		// Retires rather than destroys (ADR-0005).
 		['name' => 'feature#destroy', 'url' => '/features/{id}', 'verb' => 'DELETE'],
 		['name' => 'feature#restore', 'url' => '/features/{id}/restore', 'verb' => 'POST'],
 		['name' => 'feature#history', 'url' => '/features/{id}/history', 'verb' => 'GET'],

@@ -36,17 +36,13 @@
 					</NcButton>
 				</div>
 				<FeatureList
-					:features="listed"
+					:features="searchable"
 					:taxonomy="taxonomy"
 					:divisions="divisions"
 					:selectedId="selectedId"
-					:showRetired="showRetired"
-					:retiredFailed="retiredFailed"
 					:sectorId="filter.sectorId ?? ''"
 					:extent="extent"
 					@select="selectAndPan"
-					@update:showRetired="toggleRetired"
-					@retry="loadRetired"
 					@update:sectorId="setMapSector" />
 			</div>
 		</NcAppNavigation>
@@ -209,10 +205,8 @@
 						name field and a column switch as the same thing. What survives the
 						rebuild is `tabla` below, which is where it belongs anyway.
 
-						The LIVE Registry, through Capas and the search box: `listed` answers with the
-						retired list alone once that toggle is on (ADR-0005), and a table of
-						retired records would disagree with both the map and what Exportar
-						would carry.
+						The LIVE Registry, through Capas and the search box: a table of retired
+						records would disagree with both the map and what Exportar would carry.
 					-->
 					<div v-if="pane === 'tabla'" class="territorio-fullscreen-view">
 						<TablaView
@@ -255,13 +249,6 @@
 					<template #icon>
 						<NcIconSvgWrapper :path="mdiInformationOutline" />
 					</template>
-					<NcNoteCard v-if="selectedIsRetired" type="warning" class="territorio-restore-card">
-						Este registro está retirado: no aparece en el mapa ni en la lista de activos.
-						<NcButton class="territorio-restore" variant="primary" @click="restore(draft.id)">
-							Restaurar
-						</NcButton>
-					</NcNoteCard>
-
 					<FeatureDetail
 						:draft="draft"
 						:editing="editing"
@@ -354,7 +341,6 @@ import {
 	filterFeatures,
 	forgetRemoved,
 	isFiltered,
-	listFor,
 	toggleCategory,
 	toggleSubcategory,
 } from './filters.js'
@@ -440,7 +426,6 @@ export default {
 			features: loadState('territorio', 'features'),
 			revision: loadState('territorio', 'revision'),
 			retiredFeatures: [],
-			showRetired: false,
 			// The View is personal (CONTEXT.md): this never leaves the browser and
 			// changing it changes nothing for anyone else.
 			filter: emptyFilter(),
@@ -506,11 +491,10 @@ export default {
 			taxonomyNotice: '',
 			pollTimer: null,
 			pollFailed: false,
-			// The three reads that can fail while their surface stays up: a failed
-			// load is not an empty list (L1-28), so each surface says it could not
-			// load and offers Reintentar, rather than claiming nothing is there.
+			// A read that can fail while its surface stays up: a failed load is not
+			// an empty list (L1-28), so the surface says it could not load and offers
+			// Reintentar, rather than claiming nothing is there.
 			historyFailed: false,
-			retiredFailed: false,
 			searchTimer: null,
 		}
 	},
@@ -566,22 +550,9 @@ export default {
 			return indexSubcategories(this.taxonomy)
 		},
 
-		/** See listFor(): Capas narrows the live list alone; the search box narrows neither list (#303). */
-		listed() {
-			return listFor({
-				features: this.mapFeatures,
-				retiredFeatures: this.retiredFeatures,
-				showRetired: this.showRetired,
-				filter: this.layersFilter,
-				subcategories: this.subcategories,
-			})
-		},
-
 		/**
 		 * What an export would carry: the live filtered set — the same set the
-		 * Tabla draws, whatever the retired toggle is saying. Under
-		 * «Ver retirados» the Datos list shows retired records instead (#130),
-		 * but an export is not asking for what used to be there.
+		 * Tabla draws.
 		 *
 		 * No retired filter is needed: `liveFiltered` derives from `features`,
 		 * and `mergeInto` moves a record out of `features` the moment it is
@@ -620,14 +591,8 @@ export default {
 		},
 
 		/**
-		 * Whether the open record is one of the retired ones — which is what puts
-		 * the restore banner up, and what tells the detail pane not to offer to
-		 * retire it again.
-		 *
-		 * Not gated on the toggle. `retiredFeatures` is never cleared once loaded,
-		 * so a record retired by a colleague can stay open
-		 * with the toggle off — and gating on it meant that record showed no banner
-		 * and a live «Guardar». Membership is the whole question.
+		 * Whether the open record is one of the retired ones — what tells the
+		 * detail pane not to offer to retire it again. Membership is the whole question.
 		 */
 		selectedIsRetired() {
 			return this.retiredFeatures.some((feature) => feature.id === this.selectedId)
@@ -752,7 +717,6 @@ export default {
 		async showAnalysisOnMap() {
 			this.resetFilter()
 			this.mapAnalysisFilter = { ...this.analysisFilter }
-			this.showRetired = false
 			this.closeDraft()
 			this.openNavigation()
 			this.pane = 'mapa'
@@ -862,8 +826,8 @@ export default {
 		/**
 		 * Apply one record from the change feed to whichever list it belongs in.
 		 * The decision core is `mergeInto` (useChanges.js, L1-31) — vitest-reachable;
-		 * `this` supplies the four fields it reads: features, retiredFeatures,
-		 * selectedId, showRetired.
+		 * `this` supplies the three fields it reads: features, retiredFeatures,
+		 * selectedId.
 		 *
 		 * @param incoming
 		 */
@@ -1091,25 +1055,6 @@ export default {
 			} catch (exception) {
 				warnError('could not load the history', exception)
 				this.historyFailed = true
-			}
-		},
-
-		async toggleRetired(showRetired) {
-			this.showRetired = showRetired
-			this.closeDraft()
-			if (showRetired) {
-				await this.loadRetired()
-			}
-		},
-
-		async loadRetired() {
-			this.retiredFailed = false
-			try {
-				const { data } = await axios.get(generateUrl('/apps/territorio/features/retired'))
-				this.retiredFeatures = data
-			} catch (exception) {
-				warnError('could not load retired records', exception)
-				this.retiredFailed = true
 			}
 		},
 
@@ -1600,14 +1545,6 @@ export default {
 .territorio-card__actions {
 	display: flex;
 	gap: 8px;
-}
-
-.territorio-restore {
-	margin-top: 8px;
-}
-
-.territorio-restore-card {
-	margin: 12px;
 }
 
 .territorio-app-viewport {

@@ -12,7 +12,7 @@ Cartografía territorial y asignación de sectores (OpenStreetMap) — app Nextc
 
 - Muestra en un mapa de OpenStreetMap el territorio que atiende un CESFAM: las unidades vecinales oficiales, los sectores que dibuja el establecimiento y los lugares de la comuna, como colegios, plazas, farmacias y organizaciones sociales.
 - Deriva de la geometría el sector y la unidad vecinal en que cae un lugar y los guarda; mover el lugar o redibujar el sector lo reasigna.
-- Conserva el historial de los registros: retirar uno lo saca del mapa sin borrarlo, y restaurarlo lo devuelve con su historial.
+- Conserva el historial de los registros: retirar uno lo saca del mapa sin borrarlo, y «Deshacer» lo devuelve con su historial.
 - Importa archivos GeoJSON, KML, KMZ, CSV y ODS en lotes que se pueden deshacer, y exporta la selección en GeoJSON, CSV, KML, KMZ u ODS.
 
 ## Estructura

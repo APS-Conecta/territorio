@@ -33,7 +33,7 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
 | Entry point | Who can call it | Guard |
 |---|---|---|
 | Pages: `GET /` (`PageController`) | logged-in users | `#[NoAdminRequired]`, `#[NoCSRFRequired]` (GET) |
-| Features: `POST /features`, `PUT/DELETE /features/{id}`, restore, history, retired (`FeatureController`) | **every logged-in user** (ADR-0005: same rights for all) | `#[NoAdminRequired]`; CSRF on writes |
+| Features: `POST /features`, `PUT/DELETE /features/{id}`, restore, history (`FeatureController`) | **every logged-in user** (ADR-0005: same rights for all) | `#[NoAdminRequired]`; CSRF on writes |
 | Categories: `POST /categories`, `PUT/DELETE /categories/{slug}`; subcategories: `POST /categories/{slug}/subcategories`, `PUT/DELETE /categories/{slug}/subcategories/{subSlug}` (`CategoryController`) | every logged-in user | `#[NoAdminRequired]`; removal refused while records exist (ADR-0016) |
 | Import: `POST /import`, `GET /import/batches`, `POST /import/{id}/revert` (`ImportController`) | every logged-in user | `#[NoAdminRequired]`; parsers `KmlReader` (`LIBXML_NONET`, #153), `CsvReader`, `Kmz` |
 | Export: `POST /export`, **`POST /export/contacts`** (`ExportController`) | every logged-in user | contact export: `#[PasswordConfirmationRequired(strict: true)]` plus a log row (ADR-0006, ADR-0012) |

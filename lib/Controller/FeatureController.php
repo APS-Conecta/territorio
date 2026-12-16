@@ -76,14 +76,6 @@ class FeatureController extends Controller {
 	}
 
 	#[NoAdminRequired]
-	public function retired(): JSONResponse {
-		return $this->attempt(fn (): array => array_map(
-			static fn ($feature): array => $feature->toClient(),
-			$this->features->listRetired(),
-		));
-	}
-
-	#[NoAdminRequired]
 	public function history(string $id): JSONResponse {
 		if (!ctype_digit($id)) {
 			return $this->missing();

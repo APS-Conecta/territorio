@@ -66,6 +66,9 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 - Code nothing read: the Dataset's `origin` column (a migration drops it), the two repair steps
   every upgrade ran (retired tile settings, re-keying records without a coordinate) and the export
   of `escapeHtml` from `src/pins.js` (#307).
+- The Retirados view: «Ver retirados», the list of Retired records and its route, and «Restaurar».
+  A Retired record shows nowhere; «Deshacer» brings it back through the restore route, which stays.
+  The refusal to remove a Category in use points to Capas alone (#318).
 
 ### Fixed
 

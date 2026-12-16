@@ -16,12 +16,10 @@
  *
  * A retirement reaches us as an ordinary change carrying retired:true;
  * moving the record between the two lists here is what takes it off
- * everyone else's map. Both lists are kept, not just the live one —
- * otherwise a colleague's restore leaves a stale row in the retired list
- * still offering to restore what is already back.
+ * everyone else's map.
  *
- * @param {{features: Array, retiredFeatures: Array, selectedId: ?number,
- *          showRetired: boolean}} state the two lists and the selection
+ * @param {{features: Array, retiredFeatures: Array, selectedId: ?number}} state
+ *        the two lists and the selection
  * @param {object} incoming the record the feed delivered
  * @return {{features: Array, retiredFeatures: Array, closeOpen: boolean}}
  *         NEW arrays always — a caller spreading them keeps reactivity, and a
@@ -42,12 +40,8 @@ export function mergeInto(state, incoming) {
 		: into.map((feature, index) => (index === existing ? incoming : feature))
 
 	// The sidebar may now be showing a record that has left the screen: it
-	// was retired, and retired records are not being shown. Not "differs
-	// from the toggle" — that also caught a LIVE record open while the
-	// retired list was on show, which is an ordinary thing to be looking at
-	// since #67, and closing it on the record's own save is what made the
-	// save look like it had failed.
-	const closeOpen = state.selectedId === incoming.id && incoming.retired && !state.showRetired
+	// was retired, and a retired record shows nowhere (ADR-0005).
+	const closeOpen = state.selectedId === incoming.id && incoming.retired
 
 	return incoming.retired
 		? { features: nextFrom, retiredFeatures: nextInto, closeOpen }

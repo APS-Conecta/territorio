@@ -25,7 +25,6 @@ function state(over = {}) {
 		features: [live(1), live(2)],
 		retiredFeatures: [retired(3)],
 		selectedId: null,
-		showRetired: false,
 		...over,
 	}
 }
@@ -40,14 +39,14 @@ describe('mergeInto', () => {
 		expect(result.closeOpen).toBe(false)
 	})
 
-	it('retires: the record leaves the live list and joins the retired one', () => {
+	it('retires: the record leaves the live set and joins the retired one', () => {
 		const result = mergeInto(state(), retired(1))
 
 		expect(result.features.map((feature) => feature.id)).toEqual([2])
 		expect(result.retiredFeatures.map((feature) => feature.id)).toEqual([1, 3])
 	})
 
-	it('restores: the record leaves the retired list and rejoins the live one', () => {
+	it('restores: the record leaves the retired set and rejoins the live one', () => {
 		const result = mergeInto(state(), live(3))
 
 		expect(result.retiredFeatures).toEqual([])
@@ -63,18 +62,12 @@ describe('mergeInto', () => {
 		expect(result.retiredFeatures).toEqual([retired(3)])
 	})
 
-	it('closes the open draft only for the record the sidebar is showing, retired, while the live list is on screen', () => {
-		// Not "differs from the toggle" — that also caught a LIVE record open
-		// while the retired list was on show, which is an ordinary thing to be
-		// looking at since #67, and closing it on the record's own save is what
-		// made the save look like it had failed.
+	it('closes the open draft only for the record the sidebar is showing, once it is retired', () => {
 		const closed = mergeInto(state({ selectedId: 1 }), retired(1))
-		const toggledAway = mergeInto(state({ selectedId: 1, showRetired: true }), retired(1))
 		const ownSave = mergeInto(state({ selectedId: 1 }), live(1))
 		const elsewhere = mergeInto(state({ selectedId: 2 }), retired(1))
 
 		expect(closed.closeOpen).toBe(true)
-		expect(toggledAway.closeOpen).toBe(false)
 		expect(ownSave.closeOpen).toBe(false)
 		expect(elsewhere.closeOpen).toBe(false)
 	})

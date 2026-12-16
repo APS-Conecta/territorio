@@ -1,16 +1,5 @@
 <template>
 	<NcAppContentList :style="tileInks">
-		<div class="territorio-list__header">
-			<div class="territorio-list__actions">
-				<NcButton
-					variant="tertiary"
-					:pressed="showRetired"
-					@click="$emit('update:showRetired', !showRetired)">
-					{{ showRetired ? 'Ver activos' : 'Ver retirados' }}
-				</NcButton>
-			</div>
-		</div>
-
 		<!-- Sort and Sector Filter Bar -->
 		<div class="territorio-list__sort-bar">
 			<label class="territorio-list__sort-label">
@@ -33,39 +22,10 @@
 			</label>
 		</div>
 
-		<!--
-			Three states, not two (L1-28): a retired list that failed to load is
-			not a retired list that is empty — «No hay registros retirados» over a
-			network failure read as the retirings having been undone.
-		-->
 		<NcEmptyContent
-			v-if="retiredFailed && showRetired && features.length === 0"
-			name="No se pudo cargar los registros retirados"
-			description="Revisa la conexión e inténtalo de nuevo.">
-			<template #icon>
-				<svg
-					viewBox="0 0 24 24"
-					width="64"
-					height="64"
-					aria-hidden="true">
-					<path
-						fill="currentColor"
-						d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" />
-				</svg>
-			</template>
-			<template #action>
-				<NcButton @click="$emit('retry')">
-					Reintentar
-				</NcButton>
-			</template>
-		</NcEmptyContent>
-
-		<NcEmptyContent
-			v-else-if="features.length === 0"
-			:name="showRetired ? 'No hay registros retirados' : 'Todavía no hay registros'"
-			:description="showRetired
-				? 'Lo que se retira del mapa aparece aquí y se puede restaurar.'
-				: 'Agrega el primer lugar del territorio: un colegio, una plaza, una junta de vecinos.'">
+			v-if="features.length === 0"
+			name="Todavía no hay registros"
+			description="Agrega el primer lugar del territorio: un colegio, una plaza, una junta de vecinos.">
 			<template #icon>
 				<svg
 					viewBox="0 0 24 24"
@@ -79,7 +39,7 @@
 			</template>
 		</NcEmptyContent>
 
-		<h2 v-if="!showRetired" class="territorio-list__in-view">
+		<h2 class="territorio-list__in-view">
 			En esta vista · {{ inView.length }} {{ inView.length === 1 ? 'lugar' : 'lugares' }}
 		</h2>
 		<!-- Rows render a page at a time, as the end of the list comes into sight. -->
@@ -144,16 +104,12 @@ export default {
 		taxonomy: { type: Array, required: true },
 		divisions: { type: Array, default: () => [] },
 		selectedId: { type: Number, default: null },
-		showRetired: { type: Boolean, default: false },
-		// A failed load of the retired list is not an empty one (L1-28): shown
-		// only while the retired list is the one on screen.
-		retiredFailed: { type: Boolean, default: false },
 		sectorId: { type: [String, Number], default: '' },
 		// The View's extent, { south, west, north, east }: what the map shows.
 		extent: { type: Object, default: null },
 	},
 
-	emits: ['select', 'retry', 'update:showRetired', 'update:sectorId'],
+	emits: ['select', 'update:sectorId'],
 
 	setup() {
 		return { mdiChevronDown, mdiChevronRight }
@@ -208,11 +164,8 @@ export default {
 			return [...categories.values()].filter(({ features }) => features.length > 0)
 		},
 
-		/** What the list draws: a heading per Category and its rows, or the Retired records. */
+		/** What the list draws: a heading per Category and its rows. */
 		entries() {
-			if (this.showRetired) {
-				return this.displayFeatures.map((feature) => ({ key: feature.id, feature }))
-			}
 			return this.categories.flatMap((category) => [
 				{ key: `category-${category.slug}`, category },
 				...(this.folded.includes(category.slug) ? [] : category.features.map((feature) => ({ key: feature.id, feature }))),
@@ -286,21 +239,6 @@ export default {
 </script>
 
 <style scoped>
-.territorio-list__header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 8px 12px;
-	border-bottom: 1px solid var(--color-border);
-}
-
-.territorio-list__actions {
-	display: flex;
-	gap: 8px;
-	align-items: center;
-}
-
 .territorio-list__in-view {
 	margin: 0;
 	padding: 8px 12px 4px;

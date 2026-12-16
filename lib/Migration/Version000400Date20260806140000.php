@@ -29,9 +29,8 @@ class Version000400Date20260806140000 extends SimpleMigrationStep {
 
 		$features = $schema->getTable('territorio_feature');
 		if (!$features->hasColumn('retired')) {
-			// notnull: a NULL would match neither findAll(retired = false) nor
-			// findRetired(retired = true), leaving the record invisible in both and
-			// unreachable from the UI entirely.
+			// notnull: a NULL would match neither retired = false nor retired = true,
+			// leaving the record out of every read and unreachable from the UI entirely.
 			$features->addColumn('retired', Types::BOOLEAN, ['notnull' => true, 'default' => false]);
 			// Every default read filters on this, so it earns an index.
 			$features->addIndex(['retired'], 'terr_feat_retired_idx');

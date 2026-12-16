@@ -27,7 +27,6 @@ final class RoutesTest extends TestCase {
 			'page#index',
 			'feature#create',
 			'feature#update',
-			'feature#retired',
 			'feature#destroy',
 			'feature#restore',
 			'feature#history',

@@ -100,20 +100,6 @@ final class BoundaryDatasetTest extends IntegrationTestCase {
 		self::assertSame([], $changes['features'], 'nothing for a client to draw');
 	}
 
-	/** The recovery screen is for records a person retired, not for streets. */
-	public function testARetiredBoundaryDoesNotFillTheRecoveryScreen(): void {
-		$this->importBoundaries();
-		$boundary = Server::get(FeatureMapper::class)->findByDataset($this->datasetId())['way/101'];
-		Server::get(FeatureService::class)->retire((int)$boundary->getId());
-
-		$retired = array_map(
-			static fn ($feature): int => (int)$feature->getId(),
-			Server::get(FeatureService::class)->listRetired(),
-		);
-
-		self::assertNotContains((int)$boundary->getId(), $retired);
-	}
-
 	/**
 	 * The boundary network goes stale as OSM changes, and refreshing it is a
 	 * re-import that must never move a Sector that has already been drawn.

@@ -33,6 +33,11 @@
 		-->
 		<LocateControl v-if="mapReady" :map="map" @notice="onLocateNotice" />
 		<slot v-if="mapReady" :map="map" />
+
+		<!-- The pin card (#316): Leaflet anchors it to the clicked Feature, the parent fills it. -->
+		<Teleport v-if="cardFeature !== null" :to="cardContent">
+			<slot name="card" :feature="cardFeature" :close="closeCard" />
+		</Teleport>
 	</div>
 </template>
 
@@ -107,11 +112,11 @@ export default {
 		draftName: { type: String, default: '' },
 		// App's one map mode: 'placing', 'drawing', 'measuring' or null. In a mode a click
 		// belongs to the map — including on top of a Sector or a Unidad Vecinal,
-		// which otherwise swallow the click to select themselves.
+		// which otherwise swallow the click to open their pin card.
 		mode: { type: String, default: null },
 	},
 
-	emits: ['select', 'mapClick', 'draw', 'reshape', 'drawModeChange', 'measure', 'extent'],
+	emits: ['mapClick', 'draw', 'reshape', 'drawModeChange', 'measure', 'extent'],
 
 	data() {
 		return {
@@ -148,10 +153,17 @@ export default {
 			// Flipped at the END of mounted(), once `map` exists: gates
 			// <LocateControl v-if="mapReady"> — see the template.
 			mapReady: false,
+			// The id of the Feature whose pin card is open, or null.
+			cardId: null,
 		}
 	},
 
 	computed: {
+		/** The Feature the pin card shows, while the map still draws it. */
+		cardFeature() {
+			return this.features.find((feature) => feature.id === this.cardId) ?? null
+		},
+
 		/** Shared with the list, so a marker can never disagree with its legend. */
 		subcategories() {
 			return indexSubcategories(this.taxonomy)
@@ -209,6 +221,13 @@ export default {
 			this.drawShapes()
 		},
 
+		// A Feature that leaves the map (retired, or hidden by Capas) takes its pin card along.
+		cardFeature(feature) {
+			if (feature === null) {
+				this.closeCard()
+			}
+		},
+
 		draftGeometry(geometry) {
 			// Our own reshape, coming back around; skipped once and then forgotten.
 			// Everything else — a draft opened, closed, or reopened later — is a real
@@ -262,6 +281,11 @@ export default {
 		this.draftLayer = null
 		this.measuredLayer = null
 		this.resizeObserver = null
+		// The pin card's popup and the element the template teleports its content into.
+		this.cardContent = document.createElement('div')
+		this.card = L.popup({ className: 'territorio-card', minWidth: 220 })
+			.setContent(this.cardContent)
+			.on('remove', () => { this.cardId = null })
 	},
 
 	mounted() {
@@ -384,6 +408,27 @@ export default {
 
 	methods: {
 		/**
+		 * Open the pin card (#316) of a Feature at `latLng`.
+		 *
+		 * @param {number} id the Feature's id
+		 * @param {L.LatLngExpression} latLng where the card points
+		 */
+		async openCard(id, latLng) {
+			this.cardId = id
+			// Panned clear of App's topbar, which floats over the map's top edge; Leaflet's own 5px on the left.
+			const topbar = parseFloat(getComputedStyle(this.$el).getPropertyValue('--territorio-topbar-clearance'))
+			this.card.options.autoPanPaddingTopLeft = [5, topbar]
+			this.card.setLatLng(latLng).openOn(this.map)
+			// Measured and panned into view again once its content has rendered.
+			await this.$nextTick()
+			this.card.update()
+		},
+
+		closeCard() {
+			this.card.close()
+		},
+
+		/**
 		 * The only place `map-click` is emitted: by a map click, and by a pin click in a map mode.
 		 *
 		 * @param {{lat: number, lon: number}} coordinate where the click lands
@@ -468,7 +513,7 @@ export default {
 						this.emitMapClick({ lat, lon })
 						return
 					}
-					this.$emit('select', feature.id)
+					this.openCard(feature.id, [lat, lon])
 				})
 
 				return [id, { layer: marker, signature }]
@@ -535,7 +580,7 @@ export default {
 				// falls through to a real area-weighted centroid for `direction:
 				// 'center'`, so this costs no plugin and no geometry of our own.
 				layer.bindTooltip(document.createTextNode(feature.name), labelOptions(slug))
-				// One function for both ways in. A keydown that emitted `select`
+				// One function for both ways in. A keydown that opened the card
 				// itself would go round the map-mode guard below, which is exactly
 				// the guard that keeps a click belonging to the map while the map is
 				// in a mode (placing or drawing) — and with it whatever draft is open.
@@ -552,10 +597,11 @@ export default {
 					}
 
 					// Otherwise a path click reaches the map too, and the map click is
-					// "put the open draft here" — so selecting a Sector would also move
+					// "put the open draft here" — so opening a Sector's card would also move
 					// whatever record was open.
 					L.DomEvent.stopPropagation(event)
-					this.$emit('select', feature.id)
+					// Enter on a focused Zone has no click position: its card opens at the Zone's centre.
+					this.openCard(feature.id, event.latlng ?? layer.getBounds().getCenter())
 				}
 
 				layer.on('click', select)
@@ -676,12 +722,8 @@ export default {
 			if (this.draftName !== '') {
 				layer.bindTooltip(document.createTextNode(this.draftName), labelOptions(this.draftSlug))
 			}
-			// ponytail: geoman is enabled for whatever is on this layer, so an opened
-			// Unidad Vecinal gets draggable vertices once «Editar» is pressed, and
-			// save() writes the result — on a record CONTEXT.md says the clinic only
-			// reads. It predates #21 (the draft has always copied any opened shape's
-			// geometry) and it is a write-permission question, not a figure-and-ground
-			// one: issue #109.
+			// Never for an opened Unidad Vecinal: it has no «Editar» (#316), as the
+			// clinic only reads it (CONTEXT.md).
 			if (this.draftEditable) {
 				layer.pm.enable({ allowSelfIntersection: false })
 				// pm:edit covers a dragged vertex, pm:update the end of a move.
@@ -893,6 +935,19 @@ export default {
 
 <style lang="scss">
 /* Not scoped: Leaflet builds these elements itself, outside Vue's tree. */
+
+/* The pin card (#316) in the theme's colours: Leaflet paints its popups white. */
+.leaflet-popup.territorio-card {
+	.leaflet-popup-content-wrapper,
+	.leaflet-popup-tip {
+		background: var(--color-main-background);
+		color: var(--color-main-text);
+	}
+
+	a.leaflet-popup-close-button {
+		color: var(--color-text-maxcontrast);
+	}
+}
 
 /*
  * The basemap recedes, so that what the clinic drew reads as figure over it

@@ -41,8 +41,7 @@ Two numbers answering two questions; conflating them is exactly how the orphan g
   reconsidered as its own decision, with its own undo.
 - «Sin clasificar» stays a legitimate seeded Category. Nothing may start treating it as the bucket
   removed things fall into.
-- Removing still asks first, in the same two-step inline shape retiring a record already uses — never
-  a browser dialog, which blocks the page.
+- Removing still asks first, in two inline steps — never a browser dialog, which blocks the page.
 
 ## Amendment — «Sin clasificar · Otro» is permanent too (2026-09-15, #47)
 

@@ -1457,8 +1457,21 @@ def dismiss(page):
     # an undo toast also leaves on its own timer.
     close_each(page, page.get_by_role("alert").get_by_role("button", name=CLOSE))
     close = page.locator(SIDEBAR_CLOSE)
-    if close.count() > 0 and close.first.is_visible():
-        close.first.click()
+    if close.count() > 0 and close.is_visible():
+        # The app also removes the sidebar itself, at once, when its record is
+        # Retired (#354): a button that leaves under the click is no failure, and
+        # one that stays on the page and takes no click is.
+        def clicked_or_gone():
+            try:
+                close.click(timeout=1_000)
+                return True
+            except PlaywrightTimeout:
+                return close.count() == 0
+
+        if not settles(page, clicked_or_gone, timeout=6_000):
+            raise PlaywrightTimeout(
+                f"{SIDEBAR_CLOSE} stayed on the page and took no click"
+            )
     if opened:
         settles(page, lambda: page.locator(SIDEBAR).count() == 0, timeout=2_000)
         map_holds_still(page)

@@ -228,14 +228,16 @@ def console_errors(page):
 
     Stacks, not just messages: "Cannot read properties of null" names a symptom
     and could come from anywhere, and a gate that reports only that sends
-    somebody guessing.
+    somebody guessing. The URL the error came from rides along, because a 401
+    from a request the old session had in flight is a different finding than
+    one from the page that is failing (#360).
     """
     found = []
 
     def console(message):
         source = f"{message.text} [{message.location.get('url', '')}]"
         if message.type == "error" and not any(n in source for n in CORE_NOISE):
-            found.append(message.text)
+            found.append(source if message.location.get("url") else message.text)
 
     page.on("console", console)
     page.on("pageerror", lambda e: found.append((e.stack or str(e))[:2000]))
@@ -937,6 +939,27 @@ def _store_last_extent(page, value):
     )
 
 
+def _extent_state(page):
+    """What the browser held when a user's last extent did not reopen (#360):
+    the page's own user, its URL, and every stored extent.
+
+    The failing run reopened on the first-visit view with two 401s beside it and
+    no way to tell which user the page thought it was or what the storage held —
+    the state now rides in the failure line, and the 401s' URLs in the
+    console-error lines, so the next occurrence names its own cause."""
+    try:
+        return page.evaluate(
+            "() => ({user: document.head.dataset.user, url: location.pathname, "
+            "extents: Object.fromEntries("
+            "Object.entries(localStorage).filter(([key]) => "
+            f"key.startsWith({json.dumps(LAST_EXTENT_KEY)})))}})"
+        )
+    except PlaywrightError:
+        # Storage that refuses throws on the very read this measures (#360's own
+        # documented failure mode); the failure it was measuring still stands.
+        return "unmeasured"
+
+
 def the_map_reopens_where_each_user_left_it(browser, failures):
     """#308: the map reopens where each user left it in this browser, and only for them.
 
@@ -977,13 +1000,17 @@ def the_map_reopens_where_each_user_left_it(browser, failures):
     right = _move_the_map(page, "ArrowLeft")
     page.reload(wait_until="domcontentloaded")
     if not _same_view(reopened := _opening_view(page), right):
-        failures.append(f"after a reload {other} opened on {reopened}, not on {right}")
+        failures.append(
+            f"after a reload {other} opened on {reopened}, not on {right}: "
+            f"{_extent_state(page)!r}"
+        )
 
     context.clear_cookies()
     log_in(page)
     if not _same_view(reopened := _opening_view(page), left):
         failures.append(
-            f"{USER}, back after {other}, opened on {reopened}, not on {left}"
+            f"{USER}, back after {other}, opened on {reopened}, not on {left}: "
+            f"{_extent_state(page)!r}"
         )
 
     for garbled in ("{", json.dumps({"lat": "-20.2", "lng": -70.1, "zoom": 15})):
@@ -5240,7 +5267,11 @@ def a_kmz_imports_like_the_kml_inside_it(page, errors, failures):
     # console error, which main()'s run-wide gate would then report. Exactly the
     # entries this refusal added are dropped, and only the 422 among them — the
     # same scoping the Capas refusals use.
-    errors[before:] = [message for message in errors[before:] if "422" not in message]
+    errors[before:] = [
+        message
+        for message in errors[before:]
+        if "422" not in message.rsplit(" [", 1)[0]
+    ]
 
     dismiss(page)
     page.wait_for_timeout(400)
@@ -5452,7 +5483,11 @@ def a_file_already_in_files_imports_without_being_uploaded(page, errors, failure
     # console error, which main()'s run-wide gate would then report. Exactly the
     # entries this refusal added are dropped, and only the 422 among them — the
     # same scoping the KMZ refusal uses.
-    errors[before:] = [message for message in errors[before:] if "422" not in message]
+    errors[before:] = [
+        message
+        for message in errors[before:]
+        if "422" not in message.rsplit(" [", 1)[0]
+    ]
 
     dismiss(page)
     page.wait_for_timeout(400)
@@ -9262,7 +9297,11 @@ def _the_same_category_name_twice_is_refused(page, label, slug, errors, failures
     # The refusal IS an HTTP 422 and the browser logs every failed response as a
     # console error, which main()'s run-wide gate would then report. Exactly the
     # entries this refusal added are dropped, and only the 422 among them.
-    errors[before:] = [message for message in errors[before:] if "422" not in message]
+    errors[before:] = [
+        message
+        for message in errors[before:]
+        if "422" not in message.rsplit(" [", 1)[0]
+    ]
 
     # Leave the panel as it was found: the note card names no row, so one left
     # behind reads as a refusal of whatever the next check does.
@@ -9300,7 +9339,11 @@ def _the_same_name_twice_is_refused(page, label, errors, failures):
     # The refusal IS an HTTP 422 and the browser logs every failed response as a
     # console error, which main()'s run-wide gate would then report. Exactly the
     # entries this refusal added are dropped, and only the 422 among them.
-    errors[before:] = [message for message in errors[before:] if "422" not in message]
+    errors[before:] = [
+        message
+        for message in errors[before:]
+        if "422" not in message.rsplit(" [", 1)[0]
+    ]
 
     # Leave the panel as it was found: the note card names no row, so one left
     # behind reads as a refusal of whatever the next check does.
@@ -9485,7 +9528,11 @@ def _a_blank_name_is_refused_in_the_panel(page, label, errors, failures):
     # the one refusal this check exists to provoke. Exactly the entries this
     # refusal added are dropped, and only the 422 among them: anything else it
     # logged is a real fault and stays for that gate to report.
-    errors[before:] = [message for message in errors[before:] if "422" not in message]
+    errors[before:] = [
+        message
+        for message in errors[before:]
+        if "422" not in message.rsplit(" [", 1)[0]
+    ]
 
     # A refusal that outlives the rename it came from reads as a refusal of
     # whatever is on screen now — and this panel holds eleven Categories and
@@ -9840,7 +9887,11 @@ def a_category_in_use_is_refused_and_says_where_to_look(page, errors, failures):
     # The refusal IS an HTTP 422 and the browser logs every failed response as a
     # console error, which main()'s run-wide gate would then report. Exactly the
     # entries these two refusals added are dropped, and only the 422 among them.
-    errors[before:] = [message for message in errors[before:] if "422" not in message]
+    errors[before:] = [
+        message
+        for message in errors[before:]
+        if "422" not in message.rsplit(" [", 1)[0]
+    ]
 
     # Not `is not None and …`: the record was filed and asserted present above, so
     # its absence now is not a reason to skip the assertion — it is the ADR-0005

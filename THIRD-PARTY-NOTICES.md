@@ -21,7 +21,7 @@ It reads three things, because no one of them is complete — and the incomplete
 whole history of this file:
 
 1. **`jq -r '.sources[]' js/*.map`** — every module webpack compiled in, whether or not any
-   manifest of ours mentions it. 46 packages today.
+   manifest of ours mentions it. 51 packages today.
 2. **`.sourcesContent[]`, the *text* of those modules.** A dependency published as an esbuild
    bundle arrives with its own dependencies already concatenated into one file, so they are
    modules of ours that no resolution of ours ever performed and no path of ours names.
@@ -45,7 +45,7 @@ unattributed.
 
 ### What is not enough, each of which was this file's method at some point
 
-- **`package.json`.** It names 12 packages. 65 ship. Only the manifests were read until
+- **`package.json`.** It names 12 packages. 67 ship. Only the manifests were read until
   2026-08-08, which is exactly how three components shipped unattributed — the words "Apache"
   and "MPL" did not appear in this file while a dual-licensed component was in every page
   load. A manifest summary — the organisation's retired checker's `docs.py licences`
@@ -77,8 +77,8 @@ nested `a/node_modules/b`.
 
 ### The count
 
-Measured 2026-12-15 by `make notices`: **65 packages are compiled into `js/`, and 65 are named
-here.** The tables below add up to that number — 46 from the source maps and 19 found only inside
+Measured 2026-12-15 by `make notices`: **67 packages are compiled into `js/`, and 67 are named
+here.** The tables below add up to that number — 51 from the source maps and 16 found only inside
 geoman's dist; the probe's one package, `@mapbox/maki`, is also named by a source map, so it adds
 none — and `make notices` fails if they ever do not.
 
@@ -87,7 +87,7 @@ package in `js/` has a row, not the converse, so it does not flag a row left beh
 that no longer ships: those rows, their copyright lines and their licence text were removed by
 hand. After any dependency removal, grep this file for each package's name.
 
-`vue` is named as well and is not one of the 65: `import { createApp } from 'vue'` resolves to a
+`vue` is named as well and is not one of the 67: `import { createApp } from 'vue'` resolves to a
 bundler build that re-exports `@vue/runtime-dom`, and what reaches `js/` is those four `@vue/*`
 packages, each MIT, each listed. The wrapper leaves no module of its own behind.
 

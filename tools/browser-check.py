@@ -9269,22 +9269,29 @@ def _picker_options(page, typed):
         grab, which is what start_a_place waits for — and closes the picker's
         dropdown on its way past (#356). So a dropdown that reads closed is
         clicked open again before its options are read (an open one would only
-        toggle shut), and the open dropdown is polled for to a deadline rather
-        than trusted to a fixed 700 ms wait: on a slow runner the return lands
-        inside that wait, and the read came back empty."""
+        toggle shut), the read is polled for to a deadline rather than trusted
+        to a fixed 700 ms wait, and a read counts only while the dropdown stays
+        open past it — the return can close the dropdown between a read and the
+        look that accepts it."""
         field.fill(box_text)
+        offered = []
 
-        def open_with_options():
+        def open_and_read():
             if page.locator(".vs__dropdown-menu").count() == 0:
                 field.click()
-            return page.locator(".vs__dropdown-menu").count() > 0
+            # `all_text_contents()` and not `all_inner_texts()`: innerText is
+            # the RENDERED text, and an option as long as "Salud X · CESFAM X"
+            # wraps inside the narrow dropdown, so the browser handed back
+            # "Salud X · CES\nFAM X" and no comparison against the name that was
+            # typed could ever have matched.
+            texts = page.locator(".vs__dropdown-option").all_text_contents()
+            if page.locator(".vs__dropdown-menu").count() == 0:
+                return False
+            offered[:] = texts
+            return True
 
-        settles(page, open_with_options, timeout=6_000)
-        # `all_text_contents()` and not `all_inner_texts()`: innerText is the
-        # RENDERED text, and an option as long as "Salud X · CESFAM X" wraps inside
-        # the narrow dropdown, so the browser handed back "Salud X · CES\nFAM X" and
-        # no comparison against the name that was typed could ever have matched.
-        return page.locator(".vs__dropdown-option").all_text_contents()
+        settles(page, open_and_read, timeout=6_000)
+        return offered
 
     offered = read(typed)
     everything = read("")

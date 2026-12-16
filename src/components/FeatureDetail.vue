@@ -72,14 +72,20 @@
 					class="territorio-detail__link-btn"
 					:href="'tel:' + draft.phone"
 					size="small">
-					📞 {{ draft.phone }}
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiPhone" />
+					</template>
+					{{ draft.phone }}
 				</NcButton>
 				<NcButton
 					v-if="draft.email"
 					class="territorio-detail__link-btn"
 					:href="'mailto:' + draft.email"
 					size="small">
-					✉️ {{ draft.email }}
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiEmailOutline" />
+					</template>
+					{{ draft.email }}
 				</NcButton>
 			</div>
 
@@ -222,7 +228,9 @@
 </template>
 
 <script>
+import { mdiEmailOutline, mdiPhone } from '@mdi/js'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
@@ -248,7 +256,7 @@ const QUALITIES = [
 export default {
 	name: 'FeatureDetail',
 
-	components: { NcButton, NcNoteCard, NcSelect, NcTextArea, NcTextField },
+	components: { NcButton, NcIconSvgWrapper, NcNoteCard, NcSelect, NcTextArea, NcTextField },
 
 	props: {
 		retired: { type: Boolean, default: false },
@@ -265,6 +273,10 @@ export default {
 	},
 
 	emits: ['save', 'retire', 'center', 'update:editing'],
+
+	setup() {
+		return { mdiEmailOutline, mdiPhone }
+	},
 
 	computed: {
 		subcategories() {

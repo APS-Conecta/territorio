@@ -16,7 +16,9 @@
 					title="Cerrar panel de taxonomía"
 					aria-label="Cerrar"
 					@click="$emit('close')">
-					✕
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiClose" />
+					</template>
 				</NcButton>
 			</div>
 			<div class="territorio-taxonomy-drawer__body">
@@ -36,13 +38,15 @@
 </template>
 
 <script>
+import { mdiClose } from '@mdi/js'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import CapasPanel from './CapasPanel.vue'
 
 export default {
 	name: 'TaxonomyDrawer',
 
-	components: { CapasPanel, NcButton },
+	components: { CapasPanel, NcButton, NcIconSvgWrapper },
 
 	props: {
 		taxonomy: { type: Array, required: true },
@@ -59,6 +63,10 @@ export default {
 		'remove',
 		'chooseGlyph',
 	],
+
+	setup() {
+		return { mdiClose }
+	},
 }
 </script>
 

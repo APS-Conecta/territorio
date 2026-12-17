@@ -2564,7 +2564,15 @@ def agregar_places_a_place_on_the_map(page, errors, failures):
     if not place(name):
         return
     # Esc in the record form belongs to its field: the new Place stays, placing too.
-    form_field(page, "Nombre").press("Escape")
+    # The keydown is dispatched on the field itself, not pressed: a press focuses the
+    # field and then dispatches, and the «Agregar» menu's late focus return (#356's
+    # mechanism) can land in that gap on a slow runner — measured in CI (run
+    # 50146073396): the Esc then targeted the button, leaveMapMode read it as
+    # outside the form, and the draft closed. Dispatched, the event reaches the
+    # app's own handler with the field as its target, which is what the step means.
+    form_field(page, "Nombre").evaluate(
+        "el => el.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"
+    )
     painted(page)
     if sidebar.count() == 0 or hint.count() == 0:
         failures.append(

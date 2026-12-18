@@ -1,7 +1,8 @@
 /**
- * The shared JS text rules (L0-03/L0-04): one fold, one match, one
- * retired-list doctrine — accessor-parameterized the way epidemiologia's
- * useFilters parameterizes, so domain predicates compose on top.
+ * The shared JS text rules (L0-03/L0-04): one fold, one Spanish text
+ * order, one match, one retired-list doctrine — accessor-parameterized the
+ * way epidemiologia's useFilters parameterizes, so domain predicates
+ * compose on top.
  *
  * Vendored into each app's src/aps/ by `make aps-sync`; the corpus beside it
  * (fold-corpus.json) is folded identically by the PHP suite and by every
@@ -15,6 +16,15 @@ export function fold(value) {
 		.replace(/\p{Mn}/gu, '')
 		.toLowerCase()
 }
+
+/**
+ * Two texts in the order a Spanish reader expects: «Ñuñoa» after «Norte»,
+ * "Sector 2" before "Sector 10", accents and case ignored as `fold`
+ * ignores them — except that «ñ» stays its own letter, so «nunoa» sorts
+ * before «Ñuñoa» where `fold` calls them equal. One collator built at
+ * module load, never one per comparison.
+ */
+export const compareText = new Intl.Collator('es', { numeric: true, sensitivity: 'base' }).compare
 
 /**
  * Whether a record answers to what someone typed: substring over folded

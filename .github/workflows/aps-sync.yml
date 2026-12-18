@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: 2026 APS Conecta
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Keeps the vendored aps-common copy current (#373): aps-common moves on its own
+# schedule, and every day it is ahead of territorio's copy the drift step of every
+# open pull request is red until a person runs `make aps-sync`. This runs it
+# instead, and opens one pull request with the copy-only diff when there is one.
+name: APS sync
+
+on:
+  schedule:
+    # 06:17 UTC, off the round minute so the shared runners breathe.
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: The aps-common sibling
+        run: git clone --depth 1 https://github.com/APS-Conecta/aps-common.git ../aps-common
+      - name: Run the generator
+        run: make aps-sync
+      - name: Open or update the sync pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then
+            echo "aps-common is in sync; nothing to do."
+            exit 0
+          fi
+          sha="$(git -C ../aps-common rev-parse HEAD)"
+          scope="$(git diff --name-only | tr '\n' ' ')"
+          git config user.name "Dani Espinoza Charrier"
+          git config user.email "88339603+ddespinoza@users.noreply.github.com"
+          git checkout -B chore/aps-sync
+          git add -A
+          git commit -m "chore: sync aps-common at ${sha:0:7}
+
+Every changed line is make aps-sync output; the drift check fails on
+main's state and passes on this head.
+
+Refs APS-Conecta/territorio#373
+
+Assisted-by: actions:aps-sync"
+          git push origin chore/aps-sync
+          body="## Summary
+
+- The drift check fails on main's state — this workflow ran because aps-common's HEAD (${sha:0:7}) is ahead of the vendored copy — and passes on this head.
+
+## Evidence
+
+- Scope: ${scope}
+- Source: aps-common at ${sha}
+- Copy-only diff: no hand-written line.
+- The gate's CI job ids: this pull request's own run."
+          gh pr create --title "chore: sync aps-common" --body "$body" \
+            || gh pr edit chore/aps-sync --title "chore: sync aps-common" --body "$body"

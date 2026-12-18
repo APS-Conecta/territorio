@@ -104,13 +104,18 @@
 						</NcActions>
 
 						<div v-show="pane === 'mapa'" class="territorio-topbar__actions">
-							<!-- «Agregar ▾»: «Lugar» places a new Place (#315); Línea and Área come with #319. -->
+							<!-- «Agregar ▾»: «Lugar» places a new Place (#315); Línea and Área come with #319.
+							     «Lugar aquí» is a phone's alone (#325): it drops the Place at the device's
+							     own position, so the map under a thumb is the thing being read. -->
 							<NcActions menuName="Agregar" variant="primary" forceMenu>
 								<template #icon>
 									<NcIconSvgWrapper :path="mdiPlus" />
 								</template>
 								<NcActionButton @click="startNew">
 									Lugar
+								</NcActionButton>
+								<NcActionButton v-if="phone" @click="placeHere">
+									Lugar aquí
 								</NcActionButton>
 							</NcActions>
 							<div v-if="mapMode === 'placing'" class="territorio-placing">
@@ -306,6 +311,7 @@
 					</template>
 					<FeatureDetail
 						:draft="draft"
+						:gpsNote="gpsNote"
 						:editing="editing"
 						:taxonomy="taxonomy"
 						:divisions="divisions"
@@ -555,6 +561,9 @@ export default {
 			editing: false,
 			saving: false,
 			error: '',
+			// The one line a GPS-dropped Place's form shows (#325): the accuracy and
+			// the Exactitud it earned. Cleared wherever `error` is, the same lifetime.
+			gpsNote: '',
 			// Separate from `error`: that one renders in the navigation's list and only
 			// while no record is open, and the Capas panel — where a rename or an
 			// add is refused — is the taxonomy drawer, open on its own terms.
@@ -947,6 +956,7 @@ export default {
 			this.draft = feature === undefined ? null : draftFrom(feature)
 			this.editing = false
 			this.error = ''
+			this.gpsNote = ''
 			this.history = []
 			this.historyFailed = false
 			if (feature !== undefined) {
@@ -1058,6 +1068,7 @@ export default {
 			}
 			this.selectedId = null
 			this.error = ''
+			this.gpsNote = ''
 			this.draft = { ...blankDraft(), subcategoryId, geometry, colour: DEFAULT_SECTOR_COLOUR }
 			this.settleNavigation()
 		},
@@ -1536,7 +1547,45 @@ export default {
 		startNew() {
 			this.selectedId = null
 			this.error = ''
+			this.gpsNote = ''
 			this.draft = { ...blankDraft(), subcategoryId: defaultSubcategoryId(this.taxonomy) }
+		},
+
+		/**
+		 * «Lugar aquí» (#325): a phone drops the new Place at the device's own position,
+		 * with the Exactitud the accuracy earns — exacta at 30 m or better — and one line
+		 * in the form saying both. A location the browser will not give says one line
+		 * and creates nothing.
+		 */
+		placeHere() {
+			// A cold fix takes seconds while the app stays interactive: only the
+			// newest press, landing on the draft it left, opens the form — the same
+			// guard moveTo's counter gives an answer that arrives late.
+			const press = (this.placePresses ?? 0) + 1
+			this.placePresses = press
+			const draftAtPress = this.draft
+			navigator.geolocation.getCurrentPosition(
+				(fix) => {
+					if (press !== this.placePresses || this.draft !== draftAtPress) {
+						return
+					}
+					const accuracy = fix.coords.accuracy
+					const quality = accuracy !== null && accuracy !== undefined && accuracy <= 30
+						? 'exacta'
+						: 'aproximada'
+					this.selectedId = null
+					this.error = ''
+					this.gpsNote = `Ubicación por GPS (±${Math.round(accuracy ?? 0)} m): ${quality}.`
+					this.draft = {
+						...blankDraft(),
+						subcategoryId: defaultSubcategoryId(this.taxonomy),
+						lat: fix.coords.latitude.toFixed(7),
+						lon: fix.coords.longitude.toFixed(7),
+						locationQuality: quality,
+					}
+				},
+				() => showError('No se pudo obtener tu ubicación.'),
+			)
 		},
 
 		/**
@@ -1557,6 +1606,7 @@ export default {
 
 			this.selectedId = null
 			this.error = ''
+			this.gpsNote = ''
 			this.draft = {
 				...blankDraft(),
 				subcategoryId,
@@ -1652,6 +1702,9 @@ export default {
 				}
 				this.selectedId = data.id
 				this.draft = draftFrom(data)
+				// The save ends the form the GPS line named the origin of; the
+				// record's later edits are its own (#325).
+				this.gpsNote = ''
 				// This save wrote a Revision, and the sidebar is still showing the
 				// ones from before it.
 				this.loadHistory(data.id)

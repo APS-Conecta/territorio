@@ -169,8 +169,10 @@
 					Haz clic en el mapa para colocar el pin. Las coordenadas se guardan automáticamente.
 					Un registro sin coordenadas es válido: aparece en la lista y no en el mapa.
 				</p>
+				<!-- The coordinate's one status line: a GPS-dropped Place says where its
+				     coordinate came from, in place of the map-click line it never got (#325). -->
 				<p class="territorio-detail__hint" role="status">
-					{{ hasCoordinates ? 'Pin colocado en el mapa.' : 'Sin ubicación: puedes agregarla más adelante.' }}
+					{{ gpsNote || (hasCoordinates ? 'Pin colocado en el mapa.' : 'Sin ubicación: puedes agregarla más adelante.') }}
 				</p>
 				<details class="territorio-detail__section">
 					<summary>Coordenadas y exactitud (opcional)</summary>
@@ -270,6 +272,9 @@ export default {
 		divisions: { type: Array, default: () => [] },
 		saving: { type: Boolean, default: false },
 		error: { type: String, default: '' },
+		// The one line a GPS-dropped Place's form shows (#325): the accuracy and the
+		// Exactitud it earned. App owns it, with the place's own lifetime.
+		gpsNote: { type: String, default: '' },
 	},
 
 	emits: ['save', 'retire', 'center', 'update:editing'],

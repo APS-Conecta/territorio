@@ -2924,6 +2924,103 @@ def _measured(line, label, units):
     return float(found[1].replace(".", "").replace(",", ".")) * units[found[2]]
 
 
+def lugar_aqui_places_the_place_by_gps(page, failures):
+    """#325: on a phone, «Agregar ▾» also offers «Lugar aquí», which drops the draft
+    Place at the device's own position and opens the form with one line naming the
+    accuracy and the Exactitud it chose — exacta at 30 m or better, aproximada
+    beyond — and the Registry agrees once saved. A denied location says one line
+    and creates nothing."""
+    to_list(page)
+
+    # Wide, the menu offers no «Lugar aquí»: a phone's alone.
+    page.get_by_role("button", name="Agregar", exact=True).click()
+    page.get_by_role("menuitem", name="Lugar", exact=True).first.wait_for()
+    if page.get_by_role("menuitem", name="Lugar aquí").count() > 0:
+        failures.append(
+            "«Agregar» offers «Lugar aquí» off a phone, where it is a phone's alone (#325)"
+        )
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+
+    page.set_viewport_size(PHONE)
+    _reload_map(page)
+    try:
+        page.context.grant_permissions(["geolocation"])
+        for accuracy, quality in ((12, "exacta"), (30, "exacta"), (80, "aproximada")):
+            page.context.set_geolocation({**LOCATION_FIX, "accuracy": accuracy})
+            _more(page, "Lugar aquí", menu="Agregar")
+            if not settles(
+                page, lambda: page.locator(SIDEBAR).count() > 0, timeout=6_000
+            ):
+                failures.append(f"a ±{accuracy} m fix did not open the form (#325)")
+                continue
+            line = page.get_by_text(
+                f"Ubicación por GPS (±{accuracy} m): {quality}.", exact=True
+            )
+            if line.count() != 1:
+                failures.append(
+                    f"a ±{accuracy} m fix showed {line.count()} GPS lines, not the one "
+                    f"naming the Exactitud {quality} (#325)"
+                )
+            if page.get_by_text("Pin colocado en el mapa.", exact=True).count() > 0:
+                failures.append(
+                    f"a ±{accuracy} m GPS line still shows the map-click line beside it (#325)"
+                )
+            form_field(page, "Nombre").fill(f"Lugar aquí {RUN} {accuracy} m")
+            page.get_by_role("button", name="Guardar", exact=True).click()
+            # Settled on the Registry, not the «Guardado» toast: an earlier save's
+            # toast can still be fading and would answer for this one's POST.
+            if not settles(
+                page,
+                lambda a=accuracy: (
+                    registry_feature(page, f"Lugar aquí {RUN} {a} m") is not None
+                ),
+                timeout=6_000,
+            ):
+                failures.append(
+                    f"the ±{accuracy} m Place never reached the Registry (#325)"
+                )
+                dismiss(page)
+                continue
+            stored = registry_feature(page, f"Lugar aquí {RUN} {accuracy} m")
+            if stored["locationQuality"] != quality:
+                failures.append(
+                    f"a ±{accuracy} m fix filed {stored['locationQuality']!r}, not {quality!r} (#325)"
+                )
+            lon, lat = stored["geometry"]["coordinates"]
+            if (
+                abs(lat - LOCATION_FIX["latitude"]) > 1e-6
+                or abs(lon - LOCATION_FIX["longitude"]) > 1e-6
+            ):
+                failures.append(
+                    f"the ±{accuracy} m Place was stored at [{lon}, {lat}], not the fix "
+                    f"[{LOCATION_FIX['longitude']}, {LOCATION_FIX['latitude']}] (#325)"
+                )
+            dismiss(page)
+
+        # Denied: one line, and nothing created — the Registry the judge, not the
+        # screen alone.
+        before = len(registry_features(page))
+        page.context.clear_permissions()
+        _more(page, "Lugar aquí", menu="Agregar")
+        if not settles(
+            page,
+            lambda: toast(page, "No se pudo obtener tu ubicación.").count() > 0,
+            timeout=6_000,
+        ):
+            failures.append("a denied location said nothing (#325)")
+        if page.locator(SIDEBAR).count() > 0:
+            failures.append("a denied location opened the form anyway (#325)")
+        if len(registry_features(page)) != before:
+            failures.append("a denied location created a record anyway (#325)")
+    finally:
+        page.set_viewport_size({"width": 1400, "height": 900})
+        _reload_map(page)
+        for accuracy in (12, 30, 80):
+            if registry_feature(page, f"Lugar aquí {RUN} {accuracy} m") is not None:
+                run(retire_the_runs_record, page, f"Lugar aquí {RUN} {accuracy} m")
+
+
 def medir_measures_in_the_browser(page, failures):
     """#322: «Medir» gives two clicks' distance and a triangle's area within 1 %
     of the known geometry's, asks the server nothing, keeps its line and «Cancelar»
@@ -12605,6 +12702,7 @@ def main():
 
         run(clicking_places_the_coordinate, page, failures)
         run(agregar_places_a_place_on_the_map, page, errors, failures)
+        run(lugar_aqui_places_the_place_by_gps, page, failures)
         # Retires its own two Sectores, so the exact counts in search_narrows_everything hold.
         run(a_click_inside_a_sector_while_drawing_is_a_vertex, page, failures)
         run(a_cancelled_drawing_leaves_the_place_coordinate, page, failures)

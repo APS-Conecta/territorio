@@ -43,22 +43,22 @@ jobs:
           git add -A
           git commit -m "chore: sync aps-common at ${sha:0:7}
 
-Every changed line is make aps-sync output; the drift check fails on
-main's state and passes on this head.
+          Every changed line is make aps-sync output; the drift check fails on
+          main's state and passes on this head.
 
-Refs APS-Conecta/territorio#373
+          Refs APS-Conecta/territorio#373
 
-Assisted-by: actions:aps-sync"
+          Assisted-by: actions:aps-sync"
           git push origin chore/aps-sync
           body="## Summary
 
-- The drift check fails on main's state — this workflow ran because aps-common's HEAD (${sha:0:7}) is ahead of the vendored copy — and passes on this head.
+          - The drift check fails on main's state — this workflow ran because aps-common's HEAD (${sha:0:7}) is ahead of the vendored copy — and passes on this head.
 
-## Evidence
+          ## Evidence
 
-- Scope: ${scope}
-- Source: aps-common at ${sha}
-- Copy-only diff: no hand-written line.
-- The gate's CI job ids: this pull request's own run."
+          - Scope: ${scope}
+          - Source: aps-common at ${sha}
+          - Copy-only diff: no hand-written line.
+          - The gate's CI job ids: this pull request's own run."
           gh pr create --title "chore: sync aps-common" --body "$body" \
             || gh pr edit chore/aps-sync --title "chore: sync aps-common" --body "$body"

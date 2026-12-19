@@ -5,8 +5,14 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ## [Unreleased]
 
+## [0.83.0] — 2026-12-19
+
 ### Added
 
+- «Lugar aquí» in «Agregar ▾», on a phone only: it drops the new Place's pin at the device's own
+  position and opens its form with one line naming the accuracy and the Exactitud it earned,
+  exacta at 30 m or better and aproximada beyond. A location the browser refuses says one line and
+  creates nothing (#325).
 - On a phone the map shows first: ☰ in the search box opens the navigation, and a view or a row
   picked there closes it. A record, a form and a pin card open as bottom sheets over the map; zoom,
   locate and «Capas» sit at the bottom right, clear of the OpenStreetMap credit; every button is at
@@ -57,6 +63,20 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
   restores the record. A Unidad Vecinal's card has no «Editar» or «Retirar», and its sidebar no
   «Editar», so it cannot be reshaped. The toast is `@nextcloud/dialogs`; `js/territorio-main.js`
   goes from 1,914,562 to 2,224,098 bytes (#316).
+- The aps-common copies in `src/aps/` and `vendor/aps/common/src/` follow aps-common's docblock
+  fixes and its fold fix: the JS fold drops the combining marks `Text::fold` drops (#368).
+- Documentation, CI, refactor and test-only changes: the shared agent rules are rendered from
+  APS-Conecta/.github, with only territorio's own rules left under «This repo», and the voice
+  check is pinned at APS-Conecta/.github@5e646ea (#299); the instance job's check is named
+  «Instance suites (integration, browser)» (#331); a daily workflow opens one pull request that
+  syncs the aps-common copies (#373); the docs index keeps the CHANGELOG's dated-record rule
+  (#305), the dated-record notes of ADR-0002, ADR-0004 and ADR-0009 are rewritten, stale ADRs are
+  fixed and `GeoJsonReader::derivedId` is private (#307); placing and drawing share one map mode,
+  and three test comments (#306) and the map-mode guard's comment say what the code does;
+  `IntegrationTestCase` shares the instance request and the migration step (#306); the notices
+  count 51 source-map packages and 67 shipped (#314); the browser check is steadied against its
+  own flakes (#308, #311, #314, #315, #354, #356, #360, #361, #364); «Capas» gives a Subcategory
+  label its own `territorio-capas__child-name` class.
 
 ### Removed
 
@@ -88,6 +108,11 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
   check, pinned by commit SHA, over the paths that hold that text (#299).
 - The map reopens where each user left it in this browser; the first time, on the bounds of the
   live records, before the Comuna extent (#308).
+- «Mover» keeps a Place's pin where you drop it: the change feed re-delivering the record's stored
+  state while the move is in flight no longer reverts the pin, and the next drag still moves it
+  (#359).
+- A record's history, `GET /features/{id}/history`, answers a Limit recorded as parts as its text,
+  none of the parts (#306).
 
 ## [0.82.0] — 2026-12-08
 

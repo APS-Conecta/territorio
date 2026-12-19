@@ -11,7 +11,7 @@ namespace APS\Common;
  * see. Territorio's trait, lifted verbatim: same methods, same defaults,
  * same docblock doctrine — now the one copy both apps' controllers mix in.
  *
- * TWO things ship under this name, at different testability tiers, one file
+ * THREE things ship under this name, at two testability tiers, one file
  * each:
  *
  *  - `Refusal`, the marker interface (this file, BARE PHP) — a package
@@ -29,6 +29,9 @@ namespace APS\Common;
  *    per app, which is the five-copies drift this extraction exists to end.
  *    `RefusalTest` pins the marker; the trait is pinned by every controller
  *    test in both apps that asserts a 422 body.
+ *  - `RefusesOcs` (RefusesOcs.php, OCP-BOUND: DataResponse, Http), the
+ *    trait's `refuse` alone for an OCSController's envelope: the trait's
+ *    tier, so this package's own suite NEVER loads it either.
  */
 interface Refusal extends \Throwable {
 }

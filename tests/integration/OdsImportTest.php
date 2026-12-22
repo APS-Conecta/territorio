@@ -229,6 +229,31 @@ final class OdsImportTest extends IntegrationTestCase {
 		return array_search($key, array_keys(OdsAssets::COLUMNS), true);
 	}
 
+	/** @return array{0: list<list<string>>, 1: array<string,list<string>>} the «Clasificación» rows and each dropdown's values */
+	private function classification(string $bytes): array {
+		$path = tempnam(sys_get_temp_dir(), 'ods');
+		file_put_contents($path, $bytes);
+		$zip = new \ZipArchive();
+		$zip->open($path);
+		// The writer spells each single space as an element.
+		$xml = str_replace('<text:s text:c="1"/>', ' ', $zip->getFromName('content.xml'));
+		$zip->close();
+		unlink($path);
+		$document = new \DOMDocument();
+		$document->loadXML($xml);
+		$xpath = new \DOMXPath($document);
+		$rows = [];
+		foreach ($xpath->query('//table:table[@table:name="Clasificación"]/table:table-row') as $row) {
+			$rows[] = array_map(static fn (\DOMNode $cell): string => $cell->textContent, iterator_to_array($xpath->query('table:table-cell', $row)));
+		}
+		$choices = [];
+		foreach ($xpath->query('//table:content-validation') as $validation) {
+			preg_match_all('/"([^"]*)"/', $validation->getAttribute('table:condition'), $values);
+			$choices[$validation->getAttribute('table:name')] = $values[1];
+		}
+		return [$rows, $choices];
+	}
+
 	/** One data row under the exported header, with some cells replaced. */
 	private function edited(array $table, array $cells): string {
 		foreach ($cells as $key => $value) {
@@ -246,6 +271,14 @@ final class OdsImportTest extends IntegrationTestCase {
 		$slug = 'test-ods-' . bin2hex(random_bytes(4));
 		$this->datasets[] = $slug;
 		$service = Server::get(OdsImportService::class);
+
+		// The file's own list holds the Sector it carries, and no other division.
+		[$reference, $choices] = $this->classification(Server::get(ExportService::class)->export([$id], 'ods', false)['body']);
+		self::assertSame([['division_territorial', 'sector', 'División territorial', 'Sector', 'Una fila de Sector solo actualiza un Sector exportado: conserva su ID.']],
+			array_values(array_filter($reference, static fn (array $row): bool => $row[0] === 'division_territorial')));
+		self::assertContains('division_territorial', $choices['column3']);
+		self::assertContains('sector', $choices['column4']);
+		self::assertSame([], array_intersect(['unidad_vecinal', 'custom_area'], $choices['column4']));
 
 		// Unchanged, the sheet proposes nothing.
 		self::assertSame([], $service->preview($this->edited($table, []), $slug)['rows'][0]['changes']);

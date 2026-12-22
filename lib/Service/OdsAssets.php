@@ -52,10 +52,13 @@ final class OdsAssets {
 		$subcategories = [];
 		$reference = [['Categoría', 'Subcategoría', 'Nombre de categoría', 'Nombre de subcategoría']];
 		foreach ($taxonomy as $pair) {
-			if ($pair['category'] !== 'division_territorial') {
+			// Of the divisions, a spreadsheet reaches only a Sector.
+			$sector = self::isSector($pair['category'], $pair['subcategory']);
+			if ($sector || $pair['category'] !== 'division_territorial') {
 				$categories[] = $pair['category'];
 				$subcategories[] = $pair['subcategory'];
-				$reference[] = [$pair['category'], $pair['subcategory'], $pair['categoryLabel'], $pair['subcategoryLabel']];
+				$reference[] = [$pair['category'], $pair['subcategory'], $pair['categoryLabel'], $pair['subcategoryLabel'],
+					...($sector ? ['Una fila de Sector solo actualiza un Sector exportado: conserva su ID.'] : [])];
 			}
 		}
 		return OdsWorkbook::write([

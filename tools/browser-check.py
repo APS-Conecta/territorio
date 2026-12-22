@@ -169,6 +169,8 @@ CLOSE = re.compile("Cerrar|Close")
 UNDO = re.compile(r"^(Deshacer|Undo)$")
 # Geoman's handles on the vertices of an editable Zone.
 VERTEX_HANDLES = ".leaflet-marker-pane .marker-icon"
+# The hint bar of a drawing (#319).
+DRAWING_BAR = ".territorio-drawing"
 MAP_PANE = ".territorio-map-container"
 
 # The Capas panel's own rename affordance (#41): the pencil per row, and the
@@ -1569,7 +1571,7 @@ def _pin_click_state(page):
     apart: the map is in a mode, where the click belongs to the map and not to
     the pin (#196); or the card opened and something closed it. No one DOM mark
     covers the modes, so each is read from what only it draws — placing its hint,
-    measuring its line, drawing its «Cancelar Dibujo», moving its draggable pin.
+    measuring its line, drawing its hint bar, moving its draggable pin.
     The moving mark is the one that can lie: a redraw that replaces the marker
     leaves its replacement undragged while «Mover» is still armed, so a False
     there does not clear the mode — only an Esc-and-retry does."""
@@ -1578,9 +1580,7 @@ def _pin_click_state(page):
             """() => ({
                 placing: document.querySelector('.territorio-placing') !== null,
                 measuring: document.querySelector('.territorio-measure__line') !== null,
-                drawing: [...document.querySelectorAll('.territorio-draw-sector__button')].some(
-                    (button) => button.textContent.includes('Cancelar Dibujo')
-                ),
+                drawing: document.querySelector('.territorio-drawing') !== null,
                 moving: document.querySelector('.leaflet-marker-draggable') !== null,
                 popups: [...document.querySelectorAll('.leaflet-popup')].map(
                     (popup) => popup.className
@@ -1730,6 +1730,26 @@ def start_a_place(page):
     _more(page, "Lugar", menu="Agregar")
     if not opened:
         page.locator(f"{SIDEBAR}:focus-within").wait_for()
+
+
+def start_drawing(page, kind="Área"):
+    """«Agregar ▾» → «Área» or «Línea» (#319): drawing, with its hint bar up."""
+    # A menu still fading out swallows the next click on «Agregar»: wait for it to leave.
+    items = page.get_by_role("menuitem")
+    settles(page, lambda: items.count() == 0)
+    _more(page, kind, menu="Agregar")
+    page.locator(DRAWING_BAR).wait_for()
+    settles(page, lambda: items.count() == 0)
+
+
+def drawing(page):
+    """Whether the map is drawing: the hint bar is up."""
+    return page.locator(DRAWING_BAR).count() > 0
+
+
+def draw_button(page, name):
+    """One of the hint bar's buttons."""
+    return page.locator(DRAWING_BAR).get_by_role("button", name=name, exact=True)
 
 
 def run(check, page, *args, **kwargs):
@@ -1989,7 +2009,7 @@ def _draw(page, name, failures, colour, save_it):
     canvas = page.locator('[data-testid="map-canvas"]')
     # Read before the draw is armed: Geoman's cursor icon matches MARKERS too.
     left, top = clear_ground(page, canvas)
-    page.locator(".territorio-draw-sector__button").click()
+    start_drawing(page)
 
     # The first vertex again closes the ring: with no Geoman toolbar there is no
     # Finalizar. The same pixel hits the same marker, so it is no coin toss.
@@ -2004,9 +2024,18 @@ def _draw(page, name, failures, colour, save_it):
     # draw missed three runs in five, and then every run once the map filled up.
     # It is the clicks that are fragile, not the app.
     try:
+        page.locator(SIDEBAR).get_by_label("Subcategoría", exact=True).wait_for(
+            timeout=5_000
+        )
+    except PlaywrightTimeout:
+        failures.append("drawing the polygon did not open a draft")
+        return False
+    if not _pick(page, "Subcategoría", "Sector", failures, "the drawn Area"):
+        return False
+    try:
         page.wait_for_selector('input[type="color"]', timeout=5_000)
     except PlaywrightTimeout:
-        failures.append("drawing the polygon did not open a Sector draft")
+        failures.append("filing the drawn Area under «Sector» offered no colour")
         return False
 
     # The colour input does NOT prove a Sector was drawn. A Unidad Vecinal is a
@@ -2439,7 +2468,7 @@ def _a_click_opens(page, point, name, when, failures):
 
 
 def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
-    """#197: while «Dibujar Sector» is armed, a click inside another Sector is a vertex.
+    """#197: while «Área» is drawing, a click inside another Sector is a vertex.
 
     Snapping draws the cursor on the shared edge while the pointer is still inside
     the neighbour's fill, so that is where a person clicks. The Sector's own click
@@ -2456,7 +2485,6 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
         return
     dismiss(page)
 
-    draw = page.locator(".territorio-draw-sector__button")
     handles = page.locator(f"{VERTEX_HANDLES}:not(.cursor-marker)")
     try:
         # Read before arming: Geoman adds its own working path to the overlay pane.
@@ -2468,7 +2496,7 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
         edge_x = box["x"] + box["width"] - stroke / 2
         mid_y = box["y"] + box["height"] / 2
 
-        draw.click()
+        start_drawing(page)
         page.wait_for_timeout(300)
         if handles.count() != 0:
             failures.append(
@@ -2497,7 +2525,7 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
             or page.locator(SIDEBAR).count() > 0
         ):
             found.append(f"a click inside {a!r} while drawing opened a record")
-        if "Cancelar Dibujo" not in draw.inner_text():
+        if not drawing(page):
             found.append(f"a click inside {a!r} while drawing left drawing mode")
         if found:
             failures.extend(found)
@@ -2511,11 +2539,13 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
         page.mouse.click(edge_x + 60, mid_y + 35)
         handles.first.click()
         try:
-            page.wait_for_selector('input[type="color"]', timeout=5_000)
-        except PlaywrightTimeout:
-            failures.append(
-                f"a ring begun on {a!r}'s edge did not become a Sector draft"
+            page.locator(SIDEBAR).get_by_label("Subcategoría", exact=True).wait_for(
+                timeout=5_000
             )
+        except PlaywrightTimeout:
+            failures.append(f"a ring begun on {a!r}'s edge did not become a draft")
+            return
+        if not _pick(page, "Subcategoría", "Sector", failures, f"the ring on {a!r}"):
             return
         if page.locator(".territorio-history").count() > 0:
             failures.append(
@@ -2537,14 +2567,13 @@ def a_click_inside_a_sector_while_drawing_is_a_vertex(page, failures):
         centre = middle_of(box)
         _a_click_opens(page, centre, a, "after a finished drawing", failures)
 
-        draw.click()
-        page.wait_for_timeout(300)
-        draw.click()
+        start_drawing(page)
+        draw_button(page, "Cancelar").click()
         page.wait_for_timeout(300)
         _a_click_opens(page, centre, a, "after a cancelled drawing", failures)
     finally:
-        if "Cancelar Dibujo" in draw.inner_text():
-            draw.click()
+        if drawing(page):
+            draw_button(page, "Cancelar").click()
         retire_the_runs_record(page, a)
         retire_the_runs_record(page, b)
 
@@ -2805,14 +2834,13 @@ def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
 
     Every map click reached App's `placeDraft` as `map-click`, vertex clicks
     included, so drawing a Sector with a Place open moved the Place, and
-    «Cancelar Dibujo» took the drawing away and left the move behind.
+    cancelling took the drawing away and left the move behind.
 
     #309: the map has one mode at a time. Starting a draw leaves placing, so a
     click after the cancel places nothing; «Agregar» leaves drawing; Esc leaves
     either.
     """
     hidden = hide_divisions(page)
-    draw = page.locator(".territorio-draw-sector__button")
     try:
         start_a_place(page)
         form_field(page, "Nombre").fill(f"Prueba de dibujo {RUN}")
@@ -2822,12 +2850,12 @@ def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
         fields = ("Nombre", "Latitud", "Longitud")
         typed = {label: form_field(page, label).input_value() for label in fields}
 
-        draw.click()
+        start_drawing(page)
         canvas = page.locator('[data-testid="map-canvas"]')
         canvas.click(position={"x": MAP_CLEAR["x"] + 100, "y": 300})
         canvas.click(position={"x": MAP_CLEAR["x"] + 160, "y": 300})
         page.wait_for_timeout(400)
-        draw.click()
+        draw_button(page, "Cancelar").click()
         page.wait_for_timeout(300)
 
         for label in fields:
@@ -2848,21 +2876,16 @@ def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
                 "a map click after a cancelled drawing placed the Place: drawing did not leave placing"
             )
 
-        def drawing():
-            return "Cancelar Dibujo" in draw.inner_text()
-
         dismiss(page)
-        draw.click()
-        settles(page, drawing)
+        start_drawing(page)
         start_a_place(page)
-        if not settles(page, lambda: not drawing()):
+        if not settles(page, lambda: not drawing(page)):
             failures.append("«Agregar» while drawing left the drawing on")
         typed["Latitud"] = page.get_by_label("Latitud").input_value()
 
-        draw.click()
-        settles(page, drawing)
+        start_drawing(page)
         page.keyboard.press("Escape")
-        if not settles(page, lambda: not drawing()):
+        if not settles(page, lambda: not drawing(page)):
             failures.append("Esc did not leave drawing")
 
         # Esc while placing drops the new Place's form with the mode (#315).
@@ -2873,8 +2896,8 @@ def a_cancelled_drawing_leaves_the_place_coordinate(page, failures):
             failures.append("Esc while placing left the new Place's form open (#315)")
         dismiss(page)
     finally:
-        if "Cancelar Dibujo" in draw.inner_text():
-            draw.click()
+        if drawing(page):
+            draw_button(page, "Cancelar").click()
         show_divisions(page, hidden)
 
 
@@ -3037,7 +3060,6 @@ def medir_measures_in_the_browser(page, failures):
     line = measure.locator(".territorio-measure__line")
     canvas = page.locator(".leaflet-container")
     paths = page.locator(".leaflet-overlay-pane path")
-    draw = page.locator(".territorio-draw-sector__button")
     sent, polls = [], []
 
     def record(request):
@@ -3134,23 +3156,381 @@ def medir_measures_in_the_browser(page, failures):
         ends_by(esc)
         ends_by(cancelar)
 
-        # «Dibujar Sector» while measuring starts drawing, which ends «Medir».
+        # «Área» while measuring starts drawing, which ends «Medir».
         medir.click()
         click(a)
-        draw.click()
-        if not settles(
-            page, lambda: medir.is_visible() and "Cancelar Dibujo" in draw.inner_text()
-        ):
-            failures.append(
-                "«Dibujar Sector» while measuring did not take over from «Medir»"
-            )
+        start_drawing(page)
+        if not settles(page, lambda: medir.is_visible() and drawing(page)):
+            failures.append("«Área» while measuring did not take over from «Medir»")
     finally:
         page.remove_listener("request", record)
         if line.count():
             cancelar()
-        if "Cancelar Dibujo" in draw.inner_text():
-            draw.click()
+        if drawing(page):
+            draw_button(page, "Cancelar").click()
         show_divisions(page, hidden)
+
+
+def _near(got, wanted):
+    """Whether a drawing's [lon, lat] positions are the [lat, lon] points clicked."""
+    return len(got) == len(wanted) and all(
+        abs(lat - wanted_lat) < 2e-5 and abs(lon - wanted_lon) < 2e-5
+        for (lon, lat), (wanted_lat, wanted_lon) in zip(got, wanted)
+    )
+
+
+def _geometry(page, name):
+    return (registry_feature(page, name) or {}).get("geometry") or {}
+
+
+def _file_the_drawing(page, name, subcategory, failures):
+    """The finished drawing's form: file it under `subcategory`, name it, save it,
+    and see «Guardado · Deshacer»; whether it was filed."""
+    try:
+        page.locator(SIDEBAR).get_by_label("Subcategoría", exact=True).wait_for(
+            timeout=5_000
+        )
+    except PlaywrightTimeout:
+        failures.append(f"finishing {name!r} opened no form in the sidebar")
+        return False
+    if not _pick(page, "Subcategoría", subcategory, failures, name):
+        return False
+    form_field(page, "Nombre").fill(name)
+    save(page, failures, name)
+    if not settles(
+        page,
+        lambda: toast(page, "Guardado").get_by_role("button", name=UNDO).count() > 0,
+    ):
+        failures.append(f"saving {name!r} showed no «Guardado · Deshacer» (#319)")
+    return True
+
+
+def a_route_is_drawn_filed_and_reshaped(page, failures):
+    """#319: «Agregar ▾» → «Línea» draws a Route point by point, its length on the
+    hint bar; «Deshacer último punto» and «Cancelar» take back; «Terminar» opens the
+    form, where it is filed under a Category; «Editar» adds a point by dragging a
+    midpoint and removes one by clicking it.
+    """
+    name = f"Ruta Navegador {RUN}"
+    hidden = hide_divisions(page)
+    canvas = page.locator(".leaflet-container")
+    line = page.locator(f"{DRAWING_BAR}__line")
+    handles = page.locator(
+        f"{VERTEX_HANDLES}:not(.marker-icon-middle):not(.cursor-marker)"
+    )
+    a = (MAP_CLEAR["x"] + 40, 420)
+    b, c = (a[0], a[1] - 180), (a[0] + 130, a[1] - 180)
+
+    def click(point):
+        canvas.click(position={"x": point[0], "y": point[1]})
+
+    def shows(metres):
+        got = _measured(line.inner_text(), "Longitud", DISTANCE_UNITS)
+        return got is not None and abs(got - metres) <= metres / 100
+
+    def points():
+        return _geometry(page, name).get("coordinates", [])
+
+    try:
+        dismiss(page)
+        if not page.evaluate(LEAFLET_MAP_FINDER):
+            failures.append("«Línea»: the check could not reach the page's Leaflet map")
+            return
+        at = [_lat_lng_at(page, point) for point in (a, b, c)]
+        side = EARTH_RADIUS_M * math.radians(at[1][0] - at[0][0])
+
+        before = len(registry_features(page))
+        start_drawing(page, "Línea")
+        click(a)
+        click(b)
+        draw_button(page, "Cancelar").click()
+        if not settles(page, lambda: not drawing(page)):
+            failures.append("«Cancelar» did not leave drawing")
+        if page.locator(SIDEBAR).count() or len(registry_features(page)) != before:
+            failures.append("«Cancelar» left a form or a record behind (#319)")
+
+        start_drawing(page, "Línea")
+        terminar = draw_button(page, "Terminar")
+        undo = draw_button(page, "Deshacer último punto")
+        click(a)
+        if terminar.is_enabled():
+            failures.append("«Terminar» is offered for a Route of one point")
+        undo.click()
+        if not settles(page, undo.is_disabled) or not drawing(page):
+            failures.append("undoing the only point did not start the drawing over")
+        click(a)
+        click(b)
+        if not settles(page, lambda: shows(side)):
+            failures.append(f"drawing showed {line.inner_text()!r} for {side:.0f} m")
+        # «Línea» picked again mid-drawing leaves the drawing as it is.
+        start_drawing(page, "Línea")
+        if not shows(side) or not terminar.is_enabled():
+            failures.append(f"picking «Línea» again left {line.inner_text()!r} (#319)")
+        # The hint bar takes more room than «Agregar»: it fits, and a finger takes it.
+        shown = page.viewport_size
+        for width, height in LAYOUT_SIZES:
+            page.set_viewport_size({"width": width, "height": height})
+            _parts_fit(
+                page,
+                f"at {width}x{height} while drawing",
+                (*SHARED_PARTS, *LAYOUT_PARTS["Mapa"], DRAWING_BAR),
+                failures,
+            )
+        page.set_viewport_size(PHONE)
+        _phone_fits(page, "at 390x844 while drawing", failures)
+        page.set_viewport_size(shown)
+        click(c)
+        undo.click()
+        if not settles(page, lambda: shows(side)):
+            failures.append(
+                f"«Deshacer último punto» left {line.inner_text()!r}, not {side:.0f} m"
+            )
+        terminar.click()
+        if not _file_the_drawing(page, name, "Salud · CESFAM", failures):
+            return
+        if _geometry(page, name).get("type") != "LineString" or not _near(
+            points(), at[:2]
+        ):
+            failures.append(
+                f"the Registry holds {_geometry(page, name)!r} for {name!r}, not a Route through {at[:2]!r}"
+            )
+        if "Longitud: " not in page.locator(SIDEBAR).inner_text():
+            failures.append("a drawn Route's record shows no length (#319)")
+
+        edit(page)
+        close_each(page, page.get_by_role("alert").get_by_role("button", name=CLOSE))
+        middle = page.locator(f"{VERTEX_HANDLES}.marker-icon-middle")
+        if not settles(page, lambda: middle.count() == 1):
+            failures.append(f"«Editar» drew {middle.count()} midpoints, not 1 (#319)")
+            return
+        x, y = middle_of(middle.bounding_box())
+        drag_by(page, middle.bounding_box(), 60, 0)
+        if not settles(page, lambda: handles.count() == 3):
+            failures.append(f"dragging a midpoint left {handles.count()} points, not 3")
+            return
+        save(page, failures, "the reshaped Route")
+        if not settles(page, lambda: len(points()) == 3):
+            failures.append(f"the Registry holds {points()!r} after a midpoint drag")
+        edit(page)
+        settles(page, lambda: handles.count() == 3)
+        page.mouse.click(x + 60, y)
+        if not settles(page, lambda: handles.count() == 2):
+            failures.append(f"clicking a point left {handles.count()} points, not 2")
+        handles.first.click()
+        painted(page)
+        if handles.count() != 2:
+            failures.append(f"a click took a Route below 2 points: {handles.count()}")
+        save(page, failures, "the Route with a point removed")
+        if not settles(page, lambda: _near(points(), at[:2])):
+            failures.append(f"the Registry holds {points()!r} after removing a point")
+    finally:
+        if drawing(page):
+            draw_button(page, "Cancelar").click()
+        dismiss(page)
+        # Before retiring: a record Capas hides is not in the list to open.
+        show_divisions(page, hidden)
+        retire_the_runs_record(page, name)
+        if retired(page, name) is False:
+            failures.append(f"{name!r} was left live for the later counts")
+
+
+def an_area_is_drawn_and_filed_as_a_sector(page, errors, failures):
+    """#319: «Área» shows the surface while drawing and once drawn, snaps to the
+    Boundary features in view, which show while drawing, and its form files it under
+    «Sector», which offers «Límite». A refused or late read of them draws none."""
+    name = f"Sector Dibujado {RUN}"
+    hidden = hide_divisions(page)
+    canvas = page.locator(".leaflet-container")
+    line = page.locator(f"{DRAWING_BAR}__line")
+    boundary = page.locator(".territorio-map__boundary")
+    a = (MAP_CLEAR["x"] + 40, 420)
+    b, c, d = (a[0], a[1] - 200), (a[0] + 200, a[1] - 200), (a[0] + 200, a[1])
+    served = re.compile(r"/apps/territorio/boundaries\?")
+
+    def click(x, y):
+        canvas.click(position={"x": x, "y": y})
+
+    try:
+        dismiss(page)
+        if not page.evaluate(LEAFLET_MAP_FINDER):
+            failures.append("«Área»: the check could not reach the page's Leaflet map")
+            return
+        at = [_lat_lng_at(page, point) for point in (a, b, c, d)]
+        side = EARTH_RADIUS_M * math.radians(at[1][0] - at[0][0])
+        base = (
+            EARTH_RADIUS_M
+            * math.radians(at[3][1] - at[0][1])
+            * math.cos(math.radians(at[0][0]))
+        )
+        # One Boundary feature, west to east, through `a`'s latitude.
+        along_a = {
+            "type": "LineString",
+            "coordinates": [
+                [at[0][1] - 0.002, at[0][0]],
+                [at[3][1] + 0.002, at[0][0]],
+            ],
+        }
+        lines = {"features": [{"id": 1, "name": "Calle", "geometry": along_a}]}
+
+        # A refused read: drawing goes on without them.
+        before = len(errors)
+        page.route(served, lambda route: route.fulfill(status=500, json={}))
+        with page.expect_response(served):
+            start_drawing(page)
+        click(*a)
+        if not settles(page, draw_button(page, "Deshacer último punto").is_enabled):
+            failures.append("drawing stopped when the Boundary features were refused")
+        draw_button(page, "Cancelar").click()
+        page.unroute(served)
+        errors[before:] = [
+            message
+            for message in errors[before:]
+            if "status of 500" not in message and "Boundary features" not in message
+        ]
+
+        # A read answered after its drawing ended draws nothing.
+        held = []
+        page.route(served, lambda route: held.append(route))
+        start_drawing(page)
+        settles(page, lambda: held)
+        draw_button(page, "Cancelar").click()
+        with page.expect_response(served):
+            held[0].fulfill(json=lines)
+        painted(page)
+        if boundary.count():
+            failures.append("a late answer drew Boundary features after drawing ended")
+        page.unroute(served)
+
+        page.route(served, lambda route: route.fulfill(json=lines))
+        start_drawing(page)
+        if not settles(page, lambda: boundary.count() == 1):
+            failures.append(
+                f"drawing showed {boundary.count()} Boundary features, not 1"
+            )
+        # A pan while drawing reads them again, for the new view.
+        for dx in (40, -40):
+            try:
+                with page.expect_response(served, timeout=5_000):
+                    page.evaluate(
+                        "(dx) => window.__territorioMap.panBy([dx, 0], {animate: false})",
+                        dx,
+                    )
+            except PlaywrightTimeout:
+                failures.append("a pan while drawing read no Boundary features")
+        # 10 px off the Boundary feature, inside the snap distance.
+        click(a[0], a[1] - 10)
+        for point in (b, c, d):
+            click(*point)
+
+        def shows():
+            got = _measured(line.inner_text(), "Superficie", AREA_UNITS)
+            return got is not None and abs(got - side * base) <= side * base / 50
+
+        if not settles(page, shows):
+            failures.append(
+                f"drawing showed {line.inner_text()!r} for {side * base:.0f} m²"
+            )
+        draw_button(page, "Terminar").click()
+        if not settles(page, lambda: boundary.count() == 0):
+            failures.append("the Boundary features stayed after drawing ended")
+        # A tint tried on «Sector» does not follow the record to another Subcategory.
+        if not _pick(page, "Subcategoría", "Sector", failures, name):
+            return
+        page.locator(SIDEBAR).locator('input[type="color"]').fill("#3366cc")
+        if not _pick(page, "Subcategoría", "Salud · CESFAM", failures, name):
+            return
+        if not _file_the_drawing(page, name, "Sector", failures):
+            return
+        stored = _geometry(page, name)
+        ring = stored.get("coordinates", [[]])[0]
+        if stored.get("type") != "Polygon" or len(ring) != 5:
+            failures.append(f"the Registry holds {stored!r} for {name!r}")
+        elif abs(ring[0][1] - at[0][0]) > 2e-6:
+            failures.append(
+                f"a vertex 10 px off a Boundary feature was not snapped to it: {ring[0]!r}"
+            )
+        taxonomy = page.evaluate(
+            "() => JSON.parse(atob(document.querySelector('#initial-state-territorio-taxonomy').value))"
+        )
+        sector = next(
+            s["id"]
+            for category in taxonomy
+            for s in category["subcategories"]
+            if s["slug"] == "sector"
+        )
+        if (registry_feature(page, name) or {}).get("subcategoryId") != sector:
+            failures.append(f"{name!r} was not filed under «Sector» (#319)")
+        if (colour := (registry_feature(page, name) or {}).get("colour")) is not None:
+            failures.append(f"{name!r} kept the colour {colour!r} of a dropped tint")
+        if "Superficie: " not in page.locator(SIDEBAR).inner_text():
+            failures.append("a drawn Zone's record shows no surface (#319)")
+        edit(page)
+        if not settles(page, lambda: page.get_by_label("Límite").count() > 0):
+            failures.append("a drawn Sector's form offers no «Límite» (#319)")
+    finally:
+        page.unroute(served)
+        if drawing(page):
+            draw_button(page, "Cancelar").click()
+        dismiss(page)
+        # Before retiring: a record Capas hides is not in the list to open.
+        show_divisions(page, hidden)
+        retire_the_runs_record(page, name)
+        if retired(page, name) is False:
+            failures.append(f"{name!r} was left live for the later counts")
+
+
+def a_cluster_click_while_drawing_is_a_point(page, failures):
+    """#319: while drawing, a click on a cluster bubble adds a point instead of zooming."""
+    names = [f"Racimo dibujado {RUN} {n}" for n in (1, 2)]
+    hidden = hide_divisions(page)
+    canvas = page.locator(".leaflet-container")
+    line = page.locator(f"{DRAWING_BAR}__line")
+    try:
+        dismiss(page)
+        if not page.evaluate(LEAFLET_MAP_FINDER):
+            failures.append("cluster: the check could not reach the page's Leaflet map")
+            return
+        start, spot = (MAP_CLEAR["x"] + 40, 460), (MAP_CLEAR["x"] + 200, 460)
+        lat, lon = _lat_lng_at(page, spot)
+        subcategory = registry_feature(page, f"Plaza del Navegador {RUN}")[
+            "subcategoryId"
+        ]
+        for name in names:
+            if store_a_place(page, name, subcategory, [lon, lat]) not in (200, 201):
+                failures.append(f"could not store {name!r}")
+                return
+        box = canvas.bounding_box()
+        on_page = (box["x"] + spot[0], box["y"] + spot[1])
+
+        def bubble():
+            """The middle of the cluster bubble the two Places drew, or None."""
+            for found in page.locator(".territorio-cluster").all():
+                around = found.bounding_box()
+                if around and math.dist(middle_of(around), on_page) < 40:
+                    return middle_of(around)
+            return None
+
+        if not settles(page, bubble, timeout=12_000):
+            failures.append("two Places on one spot drew no cluster bubble")
+            return
+        zoom = page.evaluate("() => window.__territorioMap.getZoom()")
+        start_drawing(page, "Línea")
+        canvas.click(position={"x": start[0], "y": start[1]})
+        page.mouse.click(*bubble())
+        if not settles(page, lambda: "Longitud: " in line.inner_text()):
+            failures.append(
+                f"a click on a cluster while drawing added no point: {line.inner_text()!r}"
+            )
+        if page.evaluate("() => window.__territorioMap.getZoom()") != zoom:
+            failures.append("a click on a cluster while drawing zoomed the map")
+    finally:
+        if drawing(page):
+            draw_button(page, "Cancelar").click()
+        show_divisions(page, hidden)
+        for name in names:
+            retire_the_runs_record(page, name)
+            if retired(page, name) is False:
+                failures.append(f"{name!r} was left live for the later counts")
 
 
 # The papers «Imprimir» offers (#323), portrait, in PostScript points: Carta and Legal
@@ -10530,7 +10910,6 @@ PHONE_PARTS = (
     ".territorio-omnibox",
     ".territorio-topbar > .action-item",
     ".territorio-topbar__actions > .action-item",
-    ".territorio-draw-sector",
     ".territorio-measure",
     ".leaflet-control-zoom",
     ".territorio-locate",
@@ -10553,7 +10932,7 @@ SHARED_PARTS = (
 
 # What each view puts on screen beside SHARED_PARTS.
 LAYOUT_PARTS = {
-    "Mapa": (LAYERS_BUTTON, ".territorio-draw-sector", ".territorio-measure"),
+    "Mapa": (LAYERS_BUTTON, ".territorio-measure"),
     "Tabla": (".territorio-fullscreen-view",),
     "Análisis": (".territorio-fullscreen-view",),
 }
@@ -10887,7 +11266,7 @@ def the_redesigned_controls_work(page, errors, failures):
 
     Why this exists: the redesign (#171) wired App.vue to events and props its
     children never declared. Vue drops both silently, so the search box, the
-    view tabs, «Dibujar Sector» and the taxonomy drawer all did nothing, and every other check here still passed, because they measure the
+    view tabs, the draw button and the taxonomy drawer all did nothing, and every other check here still passed, because they measure the
     layout that was replaced. tests/js/appWiring.test.js now fails the build on
     that mismatch; this measures what it cannot — that each control, once
     wired, does the thing.
@@ -11323,16 +11702,11 @@ def the_redesigned_controls_work(page, errors, failures):
             if not settles(page, lambda: drawer.count() == 0, timeout=5_000):
                 failures.append("the taxonomy drawer did not close")
 
-    # --- «Dibujar Sector» ---
-    draw = page.locator(".territorio-draw-sector__button")
-    draw.click()
-    page.wait_for_timeout(300)
-    if "Cancelar Dibujo" not in draw.inner_text():
-        failures.append("«Dibujar Sector» did not go into drawing mode")
-    draw.click()
-    page.wait_for_timeout(300)
-    if "Dibujar Sector" not in draw.inner_text():
-        failures.append("«Cancelar Dibujo» did not leave drawing mode")
+    # --- «Agregar ▾» → «Área» ---
+    start_drawing(page)
+    draw_button(page, "Cancelar").click()
+    if not settles(page, lambda: not drawing(page)):
+        failures.append("«Cancelar» did not leave drawing mode")
 
     page.screenshot(path=str(SHOTS / "redesign.png"), full_page=False)
     _on_a_phone(page, place, failures)
@@ -11447,7 +11821,7 @@ def _wears(page, wanted, failures):
 
 
 def the_map_controls_wear_the_theme(page, failures):
-    """#265: the search box, «Capas», «Dibujar Sector», the navigation's toggle.
+    """#265: the search box, «Capas», the drawing's hint bar, the navigation's toggle.
 
     Under a stand-in theme, every one of their buttons is an NcButton, and their
     surfaces, text and sizes are the theme's. The pin ring keeps its own colour:
@@ -11515,39 +11889,18 @@ def the_map_controls_wear_the_theme(page, failures):
         )
     page.screenshot(path=str(SHOTS / "map-controls-layers.png"), full_page=False)
 
-    page.get_by_label("Más opciones de dibujo", exact=True).click()
+    start_drawing(page)
+    page.mouse.move(MAP_CLEAR["x"], MAP_CLEAR["y"])
     _wears(
         page,
         {
-            ".territorio-draw-sector__button": (True, surface, None, font),
-            ".territorio-draw-area__button": (True, surface, ink, None),
+            f"{DRAWING_BAR}__line": (None, surface, ink, None),
+            f"{DRAWING_BAR} button": (True, surface, None, font),
         },
         failures,
     )
     page.screenshot(path=str(SHOTS / "map-controls-draw.png"), full_page=False)
-
-    # Drawing, «Cancelar Dibujo» is the theme's error colour.
-    draw = page.locator(".territorio-draw-sector__button")
-    draw.click()
-    page.mouse.move(MAP_CLEAR["x"], MAP_CLEAR["y"])
-    if not settles(page, lambda: "Cancelar Dibujo" in draw.inner_text(), timeout=5_000):
-        failures.append(
-            "under the stand-in theme «Dibujar Sector» did not go into drawing mode"
-        )
-    else:
-        _wears(
-            page,
-            {
-                ".territorio-draw-sector__button": (
-                    True,
-                    theme["--color-error"],
-                    None,
-                    None,
-                )
-            },
-            failures,
-        )
-        draw.click()
+    draw_button(page, "Cancelar").click()
     _reload_map(page)
 
 
@@ -12707,6 +13060,10 @@ def main():
         run(a_click_inside_a_sector_while_drawing_is_a_vertex, page, failures)
         run(a_cancelled_drawing_leaves_the_place_coordinate, page, failures)
         run(medir_measures_in_the_browser, page, failures)
+        # Each retires what it draws and stores, for the same counts.
+        run(a_route_is_drawn_filed_and_reshaped, page, failures)
+        run(an_area_is_drawn_and_filed_as_a_sector, page, errors, failures)
+        run(a_cluster_click_while_drawing_is_a_point, page, failures)
         run(a_pin_opens_its_record_while_a_place_card_is_open, page, failures)
         run(a_pin_card_retires_and_deshacer_restores, page, errors, failures)
         # Retires its own Place, so the exact counts in search_narrows_everything hold.

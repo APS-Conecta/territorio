@@ -21,10 +21,8 @@
 			<!-- The list of the Features in view and its actions. -->
 			<div class="territorio-navigation__list">
 				<!--
-					A refusal that happens before there is a draft has nowhere else to
-					go: the sidebar that normally shows `error` only exists while one is
-					open, so a failure in startSector() was written to a component that
-					was not mounted and the drawn polygon vanished with no explanation.
+					A refusal with no draft open has nowhere else to go: the sidebar
+					that normally shows `error` only exists while one is open.
 				-->
 				<NcNoteCard
 					v-if="draft === null && error !== ''"
@@ -104,18 +102,24 @@
 						</NcActions>
 
 						<div v-show="pane === 'mapa'" class="territorio-topbar__actions">
-							<!-- «Agregar ▾»: «Lugar» places a new Place (#315); Línea and Área come with #319.
+							<!-- «Agregar ▾»: «Lugar» places a new Place (#315), «Línea» and «Área» draw a Route or a Zone (#319).
 							     «Lugar aquí» is a phone's alone (#325): it drops the Place at the device's
 							     own position, so the map under a thumb is the thing being read. -->
 							<NcActions menuName="Agregar" variant="primary" forceMenu>
 								<template #icon>
 									<NcIconSvgWrapper :path="mdiPlus" />
 								</template>
-								<NcActionButton @click="startNew">
+								<NcActionButton closeAfterClick @click="startNew">
 									Lugar
 								</NcActionButton>
-								<NcActionButton v-if="phone" @click="placeHere">
+								<NcActionButton v-if="phone" closeAfterClick @click="placeHere">
 									Lugar aquí
+								</NcActionButton>
+								<NcActionButton closeAfterClick @click="startDrawing('Line')">
+									Línea
+								</NcActionButton>
+								<NcActionButton closeAfterClick @click="startDrawing('Polygon')">
+									Área
 								</NcActionButton>
 							</NcActions>
 							<div v-if="mapMode === 'placing'" class="territorio-placing">
@@ -124,11 +128,18 @@
 									Cancelar
 								</NcButton>
 							</div>
-							<DrawSectorButton
-								:isDrawing="mapMode === 'drawing'"
-								@drawSector="toggleDrawSector"
-								@drawArea="toggleDrawCustomArea"
-								@cancelDraw="setMapMode(null)" />
+							<div v-if="mapMode === 'drawing'" class="territorio-drawing">
+								<span class="territorio-drawing__line" role="status">{{ drawingLine(measured, drawTool) }}</span>
+								<NcButton variant="tertiary" :disabled="drawnPoints === 0" @click="$refs.mapComponent.undoPoint()">
+									Deshacer último punto
+								</NcButton>
+								<NcButton variant="tertiary" :disabled="drawnPoints < pointsNeeded(drawTool)" @click="$refs.mapComponent.finishDrawing()">
+									Terminar
+								</NcButton>
+								<NcButton variant="tertiary" @click="setMapMode(null)">
+									Cancelar
+								</NcButton>
+							</div>
 							<div class="territorio-measure">
 								<template v-if="mapMode === 'measuring'">
 									<span class="territorio-measure__line" role="status">{{ measureLine(measured) }}</span>
@@ -179,12 +190,12 @@
 							:draftSubcategoryId="draft?.subcategoryId ?? null"
 							:draftName="draft?.name ?? ''"
 							:mode="mapMode"
+							:drawTool="drawTool"
 							:movingId="mapMode === 'moving' ? movingId : null"
 							@mapClick="placeDraft"
 							@move="dropPlace"
-							@draw="startBoundary"
+							@draw="startDrawn"
 							@reshape="reshapeDraft"
-							@drawModeChange="onDrawModeChange"
 							@measure="measured = $event"
 							@extent="extent = $event">
 							<template #default="{ map }">
@@ -381,7 +392,6 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import AnalysisView from './components/AnalysisView.vue'
 import CapasControl from './components/CapasControl.vue'
-import DrawSectorButton from './components/DrawSectorButton.vue'
 import ErrorBoundary from './components/ErrorBoundary.vue'
 import ExportDialog from './components/ExportDialog.vue'
 import FeatureDetail from './components/FeatureDetail.vue'
@@ -409,19 +419,17 @@ import {
 	toggleCategory,
 	toggleSubcategory,
 } from './filters.js'
-import { measureLine } from './measure.js'
+import { drawingLine, measureLine, pointsNeeded } from './measure.js'
 import { prefetchStreets } from './streets.js'
 import { rowsFor } from './tabla.js'
 import {
 	boundsOfRecords,
 	categoryColour,
-	customAreaSubcategoryId,
 	DEFAULT_SECTOR_COLOUR,
 	defaultSubcategoryId,
 	divisionsOf,
 	indexSubcategories,
 	isUnidadVecinalSubcategory,
-	sectorSubcategoryId,
 	treeOf,
 } from './taxonomy.js'
 
@@ -458,7 +466,6 @@ export default {
 	components: {
 		AnalysisView,
 		CapasControl,
-		DrawSectorButton,
 		ErrorBoundary,
 		ExportDialog,
 		FeatureDetail,
@@ -486,7 +493,7 @@ export default {
 
 	setup() {
 		// A phone (#324): below Nextcloud's small-mobile breakpoint.
-		return { PANES, measureLine, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMenu, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, phone: useIsSmallMobile() }
+		return { PANES, drawingLine, measureLine, pointsNeeded, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMenu, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, phone: useIsSmallMobile() }
 	},
 
 	data() {
@@ -513,8 +520,7 @@ export default {
 			omniboxQuery: '',
 			showTaxonomyDrawer: false,
 			// The map's one mode: 'placing', 'drawing', 'measuring', 'moving' or null for none (#309).
-			// Set through setMapMode(), which leaves the mode before, except in
-			// onDrawModeChange, which clears it when Geoman's drawing ends.
+			// Set through setMapMode() alone; the map arms and disarms what each mode draws.
 			mapMode: null,
 			// The Place whose pin «Mover» lets drag; read only in 'moving' (#317).
 			movingId: null,
@@ -526,9 +532,9 @@ export default {
 			// revert the pin mid-move and redraw it as one «Mover» never armed (#359).
 			// The move's own answer settles the record either way.
 			movesInFlight: new Set(),
-			// «Medir»'s GeoJSON, null before its first click (#322).
+			// «Medir»'s or the drawing's GeoJSON, null before its first click (#322, #319).
 			measured: null,
-			drawingBoundary: 'sector',
+			drawTool: 'Line',
 			// Read-only and about five thousand rows: markRaw'd where it is set, so
 			// Vue does not wrap every one of them in a Proxy (SearchControl, the
 			// control this replaced, kept them in non-reactive handles for the same
@@ -711,6 +717,11 @@ export default {
 			const ids = new Set(divisionsOf(this.taxonomy).map((division) => division.id))
 
 			return this.features.filter((feature) => ids.has(feature.subcategoryId))
+		},
+
+		/** The points of the drawing under way. */
+		drawnPoints() {
+			return this.measured?.geometry.coordinates.length ?? 0
 		},
 
 		/** The shape the map draws as the draft — a Sector being drawn, shown or adjusted. */
@@ -1040,65 +1051,39 @@ export default {
 			this.$refs.mapComponent.fitStreetBounds(bounds)
 		},
 
-		toggleDrawSector() {
-			this.drawingBoundary = 'sector'
-			if (this.$refs.mapComponent) {
-				this.$refs.mapComponent.toggleDrawPolygon()
-			}
+		/**
+		 * «Agregar ▾» → «Línea» or «Área» (#319).
+		 *
+		 * @param {string} tool the Geoman tool: 'Line' or 'Polygon'
+		 */
+		startDrawing(tool) {
+			this.drawTool = tool
+			this.setMapMode('drawing')
 		},
 
-		toggleDrawCustomArea() {
-			this.drawingBoundary = 'custom_area'
-			this.$refs.mapComponent?.toggleDrawPolygon()
-		},
-
-		startBoundary(geometry) {
-			if (this.drawingBoundary === 'custom_area') {
-				this.startCustomArea(geometry)
-			} else {
-				this.startSector(geometry)
-			}
-		},
-
-		startCustomArea(geometry) {
-			const subcategoryId = customAreaSubcategoryId(this.taxonomy)
-			if (subcategoryId === null) {
-				this.error = 'Falta la subcategoría Área personalizada. Actualiza la app e inténtalo de nuevo.'
-				return
-			}
+		/**
+		 * A finished drawing: the form, where the person files the Route or Zone under
+		 * any Subcategory (#319).
+		 *
+		 * @param {object} geometry the drawn GeoJSON geometry
+		 */
+		startDrawn(geometry) {
+			this.setMapMode(null)
 			this.selectedId = null
 			this.error = ''
 			this.gpsNote = ''
-			this.draft = { ...blankDraft(), subcategoryId, geometry, colour: DEFAULT_SECTOR_COLOUR }
+			this.draft = { ...blankDraft(), subcategoryId: defaultSubcategoryId(this.taxonomy), geometry }
 			this.settleNavigation()
 		},
 
 		/**
-		 * Enter a map mode, or none with null, leaving the one before (#309).
-		 * Leaving drawing disarms Geoman, whose `pm:drawend` comes back through
-		 * onDrawModeChange.
+		 * Enter a map mode, or none with null (#309). The map arms and disarms what
+		 * each mode draws.
 		 *
 		 * @param {string|null} mode 'placing', 'drawing', 'measuring', 'moving' or null
 		 */
 		setMapMode(mode) {
-			if (this.mapMode === 'drawing' && mode !== 'drawing') {
-				this.$refs.mapComponent?.toggleDrawPolygon()
-			}
 			this.mapMode = mode
-		},
-
-		/**
-		 * Geoman's drawing started or ended: by a button, a finished polygon or
-		 * setMapMode().
-		 *
-		 * @param {boolean} drawing whether Geoman is drawing
-		 */
-		onDrawModeChange(drawing) {
-			if (drawing) {
-				this.setMapMode('drawing')
-			} else if (this.mapMode === 'drawing') {
-				this.mapMode = null
-			}
 		},
 
 		/**
@@ -1589,34 +1574,6 @@ export default {
 		},
 
 		/**
-		 * A Sector someone has just drawn: the shape is already agreed, so all that
-		 * is left is a name, a colour and its Limit.
-		 *
-		 * @param geometry
-		 */
-		startSector(geometry) {
-			const subcategoryId = sectorSubcategoryId(this.taxonomy)
-			if (subcategoryId === null) {
-				// The seed that files sectores runs on install and on every upgrade,
-				// so this means the install is broken, not that the user did anything
-				// wrong. Saying so beats a 422 about a subcategory id of null.
-				this.error = 'Falta la subcategoría "Sector". Actualiza la app e inténtalo de nuevo.'
-				return
-			}
-
-			this.selectedId = null
-			this.error = ''
-			this.gpsNote = ''
-			this.draft = {
-				...blankDraft(),
-				subcategoryId,
-				geometry,
-				colour: DEFAULT_SECTOR_COLOUR,
-			}
-			this.settleNavigation()
-		},
-
-		/**
 		 * A dragged vertex, straight from the map.
 		 *
 		 * @param geometry
@@ -1791,7 +1748,8 @@ export default {
 
 // On the map's own surface, so the measured line and the placing hint read over any tile.
 .territorio-measure,
-.territorio-placing {
+.territorio-placing,
+.territorio-drawing {
 	display: flex;
 	align-items: center;
 	gap: 8px;

@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
  * Why this exists: PR #171 rewrote App.vue against component APIs that were
  * never read. Vue drops an unknown listener and turns an unknown prop into a
  * DOM attribute, both silently, so the search box, the view tabs, the
- * «Dibujar Sector» button and the taxonomy drawer all stopped working while
+ * draw button and the taxonomy drawer all stopped working while
  * 437 tests and CI stayed green. Nothing in this repo mounts a component (see
  * omnibox-streets.test.js), so this reads the .vue files instead, as
  * sidebar.test.js and locate-control.test.js do.
@@ -270,7 +270,6 @@ describe('App.vue wiring', () => {
 	it('actually compared the components, so a parser that stopped matching cannot pass empty', () => {
 		expect([...checked].sort()).toEqual(expect.arrayContaining([
 			'CapasControl.vue',
-			'DrawSectorButton.vue',
 			'FeatureDetail.vue',
 			'FeatureList.vue',
 			'OmniboxControl.vue',

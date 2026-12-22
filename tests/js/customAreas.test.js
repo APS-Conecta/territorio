@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { labelOptions, shapeStyle, swatchFor } from '../../src/marks.js'
-import { customAreaSubcategoryId, divisionsOf, treeOf } from '../../src/taxonomy.js'
+import { divisionsOf, treeOf } from '../../src/taxonomy.js'
 
 const taxonomy = [
 	{ id: 1, slug: 'salud', subcategories: [{ id: 10, slug: 'cesfam', label: 'CESFAM' }] },
@@ -12,8 +12,6 @@ const taxonomy = [
 
 describe('custom areas alongside official divisions', () => {
 	it('files a custom area independently of Sector and keeps it out of the asset taxonomy', () => {
-		expect(customAreaSubcategoryId(taxonomy)).toBe(21)
-		expect(customAreaSubcategoryId([])).toBe(null)
 		expect(divisionsOf(taxonomy).map((item) => item.id)).toEqual([20, 21])
 		expect(treeOf(taxonomy).map((item) => item.slug)).toEqual(['salud'])
 	})

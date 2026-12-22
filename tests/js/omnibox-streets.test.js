@@ -142,8 +142,8 @@ describe('the controls this replaced stay gone', () => {
 		expect(map).not.toContain('SearchControl')
 	})
 
-	it('draws with DrawSectorButton and not Geoman\'s own toolbar', () => {
+	it('draws from «Agregar ▾» and not Geoman\'s own toolbar', () => {
 		expect(map).not.toMatch(/pm\.addControls\(/)
-		expect(map).toContain('toggleDrawPolygon()')
+		expect(map).toContain('pm.enableDraw(this.drawTool)')
 	})
 })

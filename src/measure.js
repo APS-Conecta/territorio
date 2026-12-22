@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * The one line «Medir» shows (#322): the running distance while the map is
- * clicked, and the area once the ring is closed. Measured in the browser
- * only; nothing here reaches the server.
+ * The sizes the map and the record show: the one line «Medir» shows (#322), the
+ * running distance while the map is clicked and the area once the ring is
+ * closed, and a Route's length or a Zone's surface while drawing and once drawn
+ * (#319). Measured in the browser only; nothing here reaches the server.
  */
 
 import area from '@turf/area'
@@ -26,6 +27,41 @@ function quantity(value, step, small, large) {
 	return rounded < step ? `${number.format(rounded)} ${small}` : `${number.format(value / step)} ${large}`
 }
 
+const distance = (geojson) => quantity(length(geojson, { units: 'meters' }), 1000, 'm', 'km')
+const surface = (geojson) => quantity(area(geojson), 10000, 'm²', 'ha')
+
+/**
+ * @param {{type: string}} geometry a Feature's GeoJSON geometry
+ * @return {string} a Route's length or a Zone's surface; '' for anything else
+ */
+export function sizeLine(geometry) {
+	if (geometry.type.endsWith('LineString')) {
+		return `Longitud: ${distance(geometry)}`
+	}
+	return geometry.type.endsWith('Polygon') ? `Superficie: ${surface(geometry)}` : ''
+}
+
+/**
+ * @param {string} tool the Geoman tool: 'Line' or 'Polygon'
+ * @return {number} the points it takes to finish the drawing
+ */
+export function pointsNeeded(tool) {
+	return tool === 'Polygon' ? 3 : 2
+}
+
+/**
+ * @param {object|null} measured Geoman's working line as GeoJSON; null before the first point
+ * @param {string} tool the Geoman tool: 'Line' or 'Polygon'
+ * @return {string} the hint bar's line while drawing
+ */
+export function drawingLine(measured, tool) {
+	const points = measured?.geometry.coordinates ?? []
+	if (points.length < pointsNeeded(tool)) {
+		return 'Haz clic en el mapa para dibujar.'
+	}
+	return sizeLine(tool === 'Polygon' ? { type: 'Polygon', coordinates: [[...points, points[0]]] } : measured.geometry)
+}
+
 /**
  * @param {object|null} measured Leaflet's GeoJSON of the clicks: a LineString
  *   while open, a Polygon once closed; null before the first click
@@ -35,9 +71,9 @@ export function measureLine(measured) {
 	if (measured === null) {
 		return 'Haz clic en el mapa para medir.'
 	}
-	const distance = `Distancia: ${quantity(length(measured, { units: 'meters' }), 1000, 'm', 'km')}`
+	const line = `Distancia: ${distance(measured)}`
 	if (measured.geometry.type !== 'Polygon') {
-		return distance
+		return line
 	}
-	return `${distance} · Área: ${quantity(area(measured), 10000, 'm²', 'ha')}`
+	return `${line} · Área: ${surface(measured)}`
 }

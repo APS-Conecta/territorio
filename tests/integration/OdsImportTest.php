@@ -31,28 +31,6 @@ final class OdsImportTest extends IntegrationTestCase {
 		self::assertSame(1, $revert->getUpdated());
 	}
 
-	public function testExportedManualRecordUpdatesItselfAndBlankCellsPreserveInformation(): void {
-		$id = $this->place('ODS roundtrip', ['phone' => '+56911111111', 'notes' => 'Keep this note']);
-		$bytes = Server::get(ExportService::class)->export([$id], 'ods', true)['body'];
-		$table = OdsWorkbook::read($bytes);
-		$table[1][2] = 'ODS renamed';
-		$table[1][8] = '';
-		$table[1][13] = '';
-		$edited = OdsWorkbook::write(['Activos' => $table]);
-		$slug = 'test-ods-' . bin2hex(random_bytes(4));
-		$this->datasets[] = $slug;
-		$service = Server::get(OdsImportService::class);
-		$preview = $service->preview($edited, $slug);
-		self::assertSame('update', $preview['rows'][0]['status']);
-		$batch = $service->commit($edited, $slug, $preview['revision'], [['row' => 2, 'clear' => []]], 'admin', $preview['taxonomySignature']);
-		self::assertSame(0, $batch->getCreated());
-		self::assertSame(1, $batch->getUpdated());
-		$feature = Server::get(FeatureMapper::class)->find($id);
-		self::assertSame('ODS renamed', $feature->getName());
-		self::assertSame('+56911111111', $feature->getPhone());
-		self::assertSame('Keep this note', $feature->getNotes());
-	}
-
 	public function testChangedRegistryRejectsCommitBeforeWriting(): void {
 		$id = $this->place('ODS stale');
 		$bytes = Server::get(ExportService::class)->export([$id], 'ods', false)['body'];
@@ -262,38 +240,101 @@ final class OdsImportTest extends IntegrationTestCase {
 		return OdsWorkbook::write(['Activos' => $table]);
 	}
 
-	public function testASectorPopulationRoundTripsThroughOdsAndUndoRestoresIt(): void {
-		[$id, $table] = $this->exportedSector(['population' => 12430, 'populationDate' => '2026-08-31']);
-		self::assertSame(['Población inscrita', 'Al'], array_slice($table[0], -2));
-		self::assertSame(['12430', '2026-08-31'], [$table[1][$this->column('population')], $table[1][$this->column('populationDate')]]);
-		self::assertSame(['', ''], [$table[1][$this->column('lat')], $table[1][$this->column('lon')]]);
-		$geometry = Server::get(FeatureMapper::class)->find($id)->getGeometry();
+	/** Every shape a record is exported in; a new column needs a value in one of them. */
+	public function testEveryExportedShapeRoundTripsThroughOdsAndUndo(): void {
+		$point = ['type' => 'Point', 'coordinates' => [-70.58, -33.52]];
+		$figures = ['population' => 12430, 'populationDate' => '2026-08-31'];
+		$former = $this->sector('ODS former Sector', $figures + ['notes' => 'antes']);
+		Server::get(FeatureService::class)->update($former, ['name' => 'ODS former Sector',
+			'subcategoryId' => $this->subcategoryIdBySlug('colegio'), 'geometry' => $point, 'notes' => 'antes']);
+		$shapes = [
+			'Place' => [
+				'id' => $this->place('ODS Place', ['address' => 'Calle Uno 123', 'phone' => '+56911111111',
+					'email' => 'ods@example.org', 'contactPerson' => 'Persona ODS', 'contactRole' => 'Encargada',
+					'openingHours' => 'Lu-Vi 08:00-17:00', 'notes' => 'Keep this note', 'sourceRef' => 'Catastro ODS']),
+				'exported' => ['lat' => '-33.52', 'lon' => '-70.58'],
+				// Blank cells keep what is stored.
+				'edit' => ['name' => 'ODS renamed', 'phone' => '', 'notes' => ''],
+				'changes' => ['name'],
+				'stored' => ['name' => 'ODS renamed', 'phone' => '+56911111111', 'notes' => 'Keep this note'],
+			],
+			'drawn Sector' => [
+				'id' => $this->sector('ODS drawn Sector', $figures),
+				'exported' => ['lat' => '', 'lon' => '', 'population' => '12430', 'populationDate' => '2026-08-31'],
+				'edit' => ['population' => '13000', 'populationDate' => '2026-09-30'],
+				'changes' => ['population', 'populationDate'],
+				'stored' => ['population' => 13000, 'populationDate' => '2026-09-30'],
+			],
+			'Point Sector' => [
+				'id' => $this->sector('ODS Point Sector', ['geometry' => $point]),
+				// A Sector's row carries no coordinates, whatever its geometry.
+				'exported' => ['lat' => '', 'lon' => ''],
+				'edit' => ['notes' => 'después'],
+				'changes' => ['notes'],
+				'stored' => ['notes' => 'después'],
+			],
+			'former Sector' => [
+				'id' => $former,
+				// Off a Sector the figures stay stored and out of the sheet.
+				'exported' => ['population' => '', 'populationDate' => '', 'notes' => 'antes'],
+				'edit' => ['notes' => 'después'],
+				'changes' => ['notes'],
+				'stored' => ['notes' => 'después'] + $figures,
+			],
+		];
 		$slug = 'test-ods-' . bin2hex(random_bytes(4));
 		$this->datasets[] = $slug;
 		$service = Server::get(OdsImportService::class);
+		$stored = static function (int $id): array {
+			$record = Server::get(FeatureMapper::class)->find($id)->toClient();
+			unset($record['revision']);
+			return $record;
+		};
+		$filled = [];
 
-		// The file's own list holds the Sector it carries, and no other division.
+		foreach ($shapes as $shape => $case) {
+			$before = $stored($case['id']);
+			$table = OdsWorkbook::read(Server::get(ExportService::class)->export([$case['id']], 'ods', true)['body']);
+			self::assertSame(array_values(OdsAssets::COLUMNS), $table[0], $shape);
+			self::assertSame(['Población inscrita', 'Al'], array_slice($table[0], -2), $shape);
+			$cells = [];
+			foreach (array_keys(OdsAssets::COLUMNS) as $index => $key) {
+				$cells[$key] = $table[1][$index] ?? '';
+			}
+			$filled += array_filter($cells, static fn (string $cell): bool => $cell !== '');
+			foreach ($case['exported'] as $key => $cell) {
+				self::assertSame($cell, $cells[$key], "$shape: $key");
+			}
+			$row = $service->preview($this->edited($table, []), $slug)['rows'][0];
+			self::assertSame(['update', [], []], [$row['status'], $row['errors'], $row['changes']], $shape);
+
+			$bytes = $this->edited($table, $case['edit']);
+			$preview = $service->preview($bytes, $slug);
+			self::assertSame(['update', $case['changes']], [$preview['rows'][0]['status'], array_column($preview['rows'][0]['changes'], 'field')], $shape);
+			$batch = $service->commit($bytes, $slug, $preview['revision'], [['row' => 2, 'clear' => []]], 'admin', $preview['taxonomySignature']);
+			self::assertSame([0, 1], [$batch->getCreated(), $batch->getUpdated()], $shape);
+			$after = $stored($case['id']);
+			foreach ($case['stored'] as $field => $value) {
+				self::assertSame($value, $after[$field], "$shape: $field");
+			}
+			self::assertSame($before['geometry'], $after['geometry'], $shape);
+
+			self::assertSame(1, Server::get(RevertService::class)->revert((int)$batch->getId(), 'admin')->getUpdated(), $shape);
+			self::assertSame($before, $stored($case['id']), $shape);
+		}
+
+		self::assertSame([], array_keys(array_diff_key(OdsAssets::COLUMNS, $filled)), 'columns with no value in any shape');
+	}
+
+	public function testASectorsSheetListsTheSectorAndNoOtherDivision(): void {
+		[$id] = $this->exportedSector();
+		// The file's own list holds the Sector it carries.
 		[$reference, $choices] = $this->classification(Server::get(ExportService::class)->export([$id], 'ods', false)['body']);
 		self::assertSame([['division_territorial', 'sector', 'División territorial', 'Sector', 'Una fila de Sector solo actualiza un Sector exportado: conserva su ID.']],
 			array_values(array_filter($reference, static fn (array $row): bool => $row[0] === 'division_territorial')));
 		self::assertContains('division_territorial', $choices['column3']);
 		self::assertContains('sector', $choices['column4']);
 		self::assertSame([], array_intersect(['unidad_vecinal', 'custom_area'], $choices['column4']));
-
-		// Unchanged, the sheet proposes nothing.
-		self::assertSame([], $service->preview($this->edited($table, []), $slug)['rows'][0]['changes']);
-
-		$bytes = $this->edited($table, ['population' => '13000', 'populationDate' => '2026-09-30']);
-		$preview = $service->preview($bytes, $slug);
-		self::assertSame(['population', 'populationDate'], array_column($preview['rows'][0]['changes'], 'field'));
-		$batch = $service->commit($bytes, $slug, $preview['revision'], [['row' => 2]], 'admin', $preview['taxonomySignature']);
-		$stored = Server::get(FeatureMapper::class)->find($id);
-		self::assertSame([13000, '2026-09-30'], [$stored->getPopulation(), $stored->getPopulationDate()]);
-		self::assertSame($geometry, $stored->getGeometry());
-
-		self::assertSame(1, Server::get(RevertService::class)->revert((int)$batch->getId(), 'admin')->getUpdated());
-		$stored = Server::get(FeatureMapper::class)->find($id);
-		self::assertSame([12430, '2026-08-31'], [$stored->getPopulation(), $stored->getPopulationDate()]);
 	}
 
 	public function testBlankPopulationCellsKeepTheValuesAndClearingRemovesThem(): void {
@@ -330,39 +371,6 @@ final class OdsImportTest extends IntegrationTestCase {
 
 		self::assertSame(1, $count);
 		self::assertSame('2026-08-31', Server::get(OdsImportService::class)->preview($bytes, 'test-ods-date')['rows'][0]['input']['populationDate']);
-	}
-
-	public function testAPointSectorExportsNoCoordinatesAndItsSheetProposesNothing(): void {
-		[, $table] = $this->exportedSector(['geometry' => ['type' => 'Point', 'coordinates' => [-70.58, -33.52]]]);
-		self::assertSame(['', ''], [$table[1][$this->column('lat')], $table[1][$this->column('lon')]]);
-		$row = Server::get(OdsImportService::class)->preview($this->edited($table, []), 'test-ods-point-sector')['rows'][0];
-		self::assertSame(['update', [], []], [$row['status'], $row['errors'], $row['changes']]);
-	}
-
-	public function testUndoOnAFormerSectorRestoresTheImportAndKeepsItsPopulation(): void {
-		$id = $this->sector('ODS former Sector', ['population' => 800, 'populationDate' => '2026-08-31', 'notes' => 'antes']);
-		Server::get(FeatureService::class)->update($id, [
-			'name' => 'ODS former Sector',
-			'subcategoryId' => $this->subcategoryIdBySlug('colegio'),
-			'geometry' => ['type' => 'Point', 'coordinates' => [-70.58, -33.52]],
-			'notes' => 'antes',
-		]);
-		$table = OdsWorkbook::read(Server::get(ExportService::class)->export([$id], 'ods', false)['body']);
-		// Off a Sector the figures stay stored and out of the sheet, which proposes nothing.
-		self::assertSame(['', ''], [$table[1][$this->column('population')] ?? '', $table[1][$this->column('populationDate')] ?? '']);
-		$slug = 'test-ods-' . bin2hex(random_bytes(4));
-		$this->datasets[] = $slug;
-		$service = Server::get(OdsImportService::class);
-		$row = $service->preview($this->edited($table, []), $slug)['rows'][0];
-		self::assertSame(['update', [], []], [$row['status'], $row['errors'], $row['changes']]);
-
-		$bytes = $this->edited($table, ['notes' => 'después']);
-		$preview = $service->preview($bytes, $slug);
-		$batch = $service->commit($bytes, $slug, $preview['revision'], [['row' => 2]], 'admin', $preview['taxonomySignature']);
-
-		self::assertSame(1, Server::get(RevertService::class)->revert((int)$batch->getId(), 'admin')->getUpdated());
-		$stored = Server::get(FeatureMapper::class)->find($id);
-		self::assertSame(['antes', 800, '2026-08-31'], [$stored->getNotes(), $stored->getPopulation(), $stored->getPopulationDate()]);
 	}
 
 	public function testSectorAndPopulationRowErrors(): void {

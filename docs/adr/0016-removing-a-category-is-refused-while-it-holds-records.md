@@ -64,6 +64,14 @@ would put the rule in a second place and let the two drift. The cost is real and
 person can click that bin and be refused, which is the experience the consequence above exists to
 avoid. Worth revisiting if anybody actually tries it — the panel already knows the slug.
 
+## Amendment — a Category holding only Retired records stays (2026-12-19, #357)
+
+The count includes Retired records, and only «Deshacer» brings one back (ADR-0005). Once that toast
+is gone, no screen reaches the record, so the refusal's «Reclasifícalos» cannot be followed for it.
+**A Category or Subcategory whose records are all Retired therefore stays.** Nothing is reassigned
+on the records' behalf: moving them to «Sin clasificar · Otro» so the removal can go through would
+be the bulk reclassification this decision refuses. The dead end is accepted for this one case.
+
 ## Sources
 
 - ADR-0005 — open editing, guarded by history rather than permissions

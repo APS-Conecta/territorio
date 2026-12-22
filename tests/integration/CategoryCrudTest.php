@@ -32,18 +32,18 @@ use OCP\Server;
  * **Every colour assertion here is relative to the pool the instance is already
  * in** (#134). A long-lived instance carries Categories that are not this
  * suite's to remove — the browser gate leaves one per run, each holding a
- * record, and ADR-0016 refuses a removal until somebody reclassifies it. So the
- * spares are not a fixture: they are whatever is left. Four tests used to open
- * by asserting a spare was free, and once the eight were held they failed for a
- * reason that had nothing to do with the app.
+ * Retired record, so the Category stays (ADR-0016). So the spares are not a
+ * fixture: they are whatever is left. Four tests used to open by asserting a
+ * spare was free, and once the eight were held they failed for a reason that
+ * had nothing to do with the app.
  *
  * Nothing re-reads those leftovers except the surfaces that read any Category:
  * the Capas panel, the picker and Análisis show them as ordinary clinic
  * Categories on the neutral, which is what ADR-0017 says a Category past the
  * ceiling looks like. `make lint`'s ramp check reads the SEED, never the
- * instance, so they cannot reach it. Clearing them by hand is possible and does
- * not help for long: the gate makes another on the next run, and a suite that
- * needed the pool clean would be red again within the week.
+ * instance, so they cannot reach it. Only `make instance-clean` clears them, and
+ * that does not help for long: the gate makes another on the next run, and a
+ * suite that needed the pool clean would be red again within the week.
  */
 final class CategoryCrudTest extends IntegrationTestCase {
 	/** The Category this test renames. Not one another test paints or counts. */
@@ -216,8 +216,8 @@ final class CategoryCrudTest extends IntegrationTestCase {
 	 * Every one of them used to open by asserting a spare was free, so on a
 	 * long-lived instance four of them failed for a reason that had nothing to
 	 * do with the app: the browser gate leaves one Category per run holding a
-	 * spare, and each of those files a record, so ADR-0016 refuses to take it
-	 * away until somebody reclassifies the record, and the colour stays out.
+	 * spare, and the record filed under it ends Retired, so the Category stays
+	 * (ADR-0016) and the colour stays out.
 	 *
 	 * Derived here from `EnsureSeedData::SPARES` and the served tree rather than
 	 * asked of the service: an oracle that called the code under test would
@@ -939,6 +939,9 @@ final class CategoryCrudTest extends IntegrationTestCase {
 	 * The last clause is the one asserted hardest. A Category is refused on the
 	 * total over every Subcategory under it, so this files the record under a
 	 * Subcategory that is NOT the one a naive implementation would look at first.
+	 *
+	 * Refused again once that record is Retired: a Category holding only Retired
+	 * records stays.
 	 */
 	public function testACategoryHoldingARecordIsRefusedAndNothingIsTouched(): void {
 		[, $category] = $this->addCategory('Comité con registros');
@@ -961,6 +964,20 @@ final class CategoryCrudTest extends IntegrationTestCase {
 			'the record was reclassified on the person\'s behalf (ADR-0016 says nothing is)');
 		self::assertFalse((bool)$feature->getRetired(),
 			'the record was retired alongside — the option ADR-0016 considered and rejected');
+
+		Server::get(FeatureService::class)->retire($place);
+		try {
+			$this->taxonomy()->removeCategory($category['slug']);
+			self::fail('a Category holding only Retired records was removed, orphaning them');
+		} catch (InvalidTaxonomyException $e) {
+			self::assertStringContainsString('1 registro clasificado', $e->getMessage());
+		}
+
+		self::assertNotNull($this->served($category['slug']),
+			'the refusal removed the Category holding only Retired records anyway');
+		self::assertSame((int)$subcategory['id'],
+			(int)Server::get(FeatureMapper::class)->find($place)->getSubcategoryId(),
+			'the Retired record was reclassified on the person\'s behalf');
 	}
 
 	/**

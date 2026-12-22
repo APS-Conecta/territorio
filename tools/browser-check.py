@@ -10767,11 +10767,13 @@ def a_category_in_use_is_refused_and_says_where_to_look(page, errors, failures):
     and the pointer to where those records can be seen. "84 records" without
     saying where they are leaves a person stuck with a number, which is the half
     of ADR-0016 that is easiest to drop.
+
+    The run ends with that record Retired, so «En uso <run>» stays on the
+    instance until `make instance-clean`: kept by design (ADR-0016).
     """
     # The two refusals are the behaviour under test, so the Category cannot be
     # removed mid-check: ADR-0016 counts the retired record too, and both
-    # removals are correctly refused. The record ends Retired, so the finally's
-    # `reclaim_the_runs_category` leaves this Category for instance-clean.
+    # removals are correctly refused.
     before = len(errors)
     added = f"En uso {RUN}"
     filed = f"Registro {RUN} en uso"
@@ -13197,10 +13199,9 @@ def main():
         )
         # #47, after every check that ADDS to the taxonomy: this one reads the
         # panel with the divisions block on screen, and the two below add
-        # Categories of their own — and take their own away again (the first
-        # through the empty removal; #45/#46 and the second through
-        # `reclaim_the_runs_category`, #131), so no taxonomy check here leaves
-        # anything behind.
+        # Categories of their own: the first takes its own away again through the
+        # empty removal (#45/#46), and the second leaves «En uso <run>» on the
+        # instance by design (ADR-0016).
         run_in_capas(the_territorial_division_says_it_cannot_be_removed, page, failures)
         run_in_capas(a_category_can_be_removed_without_a_reload, page, errors, failures)
         run_in_capas(

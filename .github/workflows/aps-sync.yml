@@ -5,6 +5,9 @@
 # schedule, and every day it is ahead of territorio's copy the drift step of every
 # open pull request is red until a person runs `make aps-sync`. This runs it
 # instead, and opens one pull request with the copy-only diff when there is one.
+# While that pull request is open, a later run replaces its commit: the branch
+# chore/aps-sync is this workflow's own, rebuilt from main and force-pushed with
+# a lease (#383), so commits added to it by hand do not survive.
 name: APS sync
 
 on:
@@ -49,7 +52,10 @@ jobs:
           Refs APS-Conecta/territorio#373
 
           Assisted-by: actions:aps-sync"
-          git push origin chore/aps-sync
+          # The shallow checkout tracks no ref for the branch, so the lease
+          # takes the sha origin has; empty means the branch must not exist.
+          old="$(git ls-remote origin refs/heads/chore/aps-sync | cut -f1)"
+          git push --force-with-lease="chore/aps-sync:$old" origin chore/aps-sync
           body="## Summary
 
           - The drift check fails on main's state — this workflow ran because aps-common's HEAD (${sha:0:7}) is ahead of the vendored copy — and passes on this head.

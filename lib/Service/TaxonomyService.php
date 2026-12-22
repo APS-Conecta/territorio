@@ -370,6 +370,7 @@ class TaxonomyService {
 		$this->refuseIfInUse(
 			array_map(static fn (Subcategory $s): int => (int)$s->getId(), $subcategories),
 			$category->getLabel(),
+			sprintf('deja visible solo «%s» en Capas', $category->getLabel()),
 		);
 
 		return $this->transactionally(function () use ($category, $subcategories): array {
@@ -386,9 +387,10 @@ class TaxonomyService {
 	 * Remove one Subcategory, addressed within its Category.
 	 *
 	 * The same two refusals in the same order as `removeCategory()` — structural,
-	 * then what is filed under it — which is why both guards take a label and a
-	 * list of ids rather than a Category or a Subcategory: there is one rule, and
-	 * what changes between the two callers is only what is being counted. A third
+	 * then what is filed under it — which is why the second guard takes a label,
+	 * a list of ids and the step that finds them rather than a Category or a
+	 * Subcategory: there is one rule, and what changes between the two callers is
+	 * what is being counted and where to see it. A third
 	 * refusal follows them, belonging to this path alone; the comment on it says
 	 * why it is last.
 	 *
@@ -400,7 +402,12 @@ class TaxonomyService {
 		$category = $this->categories->findBySlug($categorySlug);
 		$subcategory = $this->subcategories->findBySlug((int)$category->getId(), $slug);
 		$this->refuseIfStructural($category, $subcategory);
-		$this->refuseIfInUse([(int)$subcategory->getId()], $subcategory->getLabel());
+		// «Capas» toggles Categories only, so «Tabla» does the rest of the step.
+		$this->refuseIfInUse(
+			[(int)$subcategory->getId()],
+			$subcategory->getLabel(),
+			sprintf('deja visible solo «%s» en Capas y ordena «Tabla» por «Subcategoría»', $category->getLabel()),
+		);
 
 		// Not one of #47's criteria, and here because this is the only path that
 		// can reach a state CONTEXT.md says does not exist: "A Category always
@@ -541,9 +548,10 @@ class TaxonomyService {
 	 * half of ADR-0016 that is easiest to drop.
 	 *
 	 * @param int[] $subcategoryIds
+	 * @param string $step how to see the live ones, as the app offers it
 	 * @throws InvalidTaxonomyException
 	 */
-	private function refuseIfInUse(array $subcategoryIds, string $label): void {
+	private function refuseIfInUse(array $subcategoryIds, string $label, string $step): void {
 		$count = $this->features->countBySubcategory($subcategoryIds);
 		if ($count === 0) {
 			return;
@@ -551,11 +559,11 @@ class TaxonomyService {
 
 		throw new InvalidTaxonomyException(sprintf(
 			'No se puede quitar «%s»: hay %d %s ahí, incluidos los retirados. Para ver los del '
-			. 'mapa, deja visible solo «%s» en Capas. Reclasifícalos y vuelve a intentarlo.',
+			. 'mapa, %s. Reclasifícalos y vuelve a intentarlo.',
 			$label,
 			$count,
 			$count === 1 ? 'registro clasificado' : 'registros clasificados',
-			$label,
+			$step,
 		));
 	}
 

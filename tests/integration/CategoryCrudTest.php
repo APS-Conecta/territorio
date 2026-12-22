@@ -953,7 +953,7 @@ final class CategoryCrudTest extends IntegrationTestCase {
 			self::fail('a Category holding a record was removed, orphaning it');
 		} catch (InvalidTaxonomyException $e) {
 			self::assertStringContainsString('1 registro clasificado', $e->getMessage());
-			self::assertStringContainsString('Capas', $e->getMessage(),
+			self::assertStringContainsString("deja visible solo «{$category['label']}» en Capas.", $e->getMessage(),
 				'the refusal says how many but not where to see them, so it is a dead end');
 		}
 
@@ -1018,6 +1018,10 @@ final class CategoryCrudTest extends IntegrationTestCase {
 			self::assertStringContainsString('retirados', $e->getMessage(),
 				'the number includes retired records and the sentence does not say so, so it '
 				. 'contradicts what the panel shows and reads as a bug');
+			self::assertStringContainsString(
+				"deja visible solo «{$this->served(self::CATEGORY)['label']}» en Capas y ordena «Tabla» por «Subcategoría».",
+				$e->getMessage(),
+				'«Capas» has no toggle per Subcategory, so the refusal names a step nobody can follow');
 		}
 
 		self::assertSame(1, $features->countBySubcategory([$id]),

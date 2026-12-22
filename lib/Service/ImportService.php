@@ -92,7 +92,7 @@ class ImportService {
 	 *   4. the ImportBatch is written BEFORE the first row, per ADR-0009: each
 	 *      row commits its own transaction, so a file that fails at row 400
 	 *      leaves 399 behind, and the batch is what makes those revertible;
-	 *   5. rows apply — the write door's name and text checks, the external
+	 *   5. rows apply — the write door's field checks, the external
 	 *      id's width and «ubicación» run with the rest, in `prepare()`, before
 	 *      any of them is (L1-15);
 	 *   6. counts are recorded in a `finally`, so a run that threw still says
@@ -292,7 +292,7 @@ class ImportService {
 
 	/**
 	 * Resolve every row against the taxonomy and check it — geometry, the write
-	 * door's name and text checks, the external id's width and «ubicación» —
+	 * door's field checks, the external id's width and «ubicación» —
 	 * before anything is written.
 	 *
 	 * @param array<string, array<string, mixed>> $rows
@@ -338,7 +338,7 @@ class ImportService {
 				continue;
 			}
 
-			// L1-15: the write door's own name and text checks run HERE, pre-write,
+			// L1-15: the write door's own field checks run HERE, pre-write,
 			// through FeatureService — the caps and their sentences live there,
 			// once — so the class docblock's "checked in full before a single row
 			// is written" is literally true. Classified first: input() carries the
@@ -347,7 +347,7 @@ class ImportService {
 			$row['subcategoryId'] = $this->classify($row, $subcategories, $byLabel, $fallback);
 			$name = trim((string)($row['name'] ?? ''));
 			try {
-				$this->featureService->checkNameAndText($this->input($row));
+				$this->featureService->checkFields($this->input($row));
 			} catch (InvalidFeatureException $e) {
 				$problems[] = sprintf('%s: %s', $name !== '' ? $name : $externalId, $e->getMessage());
 				continue;

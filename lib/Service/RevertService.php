@@ -259,6 +259,14 @@ class RevertService {
 		// restoring geometry restores them, and writing them here would fight that; colour and
 		// limit are never carried by ImportService::input(), so no import can have changed them
 		// and a revert has nothing of its own to put back.
+		// Only what the batch changed: a former Sector's kept figures, passed back, would be refused.
+		$population = [];
+		foreach (['population', 'populationDate'] as $field) {
+			if (array_key_exists($field, $changes)) {
+				$population[$field] = $changes[$field]['from'];
+			}
+		}
+
 		$this->featureService->revertTo((int)$feature->getId(), [
 			'name' => $values['name'],
 			'subcategoryId' => $values['subcategoryId'],
@@ -277,7 +285,7 @@ class RevertService {
 			'openingHours' => $values['openingHours'],
 			'notes' => $values['notes'],
 			'sourceRef' => $values['sourceRef'],
-		], $changes['overridden']['from'] ?? null);
+		] + $population, $changes['overridden']['from'] ?? null);
 
 		return true;
 	}

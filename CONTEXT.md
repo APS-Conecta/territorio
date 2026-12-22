@@ -105,6 +105,10 @@ along, and any stretch no such line marks. It is what a person would say out lou
 where the sector ends.
 _Avoid_: border, edge, perimeter, outline
 
+**Sector population**:
+The people registered in a Sector and the date of that count. Only a Sector has one.
+_Avoid_: headcount, inhabitants, census
+
 **Boundary feature**:
 A line from the Boundary dataset: a street, river, canal or railway. It only feeds the street
 search and snapping; a Limit names lines in words and points at none.

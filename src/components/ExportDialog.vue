@@ -41,7 +41,7 @@
 		</NcNoteCard>
 
 		<NcNoteCard v-if="format === 'ods'" type="info">
-			ODS conserva los ID para actualizar activos. Solo admite lugares puntuales, incluidos los que aún no tienen ubicación. Para áreas, usa GeoJSON.
+			ODS conserva los ID para actualizar activos. Admite lugares puntuales, con o sin ubicación, y Sectores. Para las demás áreas, usa GeoJSON.
 		</NcNoteCard>
 
 		<NcCheckboxRadioSwitch
@@ -80,7 +80,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { messageFrom } from '../api.js'
 
 const FORMATS = [
-	{ value: 'ods', label: 'ODS — planilla editable de activos puntuales, con revisión al importar' },
+	{ value: 'ods', label: 'ODS — planilla editable de Lugares y Sectores, con revisión al importar' },
 	{ value: 'geojson', label: 'GeoJSON — completo, se puede volver a importar' },
 	{ value: 'csv', label: 'CSV — para planilla de cálculo' },
 	{ value: 'kml', label: 'KML — solo nombre y ubicación, para Google Earth' },

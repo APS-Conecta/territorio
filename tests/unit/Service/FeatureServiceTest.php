@@ -450,7 +450,7 @@ final class FeatureServiceTest extends TestCase {
 
 	/** The import's pre-check (#203) hears the write door's own sentences, and
 	 *  asking writes, reads and logs nothing. */
-	public function testCheckNameAndTextRefusesWhatTheWriteRefusesAndWritesNothing(): void {
+	public function testCheckFieldsRefusesWhatTheWriteRefusesAndWritesNothing(): void {
 		foreach ([$this->features, $this->subcategories, $this->revisions, $this->assignments] as $collaborator) {
 			$collaborator->expects(self::never())->method(self::anything());
 		}
@@ -469,16 +469,16 @@ final class FeatureServiceTest extends TestCase {
 			'Un campo de texto recibió algo que no es texto.',
 			$this->refusalOf(['name' => 'Sede', 'notes' => ['x']]),
 		);
-		$this->service->checkNameAndText($this->valid(['phone' => str_repeat('9', 64)]));
+		$this->service->checkFields($this->valid(['phone' => str_repeat('9', 64)]));
 	}
 
 	private function refusalOf(array $input): string {
 		try {
-			$this->service->checkNameAndText($input);
+			$this->service->checkFields($input);
 		} catch (InvalidFeatureException $e) {
 			return $e->getMessage();
 		}
-		self::fail('checkNameAndText() accepted ' . json_encode($input));
+		self::fail('checkFields() accepted ' . json_encode($input));
 	}
 
 	public function testTheSubcategoryMustExist(): void {

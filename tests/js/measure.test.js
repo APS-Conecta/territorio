@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest'
-import { measureLine } from '../../src/measure.js'
+import { measureLine, populationLine } from '../../src/measure.js'
 
 /**
  * «Medir»'s line on known geometry: a nautical mile is 1852 m, one minute of
@@ -56,5 +56,15 @@ describe('measureLine', () => {
 		const text = measureLine(feature('Polygon', [ring]))
 		expectWithin1Percent(figure(text, 'Área', unit), (NAUTICAL_MILE_M * degrees / MINUTE) ** 2)
 		expectWithin1Percent(figure(text, 'Distancia', { m: 1, km: 1000 }), 4 * NAUTICAL_MILE_M * degrees / MINUTE)
+	})
+})
+
+describe('populationLine', () => {
+	it('says the count and the date, and nothing without a count', () => {
+		expect(populationLine(12430, '2026-08-31')).toBe('12.430 personas inscritas · al 31-08-2026')
+		expect(populationLine(1, null)).toBe('1 persona inscrita')
+		expect(populationLine(0, '')).toBe('0 personas inscritas')
+		expect(populationLine('', '2026-08-31')).toBe('')
+		expect(populationLine(null, null)).toBe('')
 	})
 })

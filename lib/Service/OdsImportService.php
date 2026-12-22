@@ -141,7 +141,7 @@ class OdsImportService {
 				}
 				foreach ($clear as $field) {
 					if (!is_string($field) || !in_array($field, OdsAssets::OPTIONAL, true)) {
-						throw new InvalidImportException('Solo se pueden borrar campos opcionales de texto.');
+						throw new InvalidImportException('Solo se pueden borrar campos opcionales.');
 					}
 					$row['input'][$field] = '';
 				}
@@ -202,7 +202,7 @@ class OdsImportService {
 			if ($current->getRetired()) {
 				throw new InvalidImportException('El activo está retirado. Revísalo en el mapa antes de actualizarlo.');
 			}
-			if ($current->getKind() !== 'place') {
+			if ($current->getKind() !== 'place' && !$this->isSector($taxonomy, $current->getSubcategoryId())) {
 				throw new InvalidImportException('ODS actualiza solo activos puntuales.');
 			}
 			if (($values['revision'] ?? '') !== (string)$current->getRevision()) {
@@ -213,7 +213,8 @@ class OdsImportService {
 		}
 		$subcategoryId = null;
 		foreach ($taxonomy as $key => $pair) {
-			if ($pair['category'] === 'division_territorial') {
+			// Of the divisions, a spreadsheet reaches only a Sector.
+			if ($pair['category'] === 'division_territorial' && !$this->isSector($taxonomy, $key)) {
 				continue;
 			}
 			if ($this->matches($values['category'], $pair['category'], $pair['categoryLabel'])
@@ -225,6 +226,13 @@ class OdsImportService {
 		if ($subcategoryId === null) {
 			throw new InvalidImportException('Categoría o subcategoría no reconocida. Consulta la hoja Clasificación.');
 		}
+		$sector = $this->isSector($taxonomy, $subcategoryId);
+		if ($current !== null && $sector !== $this->isSector($taxonomy, $current->getSubcategoryId())) {
+			throw new InvalidImportException('No puedes cambiar una fila a Sector ni desde Sector.');
+		}
+		if ($sector && $current === null) {
+			throw new InvalidImportException('Una fila de Sector solo actualiza un Sector exportado: conserva su ID.');
+		}
 		$input = ['name' => $values['name'], 'subcategoryId' => $subcategoryId];
 		foreach (OdsAssets::OPTIONAL as $key) {
 			if (($values[$key] ?? '') !== '') {
@@ -233,6 +241,9 @@ class OdsImportService {
 		}
 		$lat = $values['lat'] ?? '';
 		$lon = $values['lon'] ?? '';
+		if ($sector && ($lat !== '' || $lon !== '')) {
+			throw new InvalidImportException('Deja Latitud y Longitud vacías en una fila de Sector.');
+		}
 		if ($lat !== '' || $lon !== '') {
 			if (!is_numeric($lat) || !is_numeric($lon)) {
 				throw new InvalidImportException('Completa Latitud y Longitud con dos números válidos (punto decimal).');
@@ -252,8 +263,16 @@ class OdsImportService {
 		} elseif ($quality !== '' && $quality !== 'sin_coordenada') {
 			throw new InvalidImportException('El activo no tiene coordenadas: deja Ubicación vacía o usa sin_coordenada.');
 		}
-		$this->writes->checkNameAndText($input);
+		$this->writes->checkFields($input);
+		if (isset($input['population'])) {
+			$input['population'] = (int)$input['population'];
+		}
 		return [$id, $input, $current];
+	}
+
+	private function isSector(array $taxonomy, int $subcategoryId): bool {
+		$pair = $taxonomy[$subcategoryId] ?? null;
+		return OdsAssets::isSector($pair['category'] ?? null, $pair['subcategory'] ?? null);
 	}
 
 	private function matches(string $value, string $slug, string $label): bool {

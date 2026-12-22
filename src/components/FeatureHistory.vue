@@ -77,6 +77,8 @@ const FIELDS = {
 	overridden: 'Corrección local',
 	colour: 'Color',
 	limit: 'Límite',
+	population: 'Población inscrita',
+	populationDate: 'Población al',
 	// Derived, and in history because ADR-0008 says a reassignment must be
 	// visible like any other change. The value stored is a record's id;
 	// `format()` says the name through the same resolver the sidebar's derived

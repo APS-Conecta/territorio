@@ -117,6 +117,9 @@
 					<span class="territorio-detail__place-label">Límite:</span>
 					<span>{{ draft.limit }}</span>
 				</div>
+				<div v-if="isSector && people" class="territorio-detail__place-row">
+					<span>{{ people }}</span>
+				</div>
 			</div>
 		</div>
 
@@ -161,6 +164,18 @@
 				class="territorio-detail__field"
 				label="Límite"
 				helperText="Escribe las calles o hitos por donde pasa." />
+			<NcTextField
+				v-if="isSector"
+				v-model="draft.population"
+				class="territorio-detail__field"
+				label="Población inscrita"
+				inputmode="numeric" />
+			<NcTextField
+				v-if="isSector"
+				v-model="draft.populationDate"
+				class="territorio-detail__field"
+				type="date"
+				label="Al" />
 
 			<p v-if="size" class="territorio-detail__field territorio-detail__size">
 				{{ size }}
@@ -244,7 +259,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { nameOf as boundaryName } from '../boundaries.js'
-import { sizeLine } from '../measure.js'
+import { populationLine, sizeLine } from '../measure.js'
 import {
 	DEFAULT_SECTOR_COLOUR,
 	divisionsOf,
@@ -348,6 +363,10 @@ export default {
 		 */
 		isSector() {
 			return isSectorSubcategory(this.taxonomy, this.draft.subcategoryId)
+		},
+
+		people() {
+			return populationLine(this.draft.population, this.draft.populationDate)
 		},
 
 		isUnidadVecinal() {

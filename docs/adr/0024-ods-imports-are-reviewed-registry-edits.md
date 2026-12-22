@@ -12,11 +12,18 @@ recreating manually entered records, or merging places that happen to look alike
 
 ## Decision
 
-ODS exchanges point assets only. Each exported record carries its installation ID,
+ODS exchanges point assets and Sectors. Each exported record carries its installation ID,
 Feature ID and Revision. New records leave identity cells empty. Classification uses
 the current taxonomy; unknown values and incomplete coordinate pairs are visible row
 errors. Optional blank cells preserve stored values; the review offers explicit field
 clearing. No address lookup occurs.
+
+Sector rows sit in «Activos» with empty coordinate cells and two columns, «Población inscrita»
+and «Al». A Sector row only updates an existing Sector through its exported Feature ID, and
+never changes its geometry. A Sector row without an ID, one with coordinates, one that changes
+the Subcategory to or from Sector, a population or date on any other row and a negative
+population are visible row errors. Every other Route or Zone, Unidades Vecinales and Áreas
+personalizadas included, stays out of ODS (#320).
 
 Uploading produces a session-bound preview with no Registry writes. Staff select rows and
 review proposed changes. Imports have no duplicate step: a row updates a record only through
@@ -40,4 +47,4 @@ are advisory; server-side validation is authoritative across spreadsheet applica
 Staff must re-export stale rows and repeat preview after any concurrent Registry edit.
 This conservative conflict policy is deliberately simple for a clinic-sized inventory.
 One preview per session expires after thirty minutes. Large inventories are exported
-in selections of at most 5000 records; areas stay in map editing and GeoJSON exchange.
+in selections of at most 5000 records; shapes stay in map editing and GeoJSON exchange.

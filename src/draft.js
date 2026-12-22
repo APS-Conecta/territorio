@@ -51,6 +51,8 @@ export function blankDraft() {
 		notes: '',
 		sourceRef: '',
 		limit: '',
+		population: '',
+		populationDate: '',
 	}
 }
 
@@ -103,13 +105,15 @@ export function draftFrom(feature) {
 		notes: feature.notes ?? '',
 		sourceRef: feature.sourceRef ?? '',
 		limit: feature.limit ?? '',
+		population: feature.population ?? '',
+		populationDate: feature.populationDate ?? '',
 	}
 }
 
 /**
  * The draft as the wire wants it.
  *
- * The Sector-only limit rule and the drawn-shape-wins rule are the contract's
+ * The Sector-only limit and population rule and the drawn-shape-wins rule are the contract's
  * own: see the comments where each is applied.
  *
  * @param draft
@@ -122,16 +126,16 @@ export function payload(draft, taxonomy) {
 	// TypeError on the invocation line — a bare 400 no log at Warning
 	// level ever explains. The draft keeps its id; only the wire is silent.
 	// eslint-disable-next-line no-unused-vars -- omitting the key is the point
-	const { id, limit, ...record } = draft
+	const { id, limit, population, populationDate, ...record } = draft
 
 	return {
 		...record,
 		colour: draft.colour ?? '',
 		// Sent only for something that is a Sector RIGHT NOW, so a Sector
-		// re-classified as a colegio posts no Limit onto a record that cannot
-		// have one — `limit` is destructured out of `record` above precisely
-		// so this guard governs the only copy that travels.
-		...(isSectorSubcategory(taxonomy, draft.subcategoryId) ? { limit } : {}),
+		// re-classified as a colegio posts no Limit or population onto a record
+		// that cannot have one — they are destructured out of `record` above
+		// precisely so this guard governs the only copy that travels.
+		...(isSectorSubcategory(taxonomy, draft.subcategoryId) ? { limit, population, populationDate } : {}),
 		// A drawn shape wins over the coordinate fields, which the form does
 		// not even show for one.
 		geometry: draft.geometry ?? placeGeometry(draft),

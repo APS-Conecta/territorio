@@ -1,5 +1,6 @@
 import { intersectsArea } from './areaGeometry.js'
 import { countsFor, matches } from './filters.js'
+import { populationLine } from './measure.js'
 import { DIVISIONS_SLUG, indexSubcategories, treeOf } from './taxonomy.js'
 
 /** Analytics is a personal View of the complete Registry, never the map viewport. */
@@ -89,6 +90,7 @@ export function analysisSummary(inventory, features) {
 		sectors: inventory.sectors.map((sector) => ({
 			id: sector.id,
 			label: sector.name,
+			people: populationLine(sector.population, sector.populationDate),
 			total: features.filter((feature) => intersectsArea(feature.geometry, sector.geometry)).length,
 		})),
 	}

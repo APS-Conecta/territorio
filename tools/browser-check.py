@@ -2069,6 +2069,7 @@ def _draw(page, name, failures, colour, save_it):
 
 def a_sector_takes_its_limit_as_text(page, errors, failures):
     """#306: a Sector's form offers «Límite» as a text field and no picker.
+    #320: it takes the registered population and its date, which the card and Análisis show.
 
     A refused save keeps what was typed; the Registry, not the screen, says what was stored.
     """
@@ -2084,6 +2085,13 @@ def a_sector_takes_its_limit_as_text(page, errors, failures):
         if page.get_by_text(picker).count() > 0:
             failures.append(f"a new Sector's form still offers {picker!r} (#306)")
     field.fill(limit)
+    population = form_field(page, "Población inscrita")
+    counted_on = page.locator(SIDEBAR).get_by_label("Al", exact=True)
+    if not settles(page, lambda: population.count() > 0, timeout=5_000):
+        failures.append("a new Sector's form has no «Población inscrita» field (#320)")
+        return
+    population.fill("12430")
+    counted_on.fill("2026-08-31")
 
     refused = "Rechazado por la prueba."
     with refused_requests(
@@ -2099,6 +2107,9 @@ def a_sector_takes_its_limit_as_text(page, errors, failures):
             f"a refused save left «Límite» at {field.input_value()!r} (#306)"
         )
 
+    if (population.input_value(), counted_on.input_value()) != ("12430", "2026-08-31"):
+        failures.append("a refused save lost the population or its date (#320)")
+
     save(page, failures, "the hand-drawn Sector")
     if not settles(
         page, lambda: (registry_feature(page, name) or {}).get("limit") == limit
@@ -2109,6 +2120,24 @@ def a_sector_takes_its_limit_as_text(page, errors, failures):
         failures.append(
             f"the saved Sector's card does not show its Limit {limit!r} (#306)"
         )
+    stored = registry_feature(page, name) or {}
+    if (stored.get("population"), stored.get("populationDate")) != (
+        12430,
+        "2026-08-31",
+    ):
+        failures.append(
+            f"the Registry holds {name!r}'s population as {stored!r} (#320)"
+        )
+    people = "12.430 personas inscritas · al 31-08-2026"
+    if not settles(page, lambda: page.get_by_text(people).count() > 0, timeout=5_000):
+        failures.append(f"the saved Sector's card does not show {people!r} (#320)")
+
+    dismiss(page)
+    _pane(page, "Análisis")
+    bar = page.locator(".territorio-analisis__bar").filter(has_text=name)
+    if not settles(page, lambda: bar.filter(has_text=people).count() == 1):
+        failures.append(f"Análisis «Por sector» does not show {people!r} (#320)")
+    _pane(page, "Mapa")
 
     dismiss(page)
 

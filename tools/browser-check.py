@@ -3509,7 +3509,8 @@ def an_area_is_drawn_and_filed_as_a_sector(page, errors, failures):
 
 
 def a_cluster_click_while_drawing_is_a_point(page, failures):
-    """#319: while drawing, a click on a cluster bubble adds a point instead of zooming."""
+    """#319, #386: while drawing or measuring, a click on a cluster bubble adds a point
+    instead of zooming; afterwards it zooms."""
     names = [f"Racimo dibujado {RUN} {n}" for n in (1, 2)]
     hidden = hide_divisions(page)
     canvas = page.locator(".leaflet-container")
@@ -3519,13 +3520,19 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
         if not page.evaluate(LEAFLET_MAP_FINDER):
             failures.append("cluster: the check could not reach the page's Leaflet map")
             return
+        # Earlier scenarios leave their own zoom, and the spacing below depends on it.
+        page.evaluate("() => window.__territorioMap.setZoom(15, { animate: false })")
         start, spot = (MAP_CLEAR["x"] + 40, 460), (MAP_CLEAR["x"] + 200, 460)
         lat, lon = _lat_lng_at(page, spot)
         subcategory = registry_feature(page, f"Plaza del Navegador {RUN}")[
             "subcategoryId"
         ]
-        for name in names:
-            if store_a_place(page, name, subcategory, [lon, lat]) not in (200, 201):
+        # About 200 m apart: one bubble at zoom 15, two pins once the map zooms to them.
+        for name, east in zip(names, (0, 0.002)):
+            if store_a_place(page, name, subcategory, [lon + east, lat]) not in (
+                200,
+                201,
+            ):
                 failures.append(f"could not store {name!r}")
                 return
         box = canvas.bounding_box()
@@ -3543,6 +3550,37 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
             failures.append("two Places on one spot drew no cluster bubble")
             return
         zoom = page.evaluate("() => window.__territorioMap.getZoom()")
+        centre = page.evaluate(SCREEN_CENTRE)
+
+        def back():
+            page.evaluate(
+                "([centre, zoom]) => window.__territorioMap.setView(centre, zoom)",
+                [centre, zoom],
+            )
+
+        measure = page.locator(".territorio-measure")
+        measure.get_by_role("button", name="Medir", exact=True).click()
+        canvas.click(position={"x": start[0], "y": start[1]})
+        page.mouse.click(*bubble())
+        measured = measure.locator(".territorio-measure__line")
+        if not settles(page, lambda: "Distancia: " in measured.inner_text()):
+            failures.append(
+                f"a click on a cluster during «Medir» added no point: {measured.inner_text()!r}"
+            )
+        else:
+            points = page.evaluate(
+                "() => window.__territorioMap.pm.Draw.Measure._layer.getLatLngs().length"
+            )
+            if points != 2:
+                failures.append(f"«Medir» holds {points} points after two clicks")
+        if page.evaluate("() => window.__territorioMap.getZoom()") != zoom:
+            failures.append("a click on a cluster during «Medir» zoomed the map")
+        measure.get_by_role("button", name="Cancelar", exact=True).click()
+        # A red run above may have zoomed: the drawing steps need the bubble where it was.
+        back()
+        if not settles(page, bubble):
+            failures.append("the cluster bubble did not come back after «Medir»")
+            return
         start_drawing(page, "Línea")
         canvas.click(position={"x": start[0], "y": start[1]})
         page.mouse.click(*bubble())
@@ -3552,6 +3590,17 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
             )
         if page.evaluate("() => window.__territorioMap.getZoom()") != zoom:
             failures.append("a click on a cluster while drawing zoomed the map")
+        draw_button(page, "Cancelar").click()
+        if not settles(page, lambda: not drawing(page) and bubble()):
+            failures.append("the cluster bubble did not come back after drawing")
+            return
+        page.mouse.click(*bubble())
+        if not settles(
+            page,
+            lambda: page.evaluate("() => window.__territorioMap.getZoom()") > zoom,
+        ):
+            failures.append("a click on a cluster after drawing did not zoom the map")
+        back()
     finally:
         if drawing(page):
             draw_button(page, "Cancelar").click()

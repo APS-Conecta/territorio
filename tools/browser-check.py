@@ -5701,10 +5701,11 @@ def _narrows_the_tabla_alone(page, failures, typed, before):
 def _folded(value):
     """Lower-cased and stripped of accents, exactly as `filters.js` folds.
 
-    The Tabla sorts with `localeCompare(…, { sensitivity: 'base' })`, which is
-    the same rule: case and accent are not letters. Written out here rather than
-    reached for through a locale, because the names this run makes are the ones
-    being ordered and this says in four lines what is being claimed about them.
+    The Tabla sorts with aps-common's `compareText`, which ignores case and accent
+    too but keeps «ñ» its own letter and reads digits as numbers, so a name with
+    either can sort differently here. Written out rather than reached for through
+    a locale, because the names this run makes are the ones being ordered and
+    this says in four lines what is being claimed about them.
     """
     return "".join(
         character

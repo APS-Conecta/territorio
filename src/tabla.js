@@ -17,6 +17,7 @@
  * `.vue` file has the browser gate as its only proof.
  */
 
+import { compareText } from './aps/filters.js'
 import { nameOf } from './boundaries.js'
 
 /**
@@ -115,25 +116,15 @@ export function rowsFor(features, subcategories, boundaries) {
 }
 
 /**
- * One collation built once rather than a fresh one per comparison: a comuna is
- * hundreds of rows by eleven columns and every settled change re-sorts, so the
- * module builds the rule itself and `sortRows` only calls it.
- */
-const ES_COLLATOR = new Intl.Collator('es', { numeric: true, sensitivity: 'base' })
-
-/**
  * The rows in the order a clicked header asks for.
  *
  * Pure and returning a new array: the component re-derives this from the
  * filtered prop on every change, and sorting the prop's own array in place would
  * reorder the set the map and Análisis read.
  *
- * Spanish collation rather than `<`, through `ES_COLLATOR` rather than a
- * `localeCompare` call per comparison: «Ñuñoa» sorts after «Norte» only under
- * Spanish collation, `numeric` is what puts "Sector 2" before "Sector 10"
- * — a clinic names its sectores "words, numbers or colours" (CONTEXT.md) — and
- * `sensitivity: 'base'` is the same accent- and case-blindness the search
- * already folds for, so the two agree about what is "the same letter".
+ * aps-common's `compareText` rather than `<`: «Ñuñoa» sorts after «Norte»,
+ * "Sector 2" before "Sector 10" (a clinic names its sectores "words, numbers or
+ * colours", CONTEXT.md), accents and case ignored.
  *
  * @param {Array} rows what `rowsFor()` built
  * @param {string} key which column's cell to compare
@@ -163,6 +154,6 @@ export function sortRows(rows, key, ascending) {
 			return -1
 		}
 
-		return direction * ES_COLLATOR.compare(left, right)
+		return direction * compareText(left, right)
 	})
 }

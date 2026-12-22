@@ -188,7 +188,7 @@
 				<legend>Ubicación</legend>
 				<p class="territorio-detail__hint">
 					Haz clic en el mapa para colocar el pin. Las coordenadas se guardan automáticamente.
-					Un registro sin coordenadas es válido: aparece en la lista y no en el mapa.
+					Un registro sin coordenadas es válido: lo encuentras en el buscador y en «Tabla», no en el mapa.
 				</p>
 				<!-- The coordinate's one status line: a GPS-dropped Place says where its
 				     coordinate came from, in place of the map-click line it never got (#325). -->

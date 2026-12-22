@@ -5,7 +5,8 @@
  * The sizes the map and the record show: the one line «Medir» shows (#322), the
  * running distance while the map is clicked and the area once the ring is
  * closed, and a Route's length or a Zone's surface while drawing and once drawn
- * (#319). Measured in the browser only; nothing here reaches the server.
+ * (#319). Measured in the browser only; nothing here reaches the server. Also a
+ * Sector population, as its record and Análisis say it (#320).
  */
 
 import area from '@turf/area'
@@ -76,4 +77,21 @@ export function measureLine(measured) {
 		return line
 	}
 	return `${line} · Área: ${surface(measured)}`
+}
+
+/**
+ * A Sector population as one line, «12.430 personas inscritas · al 31-08-2026», or
+ * '' where no count is recorded (#320).
+ *
+ * @param {number|string|null|undefined} population the registered people
+ * @param {string|null|undefined} date the count's date, AAAA-MM-DD
+ * @return {string}
+ */
+export function populationLine(population, date) {
+	if (population === null || population === undefined || population === '') {
+		return ''
+	}
+	const count = Number(population)
+	const people = `${number.format(count)} ${count === 1 ? 'persona inscrita' : 'personas inscritas'}`
+	return date ? `${people} · al ${date.split('-').reverse().join('-')}` : people
 }

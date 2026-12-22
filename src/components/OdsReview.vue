@@ -74,7 +74,7 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import { decisionsForPreview } from '../odsReview.js'
 
-const LABELS = { name: 'Nombre', subcategoryId: 'Clasificación', geometry: 'Coordenadas', address: 'Dirección', phone: 'Teléfono', email: 'Correo', contactPerson: 'Persona de contacto', contactRole: 'Cargo', openingHours: 'Horario', notes: 'Notas', sourceRef: 'Fuente', locationQuality: 'Ubicación' }
+const LABELS = { name: 'Nombre', subcategoryId: 'Clasificación', geometry: 'Coordenadas', address: 'Dirección', phone: 'Teléfono', email: 'Correo', contactPerson: 'Persona de contacto', contactRole: 'Cargo', openingHours: 'Horario', notes: 'Notas', sourceRef: 'Fuente', locationQuality: 'Ubicación', population: 'Población inscrita', populationDate: 'Al' }
 
 export default {
 	name: 'OdsReview',

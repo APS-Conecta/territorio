@@ -16,9 +16,15 @@ final class OdsAssets {
 		'phone' => 'Teléfono', 'email' => 'Correo', 'contactPerson' => 'Persona de contacto',
 		'contactRole' => 'Cargo', 'openingHours' => 'Horario', 'notes' => 'Notas',
 		'sourceRef' => 'Fuente', 'locationQuality' => 'Ubicación',
+		'population' => 'Población inscrita', 'populationDate' => 'Al',
 	];
-	public const OPTIONAL = ['address', 'phone', 'email', 'contactPerson', 'contactRole', 'openingHours', 'notes', 'sourceRef'];
+	public const OPTIONAL = ['address', 'phone', 'email', 'contactPerson', 'contactRole', 'openingHours', 'notes', 'sourceRef', 'population', 'populationDate'];
 	private const CONTACTS = ['phone', 'email', 'contactPerson', 'contactRole'];
+
+	/** The one rule of which classification is a Sector. */
+	public static function isSector(?string $category, ?string $subcategory): bool {
+		return $category === 'division_territorial' && $subcategory === 'sector';
+	}
 
 	/** @param list<array<string,mixed>> $rows @param array<int,array<string,mixed>> $taxonomy */
 	public static function write(array $rows, array $taxonomy, bool $contacts): string {
@@ -27,9 +33,15 @@ final class OdsAssets {
 		}
 		$table = [array_values(self::COLUMNS)];
 		foreach ($rows as $row) {
-			$point = $row['geometry']['coordinates'] ?? null;
+			// A Sector's row carries no coordinates: ODS never changes its geometry.
+			// Only a Sector's row carries population cells: an import refuses them on any other.
+			$sector = self::isSector($row['categorySlug'] ?? null, $row['subcategorySlug'] ?? null);
+			$point = !$sector && ($row['geometry']['type'] ?? null) === 'Point' ? $row['geometry']['coordinates'] : null;
 			$values = $row + ['category' => $row['categorySlug'] ?? '', 'subcategory' => $row['subcategorySlug'] ?? '',
 				'lat' => $point[1] ?? '', 'lon' => $point[0] ?? ''];
+			if (!$sector) {
+				$values['population'] = $values['populationDate'] = '';
+			}
 			$table[] = array_map(static fn (string $key): string => !$contacts && in_array($key, self::CONTACTS, true)
 				? '' : (string)($values[$key] ?? ''), array_keys(self::COLUMNS));
 		}
@@ -50,7 +62,8 @@ final class OdsAssets {
 			'Activos' => $table,
 			'Instrucciones' => [
 				['Plantilla de activos comunitarios'],
-				['Una fila por activo puntual. Hasta 5000 activos por archivo. Las áreas se dibujan en el mapa.'],
+				['Una fila por activo puntual o Sector exportado. Hasta 5000 por archivo. Las áreas se dibujan en el mapa.'],
+				['Un Sector se actualiza con su ID, sin Latitud ni Longitud. Población inscrita y Al (AAAA-MM-DD) son solo suyos.'],
 				['Nombre, Categoría y Subcategoría son obligatorios. Usa los códigos o nombres de la hoja Clasificación.'],
 				['Conserva ID y Revisión al actualizar. Para un activo nuevo, deja ambas celdas vacías.'],
 				['Latitud y Longitud son opcionales, pero deben completarse juntas. No se busca una ubicación desde la dirección.'],

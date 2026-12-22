@@ -169,10 +169,11 @@
 					alignment="start"
 					wide
 					:pressed="String(filter.areaId) === String(sector.id)"
-					:aria-label="`${sector.label}: ${sector.total} activos. Filtrar sector`"
+					:aria-label="[`${sector.label}: ${sector.total} activos`, sector.people, 'Filtrar sector'].filter(Boolean).join('. ')"
 					@click="update('areaId', String(sector.id))">
 					<span class="territorio-analisis__bar-body">
 						<span class="territorio-analisis__bar-label">{{ sector.label }}</span><strong>{{ sector.total }}</strong>
+						<small v-if="sector.people" class="territorio-analisis__people">{{ sector.people }}</small>
 						<span class="territorio-analisis__track" aria-hidden="true"><span :style="{ width: width(sector.total, sectorMax) }" /></span>
 					</span>
 				</NcButton>
@@ -340,6 +341,7 @@ export default {
 .territorio-analisis__chart .territorio-analisis__bar { margin-bottom: 6px; }
 .territorio-analisis__bar-body { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; }
 .territorio-analisis__bar-label { overflow-wrap: anywhere; }
+.territorio-analisis__people { grid-column: 1 / -1; color: var(--color-text-maxcontrast); }
 .territorio-analisis__bar strong { font-variant-numeric: tabular-nums; }
 .territorio-analisis__track { grid-column: 1 / -1; display: block; height: 8px; background: var(--color-background-dark); border-radius: 4px; overflow: hidden; }
 .territorio-analisis__track > span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary-element); }

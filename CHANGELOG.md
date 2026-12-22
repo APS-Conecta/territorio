@@ -13,6 +13,9 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
   to the Boundary features in view, drawn faintly meanwhile, and a click on a cluster adds a point. «Terminar»
   opens the form with any Subcategoría, Sector and Área personalizada among them for an Área; in
   «Editar», drag a midpoint to add a point and click a point to remove it (#319).
+- A Sector records its registered population: its form takes «Población inscrita» and «Al», its
+  details and Análisis «Por sector» show «12.430 personas inscritas · al 31-08-2026», ODS export
+  and import carry both, Sector rows included, and the GeoJSON and CSV exports carry them (#320).
 
 ### Removed
 

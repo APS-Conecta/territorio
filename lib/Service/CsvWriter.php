@@ -35,6 +35,8 @@ class CsvWriter {
 		'Notas' => 'notes',
 		'Fuente' => 'sourceRef',
 		'Límite' => 'limit',
+		'Población inscrita' => 'population',
+		'Al' => 'populationDate',
 		'Ubicación' => 'locationQuality',
 	];
 

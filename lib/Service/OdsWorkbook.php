@@ -199,6 +199,10 @@ final class OdsWorkbook {
 			if ($cell->getAttributeNS(self::OFFICE, 'value-type') === 'float') {
 				$value = $cell->getAttributeNS(self::OFFICE, 'value');
 			}
+			// A typed date shows in the spreadsheet's own format; its value is AAAA-MM-DD.
+			if ($cell->getAttributeNS(self::OFFICE, 'value-type') === 'date') {
+				$value = substr($cell->getAttributeNS(self::OFFICE, 'date-value'), 0, 10);
+			}
 			$repeat = max(1, (int)$cell->getAttributeNS(self::TABLE, 'number-columns-repeated'));
 			if ($value === '') {
 				$blanks += $repeat;

@@ -95,8 +95,9 @@ class ExportService {
 
 		if ($format === 'ods') {
 			foreach ($rows as $row) {
-				if (($row['geometry']['type'] ?? 'Point') !== 'Point' || $row['categorySlug'] === 'division_territorial') {
-					throw new InvalidFeatureException('ODS admite solo activos puntuales. Filtra por Lugares antes de exportar; usa GeoJSON para áreas.');
+				$sector = OdsAssets::isSector($row['categorySlug'], $row['subcategorySlug']);
+				if (!$sector && (($row['geometry']['type'] ?? 'Point') !== 'Point' || $row['categorySlug'] === 'division_territorial')) {
+					throw new InvalidFeatureException('ODS admite solo Lugares y Sectores. Filtra antes de exportar; usa GeoJSON para las demás áreas.');
 				}
 			}
 		}
@@ -225,6 +226,8 @@ class ExportService {
 			// published and only an import writes it (ADR-0003, #28).
 			'official' => $feature->getOfficial(),
 			'limit' => $feature->getBoundaryLimit(),
+			'population' => $feature->getPopulation(),
+			'populationDate' => $feature->getPopulationDate(),
 		];
 	}
 

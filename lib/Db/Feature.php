@@ -70,6 +70,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setOverridden(bool $overridden)
  * @method ?string getBoundaryLimit()
  * @method void setBoundaryLimit(?string $boundaryLimit)
+ * @method ?int getPopulation()
+ * @method void setPopulation(?int $population)
+ * @method ?string getPopulationDate()
+ * @method void setPopulationDate(?string $populationDate)
  */
 class Feature extends Entity {
 	/**
@@ -121,6 +125,9 @@ class Feature extends Entity {
 	protected $overridden = false;
 	// What a Sector runs along, as the team says it (#306). Null when nobody typed one.
 	protected $boundaryLimit = null;
+	// A Sector population (#320): the registered people and the AAAA-MM-DD of that count.
+	protected $population = null;
+	protected $populationDate = null;
 
 	public function __construct() {
 		$this->addType('subcategoryId', 'integer');
@@ -134,6 +141,7 @@ class Feature extends Entity {
 		$this->addType('minLon', 'float');
 		$this->addType('maxLat', 'float');
 		$this->addType('maxLon', 'float');
+		$this->addType('population', 'integer');
 	}
 
 	/**
@@ -210,6 +218,8 @@ class Feature extends Entity {
 			// two stay comparable and the override can be undone.
 			'overridden' => (bool)$this->getOverridden(),
 			'limit' => $this->getBoundaryLimit(),
+			'population' => $this->getPopulation(),
+			'populationDate' => $this->getPopulationDate(),
 			'official' => $this->getOfficial() === null
 				? null
 				: json_decode($this->getOfficial(), true),
@@ -247,6 +257,8 @@ class Feature extends Entity {
 			// about the territory, and "quién cambió el límite" is exactly the kind
 			// of question history exists to answer (issue #15).
 			'limit' => $this->getBoundaryLimit(),
+			'population' => $this->getPopulation(),
+			'populationDate' => $this->getPopulationDate(),
 			// In history on purpose. ADR-0008: "Redrawing a Sector reassigns every
 			// Place inside it. That is the point, and it must be visible in history
 			// like any other change."

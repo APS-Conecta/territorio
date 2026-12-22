@@ -45,6 +45,8 @@ class GeoJsonWriter {
 		'notes' => 'notes',
 		// A Sector's Limit, in words. Not read back on import.
 		'limit' => 'limite',
+		'population' => 'population',
+		'populationDate' => 'population_date',
 	];
 
 	/**

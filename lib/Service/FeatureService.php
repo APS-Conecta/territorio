@@ -37,6 +37,9 @@ class FeatureService {
 	/** The record name's column width (VARCHAR 255, Version000200). */
 	private const NAME_LENGTH = 255;
 
+	/** The largest Sector population a save takes (#320); it fits the INTEGER column. */
+	private const MAX_POPULATION = 999999999;
+
 	/**
 	 * Optional free-text columns, all handled identically: trim, blank becomes
 	 * null — and a value the column cannot store is refused with the app's own
@@ -460,18 +463,22 @@ class FeatureService {
 	}
 
 	/**
-	 * The write door's own name and text checks, on a record nobody keeps: the
-	 * import's pre-check comes in here (#203), so a file is refused with the
-	 * sentence a save would give before any of its rows is written, and the
-	 * caps and sentences stay in this class. Writes and persists nothing.
+	 * The write door's own checks of the name, the text fields and the Sector
+	 * population, on a record nobody keeps: the import's pre-check comes in here
+	 * (#203), so a file is refused with the sentence a save would give before any
+	 * of its rows is written, and the caps and sentences stay in this class.
+	 * Writes and persists nothing.
 	 *
 	 * @param array<string, mixed> $input
 	 * @throws InvalidFeatureException
 	 */
-	public function checkNameAndText(array $input): void {
+	public function checkFields(array $input): void {
 		$scratch = new Feature();
 		$this->applyName($scratch, $input);
 		$this->applyText($scratch, $input);
+		// Which Subcategory decides whether a population is allowed at all.
+		$scratch->setSubcategoryId((int)($input['subcategoryId'] ?? 0));
+		$this->applyPopulation($scratch, $input);
 	}
 
 	/** Import-only: says which Dataset this record belongs to and what the
@@ -492,6 +499,7 @@ class FeatureService {
 		$this->applySubcategory($feature, $input);
 		$this->applyText($feature, $input);
 		$this->applyColour($feature, $input);
+		$this->applyPopulation($feature, $input);
 
 		$this->applyGeometry($feature, $input, $whole);
 		$this->applyQuality($feature, $input);
@@ -583,6 +591,39 @@ class FeatureService {
 				self::refuseOverLong($value, $label, $cap);
 			}
 			$feature->$setter($value === '' ? null : $value);
+		}
+	}
+
+	/**
+	 * A Sector population and its date (#320), taken only by a Sector. Omitted
+	 * keeps what is stored and empty clears it, so a record reclassified from
+	 * Sector keeps its figures, as it keeps its Limit.
+	 */
+	private function applyPopulation(Feature $feature, array $input): void {
+		if (array_key_exists('population', $input)) {
+			$value = self::text($input['population']);
+			if ($value !== '' && (!ctype_digit($value) || (int)$value > self::MAX_POPULATION)) {
+				throw new InvalidFeatureException(sprintf(
+					'Escribe la población inscrita como un número entero de 0 a %d.', self::MAX_POPULATION,
+				));
+			}
+			$this->refuseOffSector($feature, $value);
+			$feature->setPopulation($value === '' ? null : (int)$value);
+		}
+		if (array_key_exists('populationDate', $input)) {
+			$value = self::text($input['populationDate']);
+			if ($value !== '' && (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $part) !== 1
+				|| !checkdate((int)$part[2], (int)$part[3], (int)$part[1]))) {
+				throw new InvalidFeatureException('Escribe la fecha de la población como AAAA-MM-DD.');
+			}
+			$this->refuseOffSector($feature, $value);
+			$feature->setPopulationDate($value === '' ? null : $value);
+		}
+	}
+
+	private function refuseOffSector(Feature $feature, string $value): void {
+		if ($value !== '' && $this->assignments->divisionOf($feature) !== 'sector') {
+			throw new InvalidFeatureException('Quita la población inscrita y su fecha: solo un Sector las tiene.');
 		}
 	}
 

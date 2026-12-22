@@ -50,7 +50,7 @@
 				Notas, Fuente y Ubicación; las demás se ignoran.
 				<strong>El CSV que exporta esta aplicación no vuelve a entrar</strong>: es
 				para leer, ordenar e imprimir. Para volver a importar lo que salió de aquí,
-				exporta ODS para activos puntuales o GeoJSON para otras geometrías.
+				exporta ODS para Lugares y Sectores o GeoJSON para otras geometrías.
 			</NcNoteCard>
 
 			<NcButton :disabled="working" @click="downloadTemplate">

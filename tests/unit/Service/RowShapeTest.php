@@ -74,14 +74,15 @@ final class RowShapeTest extends TestCase {
 
 	public function testTheReaderSharesEveryKeySomeWriterMaps(): void {
 		// The mirror of the pin above: a writer key that is NOT part of the
-		// shared core is one of the six known extras — categorySlug,
+		// shared core is one of the eight known extras — categorySlug,
 		// subcategorySlug, categoryLabel, sectorName and unidadVecinalName
-		// (DB-fed writer input, not reader rows — Phase 2's seam note) and limit
-		// (the export's sentence, deliberately not read back on import). A
-		// SEVENTH extra is a new role someone introduced silently, and this
+		// (DB-fed writer input, not reader rows — Phase 2's seam note), limit
+		// (the export's sentence), population and populationDate (#320), all
+		// three deliberately not read back on import. A
+		// NINTH extra is a new role someone introduced silently, and this
 		// fails until it is either shared or named here.
 		$knownExtras = ['categorySlug', 'subcategorySlug', 'categoryLabel',
-			'sectorName', 'unidadVecinalName', 'limit'];
+			'sectorName', 'unidadVecinalName', 'limit', 'population', 'populationDate'];
 
 		foreach (array_diff($this->writerKeys(), self::SHARED) as $key) {
 			self::assertContains($key, $knownExtras, sprintf(

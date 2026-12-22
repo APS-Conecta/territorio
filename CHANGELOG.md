@@ -5,6 +5,20 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ## [Unreleased]
 
+### Added
+
+- «Línea» and «Área» in «Agregar ▾» draw a Route or a Zone point by point, with a hint bar that
+  offers «Deshacer último punto», «Terminar» and «Cancelar», and shows the length or the surface in
+  m or km and m² or ha, which the record's form shows too. Points snap to other Routes and Zones and
+  to the Boundary features in view, drawn faintly meanwhile, and a click on a cluster adds a point. «Terminar»
+  opens the form with any Subcategoría, Sector and Área personalizada among them for an Área; in
+  «Editar», drag a midpoint to add a point and click a point to remove it (#319).
+
+### Removed
+
+- The «Dibujar Sector» button and its «Dibujar área personalizada» option, with the label that
+  called both a Sector: «Agregar ▾» → «Área» draws either (#319).
+
 ## [0.83.0] — 2026-12-19
 
 ### Added

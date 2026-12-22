@@ -145,14 +145,6 @@ export function sectorSubcategoryId(taxonomy) {
  * record filed under nothing a Sector.
  *
  * @param taxonomy
- */
-export function customAreaSubcategoryId(taxonomy) {
-	return divisionsOf(taxonomy).find((division) => division.slug === CUSTOM_AREA_SLUG)?.id ?? null
-}
-
-/**
- *
- * @param taxonomy
  * @param subcategoryId
  */
 export function isSectorSubcategory(taxonomy, subcategoryId) {
@@ -257,8 +249,8 @@ export function colourOf(feature, subcategories) {
 
 	// A territorial division never falls back to its Category's colour: see
 	// categoryColour() for why `#334155` reaches no surface. A Sector nobody
-	// tinted reads neutral, which is what App.vue already writes onto a new one,
-	// and a Unidad Vecinal has no fill for it to reach at all (#21).
+	// tinted reads neutral, and a Unidad Vecinal has no fill for it to reach at
+	// all (#21).
 	if (subcategory !== undefined && subcategory.categorySlug === DIVISIONS_SLUG) {
 		return feature.colour ?? DEFAULT_SECTOR_COLOUR
 	}

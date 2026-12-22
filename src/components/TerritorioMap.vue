@@ -59,7 +59,9 @@
 
 <script>
 import { mdiClose } from '@mdi/js'
+import axios from '@nextcloud/axios'
 import { loadState } from '@nextcloud/initial-state'
+import { generateUrl } from '@nextcloud/router'
 import { useIsSmallMobile } from '@nextcloud/vue/composables/useIsMobile'
 import L from 'leaflet'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -67,6 +69,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import LocateControl from './LocateControl.vue'
 import { makeOperable } from '../a11y.js'
+import { safeError } from '../api.js'
 import { addBasemap, OSM_ATTRIBUTION } from '../basemap.js'
 import { initialView } from '../extent.js'
 import { glyphFor } from '../glyphs.js'
@@ -135,11 +138,13 @@ export default {
 		// mode a click belongs to the map — including on top of a Sector or a Unidad
 		// Vecinal, which otherwise swallow the click to open their pin card.
 		mode: { type: String, default: null },
+		// The Geoman tool 'drawing' arms: 'Line' draws a Route, 'Polygon' a Zone (#319).
+		drawTool: { type: String, default: 'Line' },
 		// The Place whose pin drags, for «Mover» (#317); every other pin pans the map.
 		movingId: { type: Number, default: null },
 	},
 
-	emits: ['mapClick', 'draw', 'reshape', 'drawModeChange', 'measure', 'extent', 'move'],
+	emits: ['mapClick', 'draw', 'reshape', 'measure', 'extent', 'move'],
 
 	setup() {
 		// A phone (#324): below Nextcloud's small-mobile breakpoint.
@@ -197,6 +202,11 @@ export default {
 			return indexSubcategories(this.taxonomy)
 		},
 
+		/** The Geoman tool armed by the 'drawing' mode, or null outside it. */
+		drawing() {
+			return this.mode === 'drawing' ? this.drawTool : null
+		},
+
 		/** The drafted record's Subcategory slug; null for a new drawing. */
 		draftSlug() {
 			return this.subcategories.get(this.draftSubcategoryId)?.slug ?? null
@@ -219,6 +229,23 @@ export default {
 	},
 
 	watch: {
+		// The tool to draw with while 'drawing', else null. While drawing, the Boundary features in
+		// view show as snap targets, and a cluster takes a point instead of zooming (#319).
+		drawing(now, before) {
+			if (before !== null) {
+				this.map.pm.Draw[before].disable()
+			}
+			const drawing = now !== null
+			this.markers.options.zoomToBoundsOnClick = !drawing
+			this.markers.options.spiderfyOnMaxZoom = !drawing
+			if (drawing) {
+				this.armDraw()
+				this.drawBoundaryFeatures()
+			} else {
+				this.removeBoundaryFeatures()
+			}
+		},
+
 		// Across the breakpoint the card's content would stay where the old width shows it.
 		phone() {
 			this.closeCard()
@@ -336,6 +363,9 @@ export default {
 		this.draftLayer = null
 		this.draftPinLayer = null
 		this.measuredLayer = null
+		this.boundaryLayer = null
+		// Counts the reads of Boundary features, so that a late answer is dropped.
+		this.boundaryReads = 0
 		this.resizeObserver = null
 		this.basemap = null
 		// The pin card's popup and the element the template teleports its content into.
@@ -414,6 +444,12 @@ export default {
 			iconCreateFunction: (cluster) => this.clusterIconFor(cluster),
 		})
 		this.map.addLayer(this.markers)
+		this.markers.on('clusterclick', ({ latlng }) => {
+			if (this.drawing !== null) {
+				// A marker's click never reaches the map, where Geoman listens for the next point.
+				this.map.fire('click', { latlng })
+			}
+		})
 		this.outlines = L.featureGroup()
 		this.map.addLayer(this.outlines)
 
@@ -430,6 +466,11 @@ export default {
 		// Every pan and zoom after the opening is this user's last extent.
 		this.map.on('moveend', () => keepLastExtent(this.map))
 		this.map.on('moveend', () => this.emitExtent())
+		this.map.on('moveend', () => {
+			if (this.drawing !== null) {
+				this.drawBoundaryFeatures()
+			}
+		})
 		this.emitExtent()
 		this.updateGroundLabels()
 
@@ -718,7 +759,7 @@ export default {
 		/**
 		 * Turn on drawing and snapping.
 		 *
-		 * Only the polygon tool is offered. Geoman brings a whole toolbar —
+		 * Only the line and polygon tools are offered. Geoman brings a whole toolbar —
 		 * circles, rectangles, cut, rotate — and every one of those is a shape the
 		 * Registry has no meaning for. Deleting is off too: retiring is how a record
 		 * leaves the map (ADR-0005), and a rubbish-bin button beside it would be a
@@ -735,26 +776,15 @@ export default {
 				snapDistance: 20,
 				allowSelfIntersection: false,
 			})
-			// No Geoman toolbar: it offered one button, Polygon, beside
-			// DrawSectorButton, which arms the same tool through toggleDrawPolygon().
-			// Drawing, snapping and reshaping are the map's own and need no toolbar.
+			// No Geoman toolbar: «Agregar ▾» and «Medir» arm the tools they need.
 
 			// Geoman's own layer is dropped and the shape comes back as the draft
 			// layer, drawn from the geometry the parent now holds. One round trip
 			// instead of two layers to keep in step — and if the parent refuses the
 			// draft, nothing is left stranded on the map.
 			this.map.pm.Draw.createNewDrawInstance(MEASURE, 'Polygon')
-			this.map.on('pm:drawstart', ({ shape, workingLayer }) => {
-				if (shape === MEASURE) {
-					workingLayer.on('pm:vertexadded', () => this.$emit('measure', workingLayer.toGeoJSON()))
-					return
-				}
-				this.$emit('drawModeChange', true)
-			})
-			this.map.on('pm:drawend', ({ shape }) => {
-				if (shape !== MEASURE) {
-					this.$emit('drawModeChange', false)
-				}
+			this.map.on('pm:drawstart', ({ workingLayer }) => {
+				workingLayer.on('pm:vertexadded pm:vertexremoved', () => this.$emit('measure', workingLayer.toGeoJSON()))
 			})
 			this.map.on('pm:create', ({ shape, layer }) => {
 				// The closed ring stays on the map until measuring ends.
@@ -767,6 +797,57 @@ export default {
 				layer.remove()
 				this.$emit('draw', geometry)
 			})
+		},
+
+		/** Start a drawing, or start it over with no points. */
+		armDraw() {
+			this.$emit('measure', null)
+			this.map.pm.enableDraw(this.drawTool)
+		},
+
+		/** The hint bar's «Deshacer último punto». */
+		undoPoint() {
+			const draw = this.map.pm.Draw[this.drawTool]
+			// Geoman ends the drawing when its first point goes: start it over instead.
+			if (draw._layer.getLatLngs().length <= 1) {
+				draw.disable()
+				this.armDraw()
+				return
+			}
+			draw._removeLastVertex()
+		},
+
+		/** The hint bar's «Terminar»: Geoman answers with `pm:create`. */
+		finishDrawing() {
+			this.map.pm.Draw[this.drawTool]._finishShape()
+		},
+
+		/** The Boundary features in view, faint and unclickable, for Geoman to snap to (#319). */
+		async drawBoundaryFeatures() {
+			const asked = ++this.boundaryReads
+			const view = this.map.getBounds()
+			try {
+				const { data } = await axios.get(generateUrl('/apps/territorio/boundaries'), {
+					params: { south: view.getSouth(), west: view.getWest(), north: view.getNorth(), east: view.getEast() },
+				})
+				if (asked !== this.boundaryReads) {
+					return
+				}
+				this.boundaryLayer?.remove()
+				this.boundaryLayer = L.geoJSON(data.features.map(({ geometry }) => geometry), {
+					style: { className: 'territorio-map__boundary', weight: 2 },
+					interactive: false,
+				}).addTo(this.map)
+			} catch (exception) {
+				// Drawing works without them: only the snapping to Boundary features is missing.
+				safeError('could not load the Boundary features', exception)
+			}
+		},
+
+		removeBoundaryFeatures() {
+			this.boundaryReads++
+			this.boundaryLayer?.remove()
+			this.boundaryLayer = null
 		},
 
 		/**
@@ -840,7 +921,15 @@ export default {
 			// Never for an opened Unidad Vecinal: it has no «Editar» (#316), as the
 			// clinic only reads it (CONTEXT.md).
 			if (this.draftEditable) {
-				layer.pm.enable({ allowSelfIntersection: false })
+				// A dragged midpoint adds a vertex and a clicked vertex goes (#319), never below the
+				// fewest a Route or a Zone needs.
+				layer.pm.enable({
+					allowSelfIntersection: false,
+					removeVertexOn: 'click',
+					removeLayerBelowMinVertexCount: false,
+					// The click a dragged midpoint ends with is not a click on the point it became.
+					removeVertexValidation: ({ marker }) => !marker._dragging,
+				})
 				// pm:edit covers a dragged vertex, pm:update the end of a move.
 				layer.on('pm:edit pm:update', () => this.report(layer))
 			}
@@ -936,6 +1025,9 @@ export default {
 		 * @param cluster
 		 */
 		clusterIconFor(cluster) {
+			// Like a pin: a drawn point never snaps to a bubble.
+			cluster.options.snapIgnore = true
+
 			// Read straight off the marker, with no fallback: `drawMarkers` is the
 			// only thing that adds a marker to this group and it hangs `territorio`
 			// on every one, so a marker without it is a state this component owns
@@ -1006,30 +1098,16 @@ export default {
 				duration: 0.8,
 			})
 		},
-
-		/**
-		 * Arm or disarm Geoman polygon drawing programmatically (from DrawSectorButton).
-		 */
-		toggleDrawPolygon() {
-			if (!this.map || !this.map.pm) {
-				return
-			}
-			// The Polygon tool alone, not any draw: during «Medir» this enables it, and Geoman ends the measure.
-			if (this.map.pm.Draw.Polygon.enabled()) {
-				this.map.pm.disableDraw()
-			} else {
-				this.map.pm.enableDraw('Polygon', {
-					snappable: true,
-					snapDistance: 20,
-					allowSelfIntersection: false,
-				})
-			}
-		},
 	},
 }
 </script>
 
 <style scoped lang="scss">
+.territorio-map__canvas :deep(.territorio-map__boundary) {
+	stroke: var(--color-text-maxcontrast);
+	stroke-opacity: 0.6;
+}
+
 .territorio-map {
 	position: relative;
 	display: flex;

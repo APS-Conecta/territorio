@@ -60,6 +60,9 @@
 			<h2 class="territorio-detail__place-title">
 				{{ draft.name }}
 			</h2>
+			<p v-if="size" class="territorio-detail__size">
+				{{ size }}
+			</p>
 
 			<div v-if="!isDivision" class="territorio-detail__place-chips">
 				<span v-if="sectorName" class="territorio-detail__place-chip">Sector: {{ sectorName }}</span>
@@ -121,7 +124,7 @@
 		<template v-if="editing || draft.id === null">
 			<!-- Subcategoría first, then Nombre and Dirección (#315). -->
 			<NcSelect
-				v-if="!isDivision"
+				v-if="!isDivision || isNewArea"
 				v-model="subcategory"
 				class="territorio-detail__field"
 				inputLabel="Subcategoría"
@@ -159,8 +162,11 @@
 				label="Límite"
 				helperText="Escribe las calles o hitos por donde pasa." />
 
+			<p v-if="size" class="territorio-detail__field territorio-detail__size">
+				{{ size }}
+			</p>
 			<p v-if="hasShape" class="territorio-detail__field territorio-detail__hint">
-				Arrastra los vértices para ajustar la forma; se pegan a los bordes ya dibujados.
+				Arrastra un punto medio para sumar un punto; haz clic en un punto para quitarlo.
 			</p>
 
 			<fieldset v-if="!hasShape" class="territorio-detail__field territorio-detail__coords">
@@ -238,6 +244,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { nameOf as boundaryName } from '../boundaries.js'
+import { sizeLine } from '../measure.js'
 import {
 	DEFAULT_SECTOR_COLOUR,
 	divisionsOf,
@@ -246,6 +253,7 @@ import {
 	isUnidadVecinalSubcategory,
 	subcategoryOptions,
 	treeOf,
+	UNIDAD_VECINAL_SLUG,
 } from '../taxonomy.js'
 
 // Mirrors LocationQuality in PHP. "Absent" is missing on purpose: it is derived
@@ -298,7 +306,24 @@ export default {
 		 * Sectores toggle and colour it like a boundary.
 		 */
 		subcategoryOptions() {
-			return subcategoryOptions(treeOf(this.taxonomy))
+			const options = subcategoryOptions(treeOf(this.taxonomy))
+			if (!this.isNewArea) {
+				return options
+			}
+			// A new drawn area may also be filed as a Sector or an Área personalizada (#319).
+			// Never as a Unidad Vecinal, which the cadastre draws.
+			const divisions = divisionsOf(this.taxonomy)
+				.filter((division) => division.slug !== UNIDAD_VECINAL_SLUG)
+			return [...options, ...divisions.map(({ id, label }) => ({ id, label }))]
+		},
+
+		isNewArea() {
+			return this.draft.id === null && this.draft.geometry?.type === 'Polygon'
+		},
+
+		/** A Route's length or a Zone's surface (#319). */
+		size() {
+			return this.draft.geometry === null ? '' : sizeLine(this.draft.geometry)
 		},
 
 		/**
@@ -370,6 +395,10 @@ export default {
 
 			set(option) {
 				this.draft.subcategoryId = option?.id ?? null
+				// Only a Sector is tinted by hand: a tint tried on a new one goes with it.
+				if (this.isNewArea && !this.isSector) {
+					this.draft.colour = null
+				}
 			},
 		},
 

@@ -63,10 +63,7 @@ def main():
         assert check.registry_feature(page, token + " unlocated")["geometry"] is None
         for index in range(2):
             check.to_list(page)
-            page.get_by_label("Más opciones de dibujo", exact=True).click()
-            page.get_by_role(
-                "button", name="Dibujar área personalizada", exact=True
-            ).click()
+            check.start_drawing(page)
             canvas = page.locator('[data-testid="map-canvas"]')
             x, y = 560 + index * 20, 240 + index * 20
             for point in [(x, y), (x + 110, y), (x + 110, y + 90), (x, y + 90), (x, y)]:
@@ -74,6 +71,9 @@ def main():
             expect(page.get_by_label("Nombre", exact=True)).to_be_visible()
             assert page.locator(".territorio-history").count() == 0, (
                 "drawing selected an existing record"
+            )
+            assert check._pick(
+                page, "Subcategoría", "Área personalizada", failures, "custom area"
             )
             page.get_by_label("Nombre", exact=True).fill(token + f" area {index}")
             check.save(page, failures, "custom area")

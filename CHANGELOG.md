@@ -5,6 +5,8 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ## [Unreleased]
 
+## [0.84.0] — 2026-12-22
+
 ### Added
 
 - «Línea» and «Área» in «Agregar ▾» draw a Route or a Zone point by point, with a hint bar that
@@ -16,6 +18,11 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 - A Sector records its registered population: its form takes «Población inscrita» and «Al», its
   details and Análisis «Por sector» show «12.430 personas inscritas · al 31-08-2026», ODS export
   and import carry both, Sector rows included, and the GeoJSON and CSV exports carry them (#320).
+
+### Changed
+
+- Refactor and CI-only changes: «Tabla» sorts with aps-common's `compareText` (#382), and the
+  aps-sync workflow updates its open pull request (#383).
 
 ### Removed
 

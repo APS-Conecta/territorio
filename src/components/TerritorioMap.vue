@@ -207,6 +207,11 @@ export default {
 			return this.mode === 'drawing' ? this.drawTool : null
 		},
 
+		/** Whether a click on a cluster is a point for Geoman: while drawing or measuring (#319, #386). */
+		takesPoints() {
+			return this.drawing !== null || this.mode === 'measuring'
+		},
+
 		/** The drafted record's Subcategory slug; null for a new drawing. */
 		draftSlug() {
 			return this.subcategories.get(this.draftSubcategoryId)?.slug ?? null
@@ -230,20 +235,22 @@ export default {
 
 	watch: {
 		// The tool to draw with while 'drawing', else null. While drawing, the Boundary features in
-		// view show as snap targets, and a cluster takes a point instead of zooming (#319).
+		// view show as snap targets.
 		drawing(now, before) {
 			if (before !== null) {
 				this.map.pm.Draw[before].disable()
 			}
-			const drawing = now !== null
-			this.markers.options.zoomToBoundsOnClick = !drawing
-			this.markers.options.spiderfyOnMaxZoom = !drawing
-			if (drawing) {
+			if (now !== null) {
 				this.armDraw()
 				this.drawBoundaryFeatures()
 			} else {
 				this.removeBoundaryFeatures()
 			}
+		},
+
+		takesPoints(takesPoints) {
+			this.markers.options.zoomToBoundsOnClick = !takesPoints
+			this.markers.options.spiderfyOnMaxZoom = !takesPoints
 		},
 
 		// Across the breakpoint the card's content would stay where the old width shows it.
@@ -445,7 +452,7 @@ export default {
 		})
 		this.map.addLayer(this.markers)
 		this.markers.on('clusterclick', ({ latlng }) => {
-			if (this.drawing !== null) {
+			if (this.takesPoints) {
 				// A marker's click never reaches the map, where Geoman listens for the next point.
 				this.map.fire('click', { latlng })
 			}

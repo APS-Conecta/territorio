@@ -3509,9 +3509,9 @@ def an_area_is_drawn_and_filed_as_a_sector(page, errors, failures):
 
 
 def a_cluster_click_while_drawing_is_a_point(page, failures):
-    """#319, #386: while drawing or measuring, a click on a cluster bubble adds a point
-    instead of zooming; afterwards it zooms."""
-    names = [f"Racimo dibujado {RUN} {n}" for n in (1, 2)]
+    """#319, #386, #387: while drawing or measuring, a click on a cluster bubble or on a
+    pin adds a point instead of zooming or opening a card; afterwards a bubble zooms."""
+    names = [f"Racimo dibujado {RUN} {n}" for n in (1, 2, 3)]
     hidden = hide_divisions(page)
     canvas = page.locator(".leaflet-container")
     line = page.locator(f"{DRAWING_BAR}__line")
@@ -3527,27 +3527,59 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
         subcategory = registry_feature(page, f"Plaza del Navegador {RUN}")[
             "subcategoryId"
         ]
-        # About 200 m apart: one bubble at zoom 15, two pins once the map zooms to them.
-        for name, east in zip(names, (0, 0.002)):
-            if store_a_place(page, name, subcategory, [lon + east, lat]) not in (
-                200,
-                201,
-            ):
+        lone_spot = (spot[0] + 200, spot[1])
+        lone_lat, lone_lon = _lat_lng_at(page, lone_spot)
+        # Two about 200 m apart, one bubble at zoom 15 and two pins once the map zooms
+        # to them; the third far enough to stay a pin of its own.
+        for name, coordinates in zip(
+            names, ([lon, lat], [lon + 0.002, lat], [lone_lon, lone_lat])
+        ):
+            if store_a_place(page, name, subcategory, coordinates) not in (200, 201):
                 failures.append(f"could not store {name!r}")
                 return
         box = canvas.bounding_box()
         on_page = (box["x"] + spot[0], box["y"] + spot[1])
 
-        def bubble():
-            """The middle of the cluster bubble the two Places drew, or None."""
-            for found in page.locator(".territorio-cluster").all():
+        def drawn_at(selector, where):
+            """The middle of the `selector` element drawn around `where`, or None."""
+            for found in page.locator(selector).all():
                 around = found.bounding_box()
-                if around and math.dist(middle_of(around), on_page) < 40:
+                if around and math.dist(middle_of(around), where) < 40:
                     return middle_of(around)
             return None
 
-        if not settles(page, bubble, timeout=12_000):
-            failures.append("two Places on one spot drew no cluster bubble")
+        def bubble():
+            """The middle of the cluster bubble the two Places drew, or None."""
+            return drawn_at(".territorio-cluster", on_page)
+
+        def lone_pin():
+            """The middle of the third Place's pin, or None."""
+            return drawn_at(PIN, (box["x"] + lone_spot[0], box["y"] + lone_spot[1]))
+
+        def pin_adds_the_third_point(tool, during):
+            """A click on the lone pin is the third point of `tool`, at the stored
+            coordinate, and opens no pin card."""
+            points = f"() => window.__territorioMap.pm.Draw.{tool}._layer.getLatLngs()"
+            # Off the pin's middle, so the point under the mouse is not the Place's.
+            x, y = lone_pin()
+            page.mouse.click(x + 3, y + 3)
+            if not settles(page, lambda: len(page.evaluate(points)) == 3, 6_000):
+                failures.append(
+                    f"a click on a pin {during} added no point: "
+                    f"{len(page.evaluate(points))} points"
+                )
+                return
+            last = page.evaluate(points)[-1]
+            off = max(abs(last["lat"] - lone_lat), abs(last["lng"] - lone_lon))
+            if off > 1e-7:
+                failures.append(
+                    f"a click on a pin {during} put the point {off} degrees off the Place"
+                )
+            if page.locator(CARD).count() > 0:
+                failures.append(f"a click on a pin {during} opened the pin card")
+
+        if not settles(page, lambda: bubble() and lone_pin(), timeout=12_000):
+            failures.append("three Places drew no cluster bubble beside a lone pin")
             return
         zoom = page.evaluate("() => window.__territorioMap.getZoom()")
         centre = page.evaluate(SCREEN_CENTRE)
@@ -3573,6 +3605,8 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
             )
             if points != 2:
                 failures.append(f"«Medir» holds {points} points after two clicks")
+            else:
+                pin_adds_the_third_point("Measure", "during «Medir»")
         if page.evaluate("() => window.__territorioMap.getZoom()") != zoom:
             failures.append("a click on a cluster during «Medir» zoomed the map")
         measure.get_by_role("button", name="Cancelar", exact=True).click()
@@ -3588,6 +3622,8 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
             failures.append(
                 f"a click on a cluster while drawing added no point: {line.inner_text()!r}"
             )
+        else:
+            pin_adds_the_third_point("Line", "while drawing")
         if page.evaluate("() => window.__territorioMap.getZoom()") != zoom:
             failures.append("a click on a cluster while drawing zoomed the map")
         draw_button(page, "Cancelar").click()

@@ -207,7 +207,7 @@ export default {
 			return this.mode === 'drawing' ? this.drawTool : null
 		},
 
-		/** Whether a click on a cluster is a point for Geoman: while drawing or measuring (#319, #386). */
+		/** Whether a click on a cluster or a pin is a point for Geoman: while drawing or measuring (#319, #386, #387). */
 		takesPoints() {
 			return this.drawing !== null || this.mode === 'measuring'
 		},
@@ -453,8 +453,7 @@ export default {
 		this.map.addLayer(this.markers)
 		this.markers.on('clusterclick', ({ latlng }) => {
 			if (this.takesPoints) {
-				// A marker's click never reaches the map, where Geoman listens for the next point.
-				this.map.fire('click', { latlng })
+				this.addPoint(latlng)
 			}
 		})
 		this.outlines = L.featureGroup()
@@ -563,6 +562,15 @@ export default {
 		},
 
 		/**
+		 * A marker's click never reaches the map, where Geoman listens for the next point.
+		 *
+		 * @param {L.LatLng} latlng where the point goes
+		 */
+		addPoint(latlng) {
+			this.map.fire('click', { latlng })
+		},
+
+		/**
 		 * The only place `map-click` is emitted: by a map click, by a pin click in a map mode,
 		 * and by the new Place's pin where it is dropped.
 		 *
@@ -644,6 +652,10 @@ export default {
 				}).on('click', () => {
 					// A Marker does not bubble its click, so it takes the map's path itself (#196), at the
 					// stored coordinate: in a spiderfied cluster the event's latlng is the spider leg.
+					if (this.takesPoints) {
+						this.addPoint(L.latLng(lat, lon))
+						return
+					}
 					if (this.mode !== null) {
 						this.emitMapClick({ lat, lon })
 						return

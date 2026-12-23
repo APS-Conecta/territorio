@@ -172,6 +172,8 @@ VERTEX_HANDLES = ".leaflet-marker-pane .marker-icon"
 # The hint bar of a drawing (#319).
 DRAWING_BAR = ".territorio-drawing"
 MAP_PANE = ".territorio-map-container"
+# The read of the Boundary features in view, as page.route and page.unroute match it.
+BOUNDARIES_READ = re.compile(r"/apps/territorio/boundaries\?")
 
 # The Capas panel's own rename affordance (#41): the pencil per row, and the
 # field it turns the label into.
@@ -3374,7 +3376,6 @@ def an_area_is_drawn_and_filed_as_a_sector(page, errors, failures):
     boundary = page.locator(".territorio-map__boundary")
     a = (MAP_CLEAR["x"] + 40, 420)
     b, c, d = (a[0], a[1] - 200), (a[0] + 200, a[1] - 200), (a[0] + 200, a[1])
-    served = re.compile(r"/apps/territorio/boundaries\?")
 
     def click(x, y):
         canvas.click(position={"x": x, "y": y})
@@ -3403,14 +3404,14 @@ def an_area_is_drawn_and_filed_as_a_sector(page, errors, failures):
 
         # A refused read: drawing goes on without them.
         before = len(errors)
-        page.route(served, lambda route: route.fulfill(status=500, json={}))
-        with page.expect_response(served):
+        page.route(BOUNDARIES_READ, lambda route: route.fulfill(status=500, json={}))
+        with page.expect_response(BOUNDARIES_READ):
             start_drawing(page)
         click(*a)
         if not settles(page, draw_button(page, "Deshacer último punto").is_enabled):
             failures.append("drawing stopped when the Boundary features were refused")
         draw_button(page, "Cancelar").click()
-        page.unroute(served)
+        page.unroute(BOUNDARIES_READ)
         errors[before:] = [
             message
             for message in errors[before:]
@@ -3419,18 +3420,18 @@ def an_area_is_drawn_and_filed_as_a_sector(page, errors, failures):
 
         # A read answered after its drawing ended draws nothing.
         held = []
-        page.route(served, lambda route: held.append(route))
+        page.route(BOUNDARIES_READ, lambda route: held.append(route))
         start_drawing(page)
         settles(page, lambda: held)
         draw_button(page, "Cancelar").click()
-        with page.expect_response(served):
+        with page.expect_response(BOUNDARIES_READ):
             held[0].fulfill(json=lines)
         painted(page)
         if boundary.count():
             failures.append("a late answer drew Boundary features after drawing ended")
-        page.unroute(served)
+        page.unroute(BOUNDARIES_READ)
 
-        page.route(served, lambda route: route.fulfill(json=lines))
+        page.route(BOUNDARIES_READ, lambda route: route.fulfill(json=lines))
         start_drawing(page)
         if not settles(page, lambda: boundary.count() == 1):
             failures.append(
@@ -3439,7 +3440,7 @@ def an_area_is_drawn_and_filed_as_a_sector(page, errors, failures):
         # A pan while drawing reads them again, for the new view.
         for dx in (40, -40):
             try:
-                with page.expect_response(served, timeout=5_000):
+                with page.expect_response(BOUNDARIES_READ, timeout=5_000):
                     page.evaluate(
                         "(dx) => window.__territorioMap.panBy([dx, 0], {animate: false})",
                         dx,
@@ -3497,7 +3498,7 @@ def an_area_is_drawn_and_filed_as_a_sector(page, errors, failures):
         if not settles(page, lambda: page.get_by_label("Límite").count() > 0):
             failures.append("a drawn Sector's form offers no «Límite» (#319)")
     finally:
-        page.unroute(served)
+        page.unroute(BOUNDARIES_READ)
         if drawing(page):
             draw_button(page, "Cancelar").click()
         dismiss(page)
@@ -3510,7 +3511,9 @@ def an_area_is_drawn_and_filed_as_a_sector(page, errors, failures):
 
 def a_cluster_click_while_drawing_is_a_point(page, failures):
     """#319, #386, #387: while drawing or measuring, a click on a cluster bubble or on a
-    pin adds a point instead of zooming or opening a card; afterwards a bubble zooms."""
+    pin adds a point instead of zooming or opening a card; afterwards a bubble zooms.
+    #411: the pin's point is the Place's even beside a snap target, and a closed
+    «Medir» ring gives the bubble its zoom back."""
     names = [f"Racimo dibujado {RUN} {n}" for n in (1, 2, 3)]
     hidden = hide_divisions(page)
     canvas = page.locator(".leaflet-container")
@@ -3556,20 +3559,25 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
             """The middle of the third Place's pin, or None."""
             return drawn_at(PIN, (box["x"] + lone_spot[0], box["y"] + lone_spot[1]))
 
+        def drawn_points(tool):
+            """The points Geoman's `tool` holds."""
+            return page.evaluate(
+                f"() => window.__territorioMap.pm.Draw.{tool}._layer.getLatLngs()"
+            )
+
         def pin_adds_the_third_point(tool, during):
             """A click on the lone pin is the third point of `tool`, at the stored
             coordinate, and opens no pin card."""
-            points = f"() => window.__territorioMap.pm.Draw.{tool}._layer.getLatLngs()"
             # Off the pin's middle, so the point under the mouse is not the Place's.
             x, y = lone_pin()
             page.mouse.click(x + 3, y + 3)
-            if not settles(page, lambda: len(page.evaluate(points)) == 3, 6_000):
+            if not settles(page, lambda: len(drawn_points(tool)) == 3, 6_000):
                 failures.append(
                     f"a click on a pin {during} added no point: "
-                    f"{len(page.evaluate(points))} points"
+                    f"{len(drawn_points(tool))} points"
                 )
                 return
-            last = page.evaluate(points)[-1]
+            last = drawn_points(tool)[-1]
             off = max(abs(last["lat"] - lone_lat), abs(last["lng"] - lone_lon))
             if off > 1e-7:
                 failures.append(
@@ -3603,23 +3611,67 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
             failures.append(
                 f"a click on a cluster during «Medir» added no point: {measured.inner_text()!r}"
             )
-        elif (
-            points := page.evaluate(
-                "() => window.__territorioMap.pm.Draw.Measure._layer.getLatLngs().length"
-            )
-        ) != 2:
+        elif (points := len(drawn_points("Measure"))) != 2:
             failures.append(f"«Medir» holds {points} points after two clicks")
         else:
             pin_adds_the_third_point("Measure", "during «Medir»")
         if zoom_now() != zoom:
             failures.append("a click on a cluster during «Medir» zoomed the map")
+        # #411: a fourth point off the other three's line, then the first one closes the ring.
+        canvas.click(position={"x": start[0], "y": start[1] + 60})
+        canvas.click(position={"x": start[0], "y": start[1]})
+        armed = "() => window.__territorioMap.pm.Draw.Measure.enabled()"
+        if not settles(page, lambda: not page.evaluate(armed)):
+            failures.append("a click on the first point did not close the «Medir» ring")
+        else:
+            paths = page.locator(".leaflet-overlay-pane path")
+            ring, total = paths.count(), measured.inner_text()
+            page.mouse.click(*bubble())
+            if not settles(page, lambda: zoom_now() > zoom):
+                failures.append(
+                    "a click on a cluster after the «Medir» ring closed did not zoom the map"
+                )
+            if (paths.count(), measured.inner_text()) != (ring, total):
+                failures.append(
+                    f"the closed «Medir» ring did not stay: {measured.inner_text()!r}"
+                )
+        measure.get_by_role("button", name="Cancelar", exact=True).click()
+        back()
+        if not settles(page, bubble):
+            failures.append(
+                "the cluster bubble did not come back after the «Medir» ring"
+            )
+            return
+        measure.get_by_role("button", name="Medir", exact=True).click()
+        canvas.click(position={"x": start[0], "y": start[1]})
+        page.mouse.click(*bubble())
+        if not settles(page, lambda: "Distancia: " in measured.inner_text()):
+            failures.append("a new «Medir» took no point from a cluster")
         measure.get_by_role("button", name="Cancelar", exact=True).click()
         # A red run above may have zoomed: the drawing steps need the bubble where it was.
         back()
         if not settles(page, bubble):
             failures.append("the cluster bubble did not come back after «Medir»")
             return
+        # #411: a Boundary feature 10 px under the point a click on the lone pin hits.
+        x, y = lone_pin()
+        x, y = x + 3 - box["x"], y + 3 - box["y"]
+        target_lat, west = _lat_lng_at(page, (x - 60, y + 10))
+        east = _lat_lng_at(page, (x + 60, y + 10))[1]
+        target = {
+            "type": "LineString",
+            "coordinates": [[west, target_lat], [east, target_lat]],
+        }
+        page.route(
+            BOUNDARIES_READ,
+            lambda route: route.fulfill(
+                json={"features": [{"id": 1, "name": "Calle", "geometry": target}]}
+            ),
+        )
         start_drawing(page, "Línea")
+        boundary = page.locator(".territorio-map__boundary")
+        if not settles(page, lambda: boundary.count() == 1):
+            failures.append(f"drawing showed {boundary.count()} snap targets, not 1")
         canvas.click(position={"x": start[0], "y": start[1]})
         page.mouse.click(*bubble())
         if not settles(page, lambda: "Longitud: " in line.inner_text()):
@@ -3628,6 +3680,12 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
             )
         else:
             pin_adds_the_third_point("Line", "while drawing")
+            # 8 px under the snap target: a click on the map still snaps to it.
+            canvas.click(position={"x": x - 45, "y": y + 18})
+            if not settles(page, lambda: len(drawn_points("Line")) == 4):
+                failures.append("a click beside a snap target added no point")
+            elif abs(drawn_points("Line")[-1]["lat"] - target_lat) > 1e-7:
+                failures.append("a click beside a snap target did not snap to it")
         if zoom_now() != zoom:
             failures.append("a click on a cluster while drawing zoomed the map")
         draw_button(page, "Cancelar").click()
@@ -3641,6 +3699,7 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
     finally:
         if drawing(page):
             draw_button(page, "Cancelar").click()
+        page.unroute(BOUNDARIES_READ)
         show_divisions(page, hidden)
         for name in names:
             retire_the_runs_record(page, name)

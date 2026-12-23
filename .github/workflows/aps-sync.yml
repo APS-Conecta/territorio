@@ -17,8 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   sync:
@@ -26,13 +25,24 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: The aps-common sibling
         run: git clone --depth 1 https://github.com/APS-Conecta/aps-common.git ../aps-common
       - name: Run the generator
         run: make aps-sync
+      # GitHub holds the runs of a pull request that GITHUB_TOKEN opens or pushes
+      # until a person approves them (#393), so the org's app does both.
+      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        id: app
+        with:
+          app-id: ${{ vars.APS_BOT_APP_ID }}
+          private-key: ${{ secrets.APS_BOT_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - name: Open or update the sync pull request
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           if git diff --quiet; then
             echo "aps-common is in sync; nothing to do."
@@ -55,7 +65,8 @@ jobs:
           # The shallow checkout tracks no ref for the branch, so the lease
           # takes the sha origin has; empty means the branch must not exist.
           old="$(git ls-remote origin refs/heads/chore/aps-sync | cut -f1)"
-          git push --force-with-lease="chore/aps-sync:$old" origin chore/aps-sync
+          git -c credential.helper='!gh auth git-credential' \
+            push --force-with-lease="chore/aps-sync:$old" origin chore/aps-sync
           body="## Summary
 
           - The drift check fails on main's state — this workflow ran because aps-common's HEAD (${sha:0:7}) is ahead of the vendored copy — and passes on this head.

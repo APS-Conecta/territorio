@@ -5,6 +5,26 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ## [Unreleased]
 
+## [0.84.1] — 2026-12-23
+
+### Changed
+
+- Refactor, CI, test and docs-only changes: the `php` and `js` CI jobs time out after 15 minutes
+  (#388), a test docstring names `compareText` (#392), one ODS round-trip test covers a Place
+  and three forms of Sector (#404), ADR 0016 records that a Category holding only Retired records
+  stays (#357), and the spreadsheet's division rule is written once (#410).
+
+### Fixed
+
+- During «Medir» with the ring open, a click on a cluster adds a measurement point instead of
+  zooming the map; once the ring is closed, the click zooms (#386, #411).
+- A click on a Place's pin while drawing a «Línea» or an «Área», or during «Medir» with the ring
+  open, adds a point at the Place, even with a snap target beside it (#387, #411).
+- The ODS export's «Clasificación» sheet and dropdown lists include Sector (#394).
+- The form of a record without coordinates says to find it in the search box and in «Tabla» (#397).
+- The refusal to remove a Subcategory names a step that exists: leave only its Category visible in
+  «Capas» and sort «Tabla» by «Subcategoría» (#398).
+
 ## [0.84.0] — 2026-12-22
 
 ### Added

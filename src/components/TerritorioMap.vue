@@ -188,6 +188,8 @@ export default {
 			mapReady: false,
 			// The id of the Feature whose pin card is open, or null.
 			cardId: null,
+			// Whether «Medir»'s ring is closed, which ends Geoman's listening while the mode stays.
+			ringClosed: false,
 		}
 	},
 
@@ -207,9 +209,9 @@ export default {
 			return this.mode === 'drawing' ? this.drawTool : null
 		},
 
-		/** Whether a click on a cluster or a pin is a point for Geoman: while drawing or measuring (#319, #386, #387). */
+		/** Whether a click on a cluster or a pin is a point for Geoman: while drawing, or measuring an open ring (#319, #386, #387). */
 		takesPoints() {
-			return this.drawing !== null || this.mode === 'measuring'
+			return this.drawing !== null || (this.mode === 'measuring' && !this.ringClosed)
 		},
 
 		/** The drafted record's Subcategory slug; null for a new drawing. */
@@ -266,6 +268,7 @@ export default {
 				this.map.pm.Draw[MEASURE].disable()
 				this.measuredLayer?.remove()
 				this.measuredLayer = null
+				this.ringClosed = false
 			}
 			if (now === 'measuring') {
 				this.$emit('measure', null)
@@ -653,6 +656,10 @@ export default {
 					// A Marker does not bubble its click, so it takes the map's path itself (#196), at the
 					// stored coordinate: in a spiderfied cluster the event's latlng is the spider leg.
 					if (this.takesPoints) {
+						if (this.drawing !== null) {
+							// Geoman keeps a snapped hint marker's place over the click's: no public option unsnaps it.
+							this.map.pm.Draw[this.drawing]._hintMarker._snapped = false
+						}
 						this.addPoint(L.latLng(lat, lon))
 						return
 					}
@@ -809,6 +816,7 @@ export default {
 				// The closed ring stays on the map until measuring ends.
 				if (shape === MEASURE) {
 					this.measuredLayer = layer
+					this.ringClosed = true
 					this.$emit('measure', layer.toGeoJSON())
 					return
 				}

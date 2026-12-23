@@ -213,8 +213,7 @@ class OdsImportService {
 		}
 		$subcategoryId = null;
 		foreach ($taxonomy as $key => $pair) {
-			// Of the divisions, a spreadsheet reaches only a Sector.
-			if ($pair['category'] === 'division_territorial' && !$this->isSector($taxonomy, $key)) {
+			if (!OdsAssets::reaches($pair['category'], $pair['subcategory'])) {
 				continue;
 			}
 			if ($this->matches($values['category'], $pair['category'], $pair['categoryLabel'])

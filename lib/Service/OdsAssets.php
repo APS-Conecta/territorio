@@ -26,6 +26,11 @@ final class OdsAssets {
 		return $category === 'division_territorial' && $subcategory === 'sector';
 	}
 
+	/** Of the divisions, a spreadsheet reaches only a Sector. */
+	public static function reaches(string $category, string $subcategory): bool {
+		return $category !== 'division_territorial' || self::isSector($category, $subcategory);
+	}
+
 	/** @param list<array<string,mixed>> $rows @param array<int,array<string,mixed>> $taxonomy */
 	public static function write(array $rows, array $taxonomy, bool $contacts): string {
 		if (count($rows) >= OdsWorkbook::MAX_ROWS) {
@@ -52,13 +57,11 @@ final class OdsAssets {
 		$subcategories = [];
 		$reference = [['Categoría', 'Subcategoría', 'Nombre de categoría', 'Nombre de subcategoría']];
 		foreach ($taxonomy as $pair) {
-			// Of the divisions, a spreadsheet reaches only a Sector.
-			$sector = self::isSector($pair['category'], $pair['subcategory']);
-			if ($sector || $pair['category'] !== 'division_territorial') {
+			if (self::reaches($pair['category'], $pair['subcategory'])) {
 				$categories[] = $pair['category'];
 				$subcategories[] = $pair['subcategory'];
 				$reference[] = [$pair['category'], $pair['subcategory'], $pair['categoryLabel'], $pair['subcategoryLabel'],
-					...($sector ? ['Una fila de Sector solo actualiza un Sector exportado: conserva su ID.'] : [])];
+					...(self::isSector($pair['category'], $pair['subcategory']) ? ['Una fila de Sector solo actualiza un Sector exportado: conserva su ID.'] : [])];
 			}
 		}
 		return OdsWorkbook::write([

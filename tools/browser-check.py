@@ -3550,7 +3550,7 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
 
         def bubble():
             """The middle of the cluster bubble the two Places drew, or None."""
-            return drawn_at(".territorio-cluster", on_page)
+            return drawn_at(CLUSTER, on_page)
 
         def lone_pin():
             """The middle of the third Place's pin, or None."""
@@ -3581,7 +3581,11 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
         if not settles(page, lambda: bubble() and lone_pin(), timeout=12_000):
             failures.append("three Places drew no cluster bubble beside a lone pin")
             return
-        zoom = page.evaluate("() => window.__territorioMap.getZoom()")
+
+        def zoom_now():
+            return page.evaluate("() => window.__territorioMap.getZoom()")
+
+        zoom = zoom_now()
         centre = page.evaluate(SCREEN_CENTRE)
 
         def back():
@@ -3599,15 +3603,15 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
             failures.append(
                 f"a click on a cluster during «Medir» added no point: {measured.inner_text()!r}"
             )
-        else:
-            points = page.evaluate(
+        elif (
+            points := page.evaluate(
                 "() => window.__territorioMap.pm.Draw.Measure._layer.getLatLngs().length"
             )
-            if points != 2:
-                failures.append(f"«Medir» holds {points} points after two clicks")
-            else:
-                pin_adds_the_third_point("Measure", "during «Medir»")
-        if page.evaluate("() => window.__territorioMap.getZoom()") != zoom:
+        ) != 2:
+            failures.append(f"«Medir» holds {points} points after two clicks")
+        else:
+            pin_adds_the_third_point("Measure", "during «Medir»")
+        if zoom_now() != zoom:
             failures.append("a click on a cluster during «Medir» zoomed the map")
         measure.get_by_role("button", name="Cancelar", exact=True).click()
         # A red run above may have zoomed: the drawing steps need the bubble where it was.
@@ -3624,17 +3628,14 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
             )
         else:
             pin_adds_the_third_point("Line", "while drawing")
-        if page.evaluate("() => window.__territorioMap.getZoom()") != zoom:
+        if zoom_now() != zoom:
             failures.append("a click on a cluster while drawing zoomed the map")
         draw_button(page, "Cancelar").click()
         if not settles(page, lambda: not drawing(page) and bubble()):
             failures.append("the cluster bubble did not come back after drawing")
             return
         page.mouse.click(*bubble())
-        if not settles(
-            page,
-            lambda: page.evaluate("() => window.__territorioMap.getZoom()") > zoom,
-        ):
+        if not settles(page, lambda: zoom_now() > zoom):
             failures.append("a click on a cluster after drawing did not zoom the map")
         back()
     finally:
@@ -13286,7 +13287,7 @@ def main():
         # #47, after every check that ADDS to the taxonomy: this one reads the
         # panel with the divisions block on screen, and the two below add
         # Categories of their own: the first takes its own away again through the
-        # empty removal (#45/#46), and the second leaves «En uso <run>» on the
+        # empty removal (#47), and the second leaves «En uso <run>» on the
         # instance by design (ADR-0016).
         run_in_capas(the_territorial_division_says_it_cannot_be_removed, page, failures)
         run_in_capas(a_category_can_be_removed_without_a_reload, page, errors, failures)

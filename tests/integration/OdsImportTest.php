@@ -297,10 +297,7 @@ final class OdsImportTest extends IntegrationTestCase {
 			$table = OdsWorkbook::read(Server::get(ExportService::class)->export([$case['id']], 'ods', true)['body']);
 			self::assertSame(array_values(OdsAssets::COLUMNS), $table[0], $shape);
 			self::assertSame(['Población inscrita', 'Al'], array_slice($table[0], -2), $shape);
-			$cells = [];
-			foreach (array_keys(OdsAssets::COLUMNS) as $index => $key) {
-				$cells[$key] = $table[1][$index] ?? '';
-			}
+			$cells = array_combine(array_keys(OdsAssets::COLUMNS), array_pad($table[1], count(OdsAssets::COLUMNS), ''));
 			$filled += array_filter($cells, static fn (string $cell): bool => $cell !== '');
 			foreach ($case['exported'] as $key => $cell) {
 				self::assertSame($cell, $cells[$key], "$shape: $key");
@@ -327,7 +324,7 @@ final class OdsImportTest extends IntegrationTestCase {
 	}
 
 	public function testASectorsSheetListsTheSectorAndNoOtherDivision(): void {
-		[$id] = $this->exportedSector();
+		$id = $this->sector('ODS Sector');
 		// The file's own list holds the Sector it carries.
 		[$reference, $choices] = $this->classification(Server::get(ExportService::class)->export([$id], 'ods', false)['body']);
 		self::assertSame([['division_territorial', 'sector', 'División territorial', 'Sector', 'Una fila de Sector solo actualiza un Sector exportado: conserva su ID.']],

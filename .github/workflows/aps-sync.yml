@@ -33,7 +33,7 @@ jobs:
         run: make aps-sync
       # GitHub holds the runs of a pull request that GITHUB_TOKEN opens or pushes
       # until a person approves them (#393), so the org's app does both.
-      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app
         with:
           app-id: ${{ vars.APS_BOT_APP_ID }}

@@ -124,7 +124,7 @@
 				<ul v-else>
 					<li v-for="batch in batches" :key="batch.id" class="territorio-import__batch">
 						<span class="territorio-import__batch-what">
-							<strong>{{ batch.isRevert ? 'Deshacer' : 'Importación' }} #{{ batch.id }}</strong>
+							<strong>{{ batch.isRevert ? 'Deshacer' : batch.datasetId === null ? 'Reasignación automática' : 'Importación' }} #{{ batch.id }}</strong>
 							<span class="territorio-import__hint">
 								{{ batch.dataset }} · {{ when(batch.startedAt) }} · {{ batch.actor || 'el sistema' }}
 								<template v-if="!batch.isRevert">

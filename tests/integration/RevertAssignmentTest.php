@@ -9,6 +9,8 @@ use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Db\ImportBatch;
 use OCA\Territorio\Db\ImportBatchMapper;
 use OCA\Territorio\Db\RevisionLog;
+use OCA\Territorio\Domain\Action;
+use OCA\Territorio\Service\FeatureService;
 use OCA\Territorio\Service\ImportService;
 use OCA\Territorio\Service\RevertService;
 use OCP\Server;
@@ -340,5 +342,109 @@ final class RevertAssignmentTest extends IntegrationTestCase {
 				'the sweep should have written the Place under the revert\'s own batch',
 			);
 		}
+	}
+
+	/** A redraw's sweep is not an edit: undoing the import still retires its records (#426). */
+	public function testUndoingAnImportAfterASectorWasRedrawnLeavesOnlyEditedRecords(): void {
+		$json = <<<JSON
+		{"type":"FeatureCollection","features":[
+		  {"type":"Feature","geometry":{"type":"Point","coordinates":[-70.58,-33.52]},
+		   "properties":{"uid":"ra:place","name":"Plaza del lote"}},
+		  {"type":"Feature","geometry":{"type":"Point","coordinates":[-70.581,-33.521]},
+		   "properties":{"uid":"ra:edited","name":"Sede del lote"}}
+		]}
+		JSON;
+		$batch = $this->import->importFile($json, 'datos.geojson', self::DATASET, 'Prueba', 'tester');
+		$edited = $this->stored('ra:edited');
+		Server::get(FeatureService::class)->update((int)$edited->getId(),
+			['name' => 'Sede corregida', 'subcategoryId' => $edited->getSubcategoryId()]);
+
+		// Drawn by hand away from everything, then redrawn around the records.
+		$input = ['name' => 'Límite ' . uniqid(), 'subcategoryId' => $this->subcategoryIdBySlug('sector')];
+		$sector = $this->sector($input['name'], ['geometry' => ['type' => 'Polygon', 'coordinates' => [
+			[[-70.50, -33.45], [-70.49, -33.45], [-70.49, -33.44], [-70.50, -33.44], [-70.50, -33.45]],
+		]]]);
+		Server::get(FeatureService::class)->update($sector, $input + ['geometry' => self::BOUNDARY]);
+
+		$revert = $this->revert->revert((int)$batch->getId(), 'tester');
+
+		self::assertTrue((bool)$this->stored('ra:place')->getRetired(), 'nobody edited it');
+		self::assertFalse((bool)$this->stored('ra:edited')->getRetired(), 'a person edited it');
+		self::assertSame(1, $revert->getUpdated());
+		self::assertSame(1, $revert->getSkipped());
+	}
+
+	/** The batch's own reassignment, followed by another boundary's sweep, is not a record left intact (#426). */
+	public function testASweepOverAnImportedPlaceAndSectorSkipsNothing(): void {
+		$batch = $this->importPlaceAndSector();
+
+		// Drawn, not redrawn: a person cannot reshape a Unidad Vecinal (#109).
+		$this->sector('Unidad Vecinal ' . uniqid(), ['subcategoryId' => $this->subcategoryIdBySlug('unidad_vecinal')]);
+
+		$revert = $this->revert->revert((int)$batch->getId(), 'tester');
+
+		self::assertTrue((bool)$this->stored('ra:place')->getRetired(), 'nobody edited it');
+		self::assertSame(0, $revert->getSkipped());
+	}
+
+	/** Restoring a Place a later boundary covers records only its sectorId, under Restored (#426). */
+	public function testUndoingAnUndosRestoreAfterASweepRetiresThePlace(): void {
+		$batch = $this->import->importFile(
+			'{"type":"FeatureCollection","features":[{"type":"Feature",'
+				. '"geometry":{"type":"Point","coordinates":[-70.58,-33.52]},'
+				. '"properties":{"uid":"ra:place","name":"Plaza del lote"}}]}',
+			'datos.geojson', self::DATASET, 'Prueba', 'tester',
+		);
+		$undo = $this->revert->revert((int)$batch->getId(), 'tester');
+
+		$name = 'Límite ' . uniqid();
+		$sector = $this->sector($name);
+		$redo = $this->revert->revert((int)$undo->getId(), 'tester');
+		$entries = Server::get(RevisionLog::class)->forImport((int)$redo->getId());
+		self::assertCount(1, $entries);
+		self::assertSame(Action::Restored->value, $entries[0]['action']);
+		self::assertSame(['sectorId'], array_keys($entries[0]['changes']));
+
+		Server::get(FeatureService::class)->update($sector, [
+			'name' => $name,
+			'subcategoryId' => $this->subcategoryIdBySlug('sector'),
+			'geometry' => ['type' => 'Polygon', 'coordinates' => [
+				[[-70.50, -33.45], [-70.49, -33.45], [-70.49, -33.44], [-70.50, -33.44], [-70.50, -33.45]],
+			]],
+		]);
+
+		$revert = $this->revert->revert((int)$redo->getId(), 'tester');
+
+		self::assertTrue((bool)$this->stored('ra:place')->getRetired(), 'nobody edited it');
+		self::assertSame(1, $revert->getUpdated());
+		self::assertSame(0, $revert->getSkipped());
+	}
+
+	/** A person's restore is a change, even when its diff is only the assignment (#426). */
+	public function testUndoingAnImportLeavesAPlaceAPersonRestored(): void {
+		$batch = $this->import->importFile(
+			'{"type":"FeatureCollection","features":[{"type":"Feature",'
+				. '"geometry":{"type":"Point","coordinates":[-70.58,-33.52]},'
+				. '"properties":{"uid":"ra:place","name":"Plaza del lote"}},{"type":"Feature",'
+				. '"geometry":{"type":"Point","coordinates":[-70.581,-33.521]},'
+				. '"properties":{"uid":"ra:other","name":"Sede del lote"}}]}',
+			'datos.geojson', self::DATASET, 'Prueba', 'tester',
+		);
+		$undo = $this->revert->revert((int)$batch->getId(), 'tester');
+
+		$this->sector('Límite ' . uniqid());
+		$placeId = (int)$this->stored('ra:place')->getId();
+		Server::get(FeatureService::class)->restore($placeId);
+		$newest = Server::get(RevisionLog::class)->forFeature($placeId)[0];
+		self::assertSame(Action::Restored->value, $newest['action']);
+		self::assertSame(['sectorId'], array_keys($newest['changes']));
+		$this->revert->revert((int)$undo->getId(), 'tester');
+
+		$revert = $this->revert->revert((int)$batch->getId(), 'tester');
+
+		self::assertFalse((bool)$this->stored('ra:place')->getRetired(), 'a person restored it');
+		self::assertTrue((bool)$this->stored('ra:other')->getRetired(), 'nobody edited it');
+		self::assertSame(1, $revert->getUpdated());
+		self::assertSame(1, $revert->getSkipped());
 	}
 }

@@ -258,22 +258,51 @@ class RevisionLog {
 	 * since" has an exception: a batch's own undo, and the undo of that undo, are
 	 * not somebody else's work. Without knowing which batch touched it, undo →
 	 * redo → undo is refused as though a colleague had intervened.
+	 *
+	 * $valuesOnly passes over reassignments: a redraw's sweep is
+	 * derived from geometry (ADR-0008), not a change anybody made to the record.
 	 */
-	public function newestFor(int $featureId): array {
+	public function newestFor(int $featureId, bool $valuesOnly = false): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('id', 'import_id')
+		$qb->select('id', 'import_id', 'action', 'changes')
 			->from('territorio_revision')
 			->where($qb->expr()->eq('feature_id', $qb->createNamedParameter($featureId, IQueryBuilder::PARAM_INT)))
-			->orderBy('id', 'DESC')
-			->setMaxResults(1);
+			->orderBy('id', 'DESC');
 
 		$result = $qb->executeQuery();
-		$row = $result->fetch();
+		do {
+			$row = $result->fetch();
+		} while ($valuesOnly && $row !== false && $row['changes'] !== null
+			&& self::isReassignment((string)$row['action'], json_decode((string)$row['changes'], true)));
 		$result->closeCursor();
 
 		return $row === false
 			? ['revision' => 0, 'importId' => null]
 			: ['revision' => (int)$row['id'], 'importId' => $row['import_id'] === null ? null : (int)$row['import_id']];
+	}
+
+	/**
+	 * Whether a Revision is a sweep's reassignment. The action decides too: a
+	 * restore re-derives the assignment first, so its diff can hold nothing else.
+	 *
+	 * @param ?array<string, mixed> $changes
+	 */
+	public static function isReassignment(string $action, ?array $changes): bool {
+		return $action === Action::Updated->value && self::isAssignmentOnly($changes);
+	}
+
+	/**
+	 * Whether a diff moved only the derived assignment, as a reassignment sweep's does.
+	 *
+	 * Leans on Feature::comparable()'s key order (sectorId before
+	 * unidadVecinalId), which nothing pins: keep it when editing comparable().
+	 *
+	 * @param ?array<string, mixed> $changes
+	 */
+	public static function isAssignmentOnly(?array $changes): bool {
+		return in_array(array_keys($changes ?? []), [
+			['sectorId'], ['unidadVecinalId'], ['sectorId', 'unidadVecinalId'],
+		], true);
 	}
 
 	/** Null where nobody was behind the change — an occ import, for instance. */

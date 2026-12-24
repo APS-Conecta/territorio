@@ -9,6 +9,7 @@ use OC\DB\MigrationService;
 use OCA\Territorio\Db\DatasetMapper;
 use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Db\SubcategoryMapper;
+use OCA\Territorio\Service\AssignmentService;
 use OCA\Territorio\Service\FeatureService;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\Http\Client\IClientService;
@@ -71,6 +72,8 @@ abstract class IntegrationTestCase extends TestCase {
 		}
 
 		$this->created = [];
+		// Deleted behind the app's back: the shared service still holds these boundaries.
+		Server::get(AssignmentService::class)->forget();
 	}
 
 	/**
@@ -114,6 +117,7 @@ abstract class IntegrationTestCase extends TestCase {
 		$qb->delete('territorio_dataset')
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
 			->executeStatement();
+		Server::get(AssignmentService::class)->forget();
 	}
 
 	/** Any Subcategory will do where the test is not about the taxonomy. */

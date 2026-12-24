@@ -5534,6 +5534,37 @@ def stored_times_are_shown_in_local_time(page, failures):
         )
     dismiss(page)
     page.wait_for_timeout(400)
+    a_sweep_is_not_listed_as_an_import(page, failures)
+
+
+def a_sweep_is_not_listed_as_an_import(page, failures):
+    """A redraw's batch has no Dataset, and its row does not call it an import (#426)."""
+    batches = [
+        {
+            "id": batch,
+            "datasetId": dataset,
+            "dataset": label,
+            "startedAt": "2026-01-01T12:00:00+00:00",
+            "isRevert": False,
+            "undone": False,
+        }
+        for batch, dataset, label in (
+            (2, None, "reasignación de límite"),
+            (1, 1, "Sedes"),
+        )
+    ]
+    url = "**/apps/territorio/import/batches"
+    page.route(url, lambda route: route.fulfill(json=batches))
+    _more(page, "Importar")
+    titles = page.locator(".territorio-import__batch strong")
+    expected = ["Reasignación automática #2", "Importación #1"]
+    if not settles(page, lambda: titles.all_inner_texts() == expected, timeout=10_000):
+        failures.append(
+            f"the Importar dialog titles its rows {titles.all_inner_texts()}, not {expected} (#426)"
+        )
+    dismiss(page)
+    page.unroute(url)
+    settles(page, lambda: titles.count() == 0)
 
 
 def _import_batches(page):

@@ -32,7 +32,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
  * Nothing is undone blindly. A record touched since the batch is left exactly as
  * it is and reported, because the alternative is silently discarding whatever
  * someone did in the meantime — which is the failure a revert exists to prevent,
- * not to cause.
+ * not to cause. A redraw's reassignment is derived, not a touch (#426).
  */
 class RevertService {
 	public function __construct(
@@ -122,8 +122,20 @@ class RevertService {
 	 * @param array<string, int> $counts
 	 */
 	private function undo(int $batchId, array $lineage, array &$counts): void {
-		foreach ($this->revisions->forImport($batchId) as $entry) {
-			$newest = $this->revisions->newestFor($entry['featureId']);
+		$entries = $this->revisions->forImport($batchId);
+		// Records the batch did more to than reassign.
+		$valued = [];
+		foreach ($entries as $entry) {
+			if (!RevisionLog::isReassignment($entry['action'], $entry['changes'])) {
+				$valued[$entry['featureId']] = true;
+			}
+		}
+
+		foreach ($entries as $entry) {
+			// A later redraw's sweep does not protect a record from the undo
+			// (#426), but it does supersede this batch's own reassignment.
+			$assignment = RevisionLog::isReassignment($entry['action'], $entry['changes']);
+			$newest = $this->revisions->newestFor($entry['featureId'], valuesOnly: !$assignment);
 
 			// If anything newer touched this record, the batch is no longer the
 			// last word on it and undoing would discard that newer change — unless
@@ -134,6 +146,11 @@ class RevertService {
 				|| in_array($newest['importId'], $lineage, true);
 
 			if (!$mine) {
+				// A superseded reassignment is not a record left intact when the
+				// record's own entry is still to be judged.
+				if ($assignment && isset($valued[$entry['featureId']])) {
+					continue;
+				}
 				$counts['skipped']++;
 				continue;
 			}
@@ -242,9 +259,7 @@ class RevertService {
 		// Writing it back through the write door puts it in history like every
 		// other undo; writing it through apply() would re-derive it from the
 		// geometry, which is the new boundary's answer, not the old one's.
-		if (array_keys($changes) === ['sectorId']
-			|| array_keys($changes) === ['unidadVecinalId']
-			|| array_keys($changes) === ['sectorId', 'unidadVecinalId']) {
+		if (RevisionLog::isAssignmentOnly($changes)) {
 			return $this->restoreAssignment($feature, $changes);
 		}
 
@@ -299,11 +314,6 @@ class RevertService {
 	 * "from" side of its diff is the pre-sweep assignment, a recorded fact, and
 	 * this writes it back as one: straight through the mapper, one Revision,
 	 * stamped with the revert's own batch because it runs inside duringImport.
-	 *
-	 * The strict array_keys() routing in restoreValues leans on Feature::
-	 * comparable()'s key order (sectorId before unidadVecinalId) — nothing pins
-	 * it, so this note is the warning to the next editor of comparable() that
-	 * the order is load-bearing here.
 	 *
 	 * @param array<string, array{from: mixed, to: mixed}> $changes
 	 */

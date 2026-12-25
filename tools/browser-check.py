@@ -964,13 +964,7 @@ def _store_last_extent(page, value):
 
 
 def _extent_state(page):
-    """What the browser held when a user's last extent did not reopen (#360):
-    the page's own user, its URL, and every stored extent.
-
-    The failing run reopened on the first-visit view with two 401s beside it and
-    no way to tell which user the page thought it was or what the storage held —
-    the state now rides in the failure line, and the 401s' URLs in the
-    console-error lines, so the next occurrence names its own cause."""
+    """The page's user, its URL and every stored extent, for the failure line."""
     try:
         return page.evaluate(
             "() => ({user: document.head.dataset.user, url: location.pathname, "
@@ -979,9 +973,19 @@ def _extent_state(page):
             f"key.startsWith({json.dumps(LAST_EXTENT_KEY)})))}})"
         )
     except PlaywrightError:
-        # Storage that refuses throws on the very read this measures (#360's own
-        # documented failure mode); the failure it was measuring still stands.
+        # Storage that refuses throws on this read; the failure being reported still stands.
         return "unmeasured"
+
+
+def _change_user(page, user, password):
+    """Drop the session and log in as another user, on the same browser's storage.
+
+    The page leaves the app first. Left open without its cookies, its change poll answers
+    401, and Nextcloud's core then clears localStorage, every last extent included (#360).
+    """
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    log_in(page, user, password)
 
 
 def the_map_reopens_where_each_user_left_it(browser, failures):
@@ -1016,8 +1020,7 @@ def the_map_reopens_where_each_user_left_it(browser, failures):
     if not _same_view(reopened := _opening_view(page), left):
         failures.append(f"after a reload the map opened on {reopened}, not on {left}")
 
-    context.clear_cookies()
-    log_in(page, other, password)
+    _change_user(page, other, password)
     view, served = _opening_view(page), _served_bounds(page)
     if not _opens_on(view, served):
         failures.append(f"{other} opened on {view}, not on the live records {served}")
@@ -1029,8 +1032,7 @@ def the_map_reopens_where_each_user_left_it(browser, failures):
             f"{_extent_state(page)!r}"
         )
 
-    context.clear_cookies()
-    log_in(page)
+    _change_user(page, USER, PASSWORD)
     if not _same_view(reopened := _opening_view(page), left):
         failures.append(
             f"{USER}, back after {other}, opened on {reopened}, not on {left}: "

@@ -2027,8 +2027,10 @@ $credit-strip: 28px;
 	// lays a fixed descendant at its flow position in that frame, which pushed the
 	// sheet (8, 50) into the page: its right and bottom parts past the paper.
 	// Flatten the frame, and the sheet's fixed box sits at the page's own origin.
+	// Nextcloud's blur on it would clip the sheet to the frame, which has no width here (#447).
 	#content,
 	.app-territorio {
+		backdrop-filter: none !important;
 		position: static !important;
 		inset: auto;
 		margin: 0 !important;

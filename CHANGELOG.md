@@ -5,6 +5,35 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ## [Unreleased]
 
+## [0.84.2] — 2026-12-25
+
+### Changed
+
+- `leaflet.markercluster` 2.0.0 draws the groups of pins, in the same look. A screen reader names a
+  group «3 lugares» instead of «3». `js/territorio-main.js` goes from 2,256,760 to 2,257,780 bytes
+  (#435).
+- Refactor, CI and test-only changes: the sentence that a Sector's row only updates an exported
+  Sector is written once (#406), the aps-sync workflow opens its pull request when aps-common only
+  adds files (#418), and the browser gate's check that the map reopens where each user left it
+  passes on a slow machine too (#360).
+
+### Fixed
+
+- During «Medir», a click on a Place's pin beside the ring's first point adds the Place's point
+  instead of closing the ring, and a double-click on a pin while drawing or measuring adds one point
+  and leaves the shape open (#414).
+- «Deshacer» on an import undoes the records nobody edited after a boundary is redrawn around
+  them, and «Importaciones recientes» titles each redraw's batch «Reasignación automática» (#426).
+- The sheet «Imprimir» prints carries the centre's name, as the suite's top bar shows it; on a
+  Nextcloud without the suite it carries the theming name (#424).
+- The ODS import review offers Sector to correct the classification of a row that updates an
+  exported Sector (#405).
+- Esc pressed right after choosing «Lugar», «Línea» or «Área» in «Agregar ▾» leaves placing or
+  drawing (#427).
+- On a phone, the bars that show while placing a Place, drawing or measuring wrap inside the map's
+  width, so «Cancelar» and their other buttons show whole (#425), and the drawing bar stays clear of
+  the map's zoom buttons at 320 px wide (#427).
+
 ## [0.84.1] — 2026-12-23
 
 ### Changed

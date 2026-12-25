@@ -60,7 +60,7 @@ class OdsImportService {
 		$present = array_column($source, null, 'row');
 		foreach ($corrections as $number => $id) {
 			if (!is_int($number) || !isset($present[$number]) || !is_int($id) || !isset($taxonomy[$id])
-				|| $taxonomy[$id]['category'] === 'division_territorial') {
+				|| !OdsAssets::reaches($taxonomy[$id]['category'], $taxonomy[$id]['subcategory'])) {
 				throw new InvalidImportException('La corrección de clasificación no es válida. Elige una opción de la lista.');
 			}
 		}
@@ -71,9 +71,12 @@ class OdsImportService {
 				$row['values']['subcategory'] = $pair['subcategory'];
 			}
 			$entry = ['row' => $row['row'], 'name' => $row['values']['name'] ?? '',
-				'status' => 'invalid', 'errors' => [], 'changes' => []];
+				'status' => 'invalid', 'errors' => [], 'changes' => [], 'sector' => false];
 			try {
-				[$id, $input, $current] = $this->prepare($row['values'], $taxonomy);
+				$current = $this->current($row['values'], $taxonomy);
+				$id = $current === null ? null : (int)$current->getId();
+				$entry['sector'] = $current !== null && $this->isSector($taxonomy, $current->getSubcategoryId());
+				$input = $this->prepare($row['values'], $taxonomy, $current);
 				$entry += ['id' => $id, 'input' => $input];
 				$entry['status'] = $id === null ? 'new' : 'update';
 				if ($id !== null) {
@@ -105,8 +108,9 @@ class OdsImportService {
 		}
 		$classifications = [];
 		foreach ($taxonomy as $id => $pair) {
-			if ($pair['category'] !== 'division_territorial') {
-				$classifications[] = ['id' => $id, 'label' => $pair['categoryLabel'] . ' · ' . $pair['subcategoryLabel']];
+			if (OdsAssets::reaches($pair['category'], $pair['subcategory'])) {
+				$classifications[] = ['id' => $id, 'label' => $pair['categoryLabel'] . ' · ' . $pair['subcategoryLabel'],
+					'sector' => $this->isSector($taxonomy, $id)];
 			}
 		}
 		return ['revision' => $revision, 'rows' => $rows, 'clearable' => OdsAssets::OPTIONAL, 'classifications' => $classifications,
@@ -182,9 +186,8 @@ class OdsImportService {
 		}
 	}
 
-	/** @return array{?int, array<string,mixed>, ?Feature} */
-	private function prepare(array $values, array $taxonomy): array {
-		$id = null;
+	/** The exported record a row updates; null for a new row. */
+	private function current(array $values, array $taxonomy): ?Feature {
 		$current = null;
 		$givenId = $values['id'] ?? '';
 		if ($givenId !== '') {
@@ -193,9 +196,8 @@ class OdsImportService {
 			if (!ctype_digit($number) || (int)$number < 1 || (string)(int)$number !== $number) {
 				throw new InvalidImportException('El ID no pertenece a esta instalación. Exporta de nuevo el activo.');
 			}
-			$id = (int)$number;
 			try {
-				$current = $this->features->find($id);
+				$current = $this->features->find((int)$number);
 			} catch (DoesNotExistException) {
 				throw new InvalidImportException('El ID no corresponde a un activo existente.');
 			}
@@ -211,6 +213,11 @@ class OdsImportService {
 		} elseif (($values['revision'] ?? '') !== '') {
 			throw new InvalidImportException('Una fila nueva debe dejar ID y Revisión vacíos.');
 		}
+		return $current;
+	}
+
+	/** @return array<string,mixed> */
+	private function prepare(array $values, array $taxonomy, ?Feature $current): array {
 		$subcategoryId = null;
 		foreach ($taxonomy as $key => $pair) {
 			if (!OdsAssets::reaches($pair['category'], $pair['subcategory'])) {
@@ -248,7 +255,7 @@ class OdsImportService {
 				throw new InvalidImportException('Completa Latitud y Longitud con dos números válidos (punto decimal).');
 			}
 			$input['geometry'] = json_decode(Geometry::fromArray(['type' => 'Point', 'coordinates' => [(float)$lon, (float)$lat]])->toJson(), true);
-		} elseif ($id === null) {
+		} elseif ($current === null) {
 			$input['geometry'] = null;
 		}
 		$geometry = $input['geometry'] ?? ($current === null ? null : json_decode($current->getGeometry() ?? 'null', true));
@@ -266,7 +273,7 @@ class OdsImportService {
 		if (isset($input['population'])) {
 			$input['population'] = (int)$input['population'];
 		}
-		return [$id, $input, $current];
+		return $input;
 	}
 
 	private function isSector(array $taxonomy, int $subcategoryId): bool {

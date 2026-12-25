@@ -391,6 +391,47 @@ final class OdsImportTest extends IntegrationTestCase {
 		}
 	}
 
+	public function testTheReviewCorrectsAMistypedSectorRowToSectorAndNoOtherRow(): void {
+		[$id, $table] = $this->exportedSector();
+		$sector = $this->subcategoryIdBySlug('sector');
+		$bytes = $this->edited($table, ['subcategory' => 'sectro', 'notes' => 'corregida']);
+		$slug = 'test-ods-' . bin2hex(random_bytes(4));
+		$this->datasets[] = $slug;
+		$service = Server::get(OdsImportService::class);
+
+		$preview = $service->preview($bytes, $slug);
+		$offered = array_column($preview['classifications'], 'sector', 'id');
+		self::assertSame([$sector], array_keys($offered, true, true));
+		self::assertSame(['invalid', true], [$preview['rows'][0]['status'], $preview['rows'][0]['sector']]);
+		$corrections = [2 => $sector];
+		$corrected = $service->preview($bytes, $slug, $corrections);
+		self::assertSame(['update', []], [$corrected['rows'][0]['status'], $corrected['rows'][0]['errors']]);
+		$batch = $service->commit($bytes, $slug, $corrected['revision'], [['row' => 2]], 'admin', $corrected['taxonomySignature'], $corrections);
+		self::assertSame([0, 1], [$batch->getCreated(), $batch->getUpdated()]);
+		$stored = Server::get(FeatureMapper::class)->find($id);
+		self::assertSame([$sector, 'corregida'], [$stored->getSubcategoryId(), $stored->getNotes()]);
+
+		$place = OdsWorkbook::read(Server::get(ExportService::class)->export([$this->place('ODS not a Sector')], 'ods', false)['body']);
+		foreach ([
+			[[], 'No puedes cambiar una fila a Sector ni desde Sector.'],
+			[['id' => '', 'revision' => ''], 'Una fila de Sector solo actualiza un Sector exportado: conserva su ID.'],
+		] as [$cells, $message]) {
+			$bytes = $this->edited($place, $cells + ['subcategory' => 'sectro']);
+			self::assertFalse($service->preview($bytes, $slug)['rows'][0]['sector']);
+			$row = $service->preview($bytes, $slug, $corrections)['rows'][0];
+			self::assertSame(['invalid', [$message]], [$row['status'], $row['errors']]);
+		}
+		foreach (['unidad_vecinal', 'custom_area'] as $division) {
+			self::assertArrayNotHasKey($this->subcategoryIdBySlug($division), $offered);
+			try {
+				$service->preview($bytes, $slug, [2 => $this->subcategoryIdBySlug($division)]);
+				self::fail("a row was corrected to $division");
+			} catch (InvalidImportException $e) {
+				self::assertStringContainsString('corrección de clasificación no es válida', $e->getMessage());
+			}
+		}
+	}
+
 	public function testOdsExportStillRefusesOtherAreas(): void {
 		$custom = $this->sector('ODS área personalizada', ['subcategoryId' => $this->subcategoryIdBySlug('custom_area')]);
 		$uv = $this->sector('ODS unidad vecinal', ['subcategoryId' => $this->subcategoryIdBySlug('unidad_vecinal')]);

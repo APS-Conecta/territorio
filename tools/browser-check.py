@@ -12564,13 +12564,58 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
 def an_ods_import_is_reviewed_before_it_writes(page, failures):
     """#266: the ODS review's buttons are NcButtons under the stand-in theme, and they work.
 
-    A two-row sheet: one row ready, one under a Subcategory the taxonomy does not
-    hold. «Omitir todos» unselects both, «Seleccionar válidos» selects the ready
-    one, «Aplicar clasificación» corrects the other, and «Confirmar importación»
-    writes the two: one coordinate, and no duplicate checkbox (#304).
+    A three-row sheet: one row ready, one new row under a Subcategory the taxonomy
+    does not hold, and one that updates an exported Sector under a mistyped one.
+    «Omitir todos» unselects all, «Seleccionar válidos» selects the ready one, and
+    «Aplicar clasificación» corrects each of the others: the new row is offered
+    CESFAM and never Sector, the Sector row Sector alone (#405).
+    «Confirmar importación» writes the two selected: one coordinate, and no
+    duplicate checkbox (#304).
     """
     ready, corrected = f"Sede Planilla {REDESIGN}", f"Club Planilla {REDESIGN}"
-    lat = f"{-33.72 - NUDGE / 200:.4f}"
+    south = round(-33.72 - NUDGE / 200, 4)
+    lat = f"{south:.4f}"
+    sector = f"Sector Planilla {REDESIGN}"
+    # East of this sheet's Places and small: an imported Sector claims every Place
+    # it covers (ADR-0008).
+    west, east, north = -70.69, -70.685, south + 0.005
+    seeded = import_dataset(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "id": f"sector-planilla-{REDESIGN}",
+                            "name": sector,
+                            "category": "division_territorial",
+                            "subcategory": "sector",
+                        },
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [west, south],
+                                    [east, south],
+                                    [east, north],
+                                    [west, north],
+                                    [west, south],
+                                ]
+                            ],
+                        },
+                    }
+                ],
+            }
+        ),
+        f"sector-planilla-{REDESIGN}",
+        boundary=False,
+    )
+    exported = registry_feature(page, sector) if seeded else None
+    if exported is None:
+        failures.append("the ODS review's Sector could not be imported through occ")
+        return
+    instance = occ("config:system:get", "instanceid").stdout.decode().strip()
     workbook = ods_workbook(
         [
             ["", "", ready, "salud", "cesfam", lat, "-70.72", *[""] * 9],
@@ -12583,6 +12628,14 @@ def an_ods_import_is_reviewed_before_it_writes(page, failures):
                 lat,
                 "-70.72",
                 *[""] * 9,
+            ],
+            [
+                f"{instance}:{exported['id']}",
+                str(exported["revision"]),
+                sector,
+                "division_territorial",
+                f"sectro-{REDESIGN}",
+                *[""] * 11,
             ],
         ]
     )
@@ -12623,25 +12676,38 @@ def an_ods_import_is_reviewed_before_it_writes(page, failures):
         page, lambda: tally.inner_text().startswith("1 por añadir"), timeout=2_000
     ):
         failures.append(f"«Seleccionar válidos» left «{tally.inner_text()}»")
-    _pick(
-        page,
-        "Corregir clasificación de fila 3",
-        "Salud · CESFAM",
-        failures,
-        f"the {corrected!r} row",
-    )
-    review.get_by_role("button", name="Aplicar clasificación", exact=True).click()
-    if not settles(
-        page,
-        lambda: review.locator(".territorio-ods-review__classification").count() == 0,
-        timeout=10_000,
+    place_choice, sector_choice = "Salud · CESFAM", "División territorial · Sector"
+
+    def offered():
+        texts = page.locator(".vs__dropdown-option").all_text_contents()
+        return [" ".join(text.split()) for text in texts]
+
+    for number, name, choice, as_wanted in (
+        (
+            3,
+            corrected,
+            place_choice,
+            lambda: {place_choice, sector_choice} & set(offered()) == {place_choice},
+        ),
+        (4, sector, sector_choice, lambda: offered() == [sector_choice]),
     ):
-        failures.append(
-            "«Aplicar clasificación» did not correct the row's classification"
-        )
+        row = review.get_by_role("article").filter(has_text=f"Fila {number} · {name}")
+        label = f"Corregir clasificación de fila {number}"
+        row.get_by_label(label, exact=True).click()
+        if not settles(page, as_wanted, timeout=5_000):
+            failures.append(f"«{label}» offers {offered()} for the {name!r} row (#405)")
+        _pick(page, label, choice, failures, f"the {name!r} row", within=row)
+        row.get_by_role("button", name="Aplicar clasificación", exact=True).click()
+        invalid = row.locator(".territorio-ods-review__classification")
+        if not settles(
+            page, lambda invalid=invalid: invalid.count() == 0, timeout=10_000
+        ):
+            failures.append(
+                f"«Aplicar clasificación» did not correct the {name!r} row's classification"
+            )
     review.get_by_text(f"Fila 3 · {corrected}").click()
     settles(page, lambda: tally.inner_text().startswith("2 por añadir"), timeout=2_000)
-    if review.locator('input[type="checkbox"]').count() != 2:
+    if review.locator('input[type="checkbox"]').count() != 3:
         failures.append("the ODS review shows a checkbox beyond each row's own")
     page.screenshot(path=str(SHOTS / "panels-ods-review.png"), full_page=False)
     page.get_by_role("button", name="Confirmar importación", exact=True).click()
@@ -12651,6 +12717,10 @@ def an_ods_import_is_reviewed_before_it_writes(page, failures):
     missing = [record for record in (ready, corrected) if record not in stored]
     if missing:
         failures.append(f"the reviewed ODS import did not write {missing}")
+    # Through the route, not the list: opening its row would move the map.
+    gone = _web_write(page, "DELETE", f"/apps/territorio/features/{exported['id']}", {})
+    if gone.status != 200:
+        failures.append(f"{sector!r} was not retired: HTTP {gone.status}")
     _reload_map(page)
 
 

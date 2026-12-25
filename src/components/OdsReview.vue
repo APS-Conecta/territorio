@@ -32,7 +32,7 @@
 						v-model="corrections[row.row]"
 						:inputLabel="`Corregir clasificación de fila ${row.row}`"
 						placeholder="Elegir categoría y subcategoría"
-						:options="preview.classifications"
+						:options="classificationsFor(preview, row)"
 						:reduce="(choice) => choice.id"
 						:disabled="disabled" />
 					<NcButton :disabled="disabled || !corrections[row.row]" @click="$emit('correctClassification', { row: row.row, subcategoryId: Number(corrections[row.row]) })">
@@ -72,7 +72,7 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
-import { decisionsForPreview } from '../odsReview.js'
+import { classificationsFor, decisionsForPreview } from '../odsReview.js'
 
 const LABELS = { name: 'Nombre', subcategoryId: 'Clasificación', geometry: 'Coordenadas', address: 'Dirección', phone: 'Teléfono', email: 'Correo', contactPerson: 'Persona de contacto', contactRole: 'Cargo', openingHours: 'Horario', notes: 'Notas', sourceRef: 'Fuente', locationQuality: 'Ubicación', population: 'Población inscrita', populationDate: 'Al' }
 
@@ -104,6 +104,7 @@ export default {
 	},
 
 	methods: {
+		classificationsFor,
 		decision(number) { return this.modelValue.find((value) => value.row === number) },
 		change(value) { this.$emit('update:modelValue', value) },
 		toggle(row, checked) {

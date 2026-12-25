@@ -3609,7 +3609,9 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
     #411: the pin's point is the Place's even beside a snap target, and a closed
     «Medir» ring gives the bubble its zoom back.
     #414: beside the ring's first point, or double-clicked, a pin adds its one point and
-    the shape stays open."""
+    the shape stays open.
+    #442: so does a bubble, which still snaps to a target; no double-click zooms the map
+    until the drawing ends."""
     names = [f"Racimo dibujado {RUN} {n}" for n in (1, 2, 3)]
     hidden = hide_divisions(page)
     canvas = page.locator(".leaflet-container")
@@ -3661,23 +3663,30 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
                 f"() => window.__territorioMap.pm.Draw.{tool}._layer.getLatLngs()"
             )
 
-        def pin_adds_a_point(tool, during, nth=3, at=(3, 3), clicks=1):
-            """A click on the lone pin, or a double-click, is the `nth` point of `tool`,
-            at the stored coordinate; it opens no pin card and the shape stays open."""
-            # Off the pin's middle, so the point under the mouse is not the Place's.
-            x, y = lone_pin()
-            page.mouse.click(x + at[0], y + at[1], click_count=clicks)
+        def adds_a_point(on, middle, tool, nth, at, clicks=1):
+            """A click `at` px off `middle`, or a double-click, is the `nth` point of `tool`:
+            the shape stays open and the map does not zoom. That point, or None."""
+            page.mouse.click(middle[0] + at[0], middle[1] + at[1], click_count=clicks)
             if not settles(page, lambda: len(drawn_points(tool)) == nth, 6_000):
                 failures.append(
-                    f"a click on a pin {during} did not add one point: "
+                    f"a click on {on} did not add one point: "
                     f"{len(drawn_points(tool))} points, not {nth}"
                 )
-                return
+                return None
             if not page.evaluate(
                 f"() => window.__territorioMap.pm.Draw.{tool}.enabled()"
             ):
-                failures.append(f"a click on a pin {during} closed the shape")
-            last = drawn_points(tool)[-1]
+                failures.append(f"a click on {on} closed the shape")
+            if zoom_now() != zoom:
+                failures.append(f"a click on {on} zoomed the map")
+            return drawn_points(tool)[-1]
+
+        def pin_adds_a_point(tool, during, nth=3, at=(3, 3), clicks=1):
+            """The lone pin's point is at the stored coordinate, and it opens no pin card."""
+            # Off the pin's middle, so the point under the mouse is not the Place's.
+            last = adds_a_point(f"a pin {during}", lone_pin(), tool, nth, at, clicks)
+            if last is None:
+                return
             off = max(abs(last["lat"] - lone_lat), abs(last["lng"] - lone_lon))
             if off > 1e-7:
                 failures.append(
@@ -3768,10 +3777,25 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
             "Measure", "beside the «Medir» ring's first point", nth=4, at=(8, 0)
         )
         measure.get_by_role("button", name="Cancelar", exact=True).click()
-        # #411: a Boundary feature 10 px under the point a click on the lone pin hits.
+        # #442: the same for the bubble, whose point is the middle of its two Places.
+        x, y = bubble()
+        measure.get_by_role("button", name="Medir", exact=True).click()
+        for point in ((x + 24, y), (x + 24, y + 80), (x - 60, y + 80)):
+            page.mouse.click(*point)
+        beside = "a cluster double-clicked beside the «Medir» ring's first point"
+        last = adds_a_point(beside, (x, y), "Measure", 4, (10, 0), clicks=2)
+        if last and math.dist((last["lat"], last["lng"]), (lat, lon + 0.001)) > 1e-6:
+            failures.append(f"a click on {beside} put the point off the cluster")
+        measure.get_by_role("button", name="Cancelar", exact=True).click()
+        back()
+        if not settles(page, bubble):
+            failures.append("the cluster bubble did not come back after its «Medir»")
+            return
+        # #411: a Boundary feature 10 px under the point a click on the lone pin hits,
+        # long enough to pass under the bubble too.
         x, y = lone_pin()
         x, y = x + 3 - box["x"], y + 3 - box["y"]
-        target_lat, west = _lat_lng_at(page, (x - 60, y + 10))
+        target_lat, west = _lat_lng_at(page, (x - 240, y + 10))
         east = _lat_lng_at(page, (x + 60, y + 10))[1]
         target = {
             "type": "LineString",
@@ -3783,12 +3807,25 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
                 json={"features": [{"id": 1, "name": "Calle", "geometry": target}]}
             ),
         )
-        start_drawing(page, "Línea")
         boundary = page.locator(".territorio-map__boundary")
-        if not settles(page, lambda: boundary.count() == 1):
-            failures.append(f"drawing showed {boundary.count()} snap targets, not 1")
+
+        def bubble_snaps(tool, nth):
+            """#442: a double-click on the bubble is one point, on the snap target."""
+            if not settles(page, lambda: boundary.count() == 1):
+                failures.append(
+                    f"drawing showed {boundary.count()} snap targets, not 1"
+                )
+            on = f"a cluster double-clicked beside a snap target ({tool}, point {nth})"
+            last = adds_a_point(on, bubble(), tool, nth, (10, 0), clicks=2)
+            if last and abs(last["lat"] - target_lat) > 1e-7:
+                failures.append(f"a click on {on} did not snap to it")
+
+        start_drawing(page, "Línea")
         canvas.click(position={"x": start[0], "y": start[1]})
-        page.mouse.click(*bubble())
+        bubble_snaps("Line", nth=2)
+        # A closed shape, reported above, leaves no hint bar to read.
+        if not drawing(page):
+            return
         if not settles(page, lambda: "Longitud: " in line.inner_text()):
             failures.append(
                 f"a click on a cluster while drawing added no point: {line.inner_text()!r}"
@@ -3804,12 +3841,13 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
         if zoom_now() != zoom:
             failures.append("a click on a cluster while drawing zoomed the map")
         draw_button(page, "Cancelar").click()
+        back()
         if not settles(page, lambda: not drawing(page) and bubble()):
             failures.append("the cluster bubble did not come back after drawing")
             return
         # #414: the bubble gives the shape its first point, with no last one to repeat.
         start_drawing(page)
-        page.mouse.click(*bubble())
+        bubble_snaps("Polygon", nth=1)
         canvas.click(position={"x": start[0], "y": start[1] + 60})
         pin_adds_a_point(
             "Polygon", "double-clicked while drawing", at=(10, 0), clicks=2
@@ -3824,6 +3862,10 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
         page.mouse.click(*bubble())
         if not settles(page, lambda: zoom_now() > zoom):
             failures.append("a click on a cluster after drawing did not zoom the map")
+        back()
+        canvas.dblclick(position={"x": start[0], "y": start[1]})
+        if not settles(page, lambda: zoom_now() > zoom):
+            failures.append("a double-click after drawing did not zoom the map")
         back()
     finally:
         if drawing(page):

@@ -1749,13 +1749,16 @@ export default {
 .territorio-placing,
 .territorio-drawing {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
 	background: var(--color-main-background);
 	border-radius: var(--border-radius-large);
 	box-shadow: 0 2px 6px var(--color-box-shadow);
 
+	// The line wraps before a button does: a squeezed NcButton cuts its label off (#425).
 	&__line {
+		flex: 1 1 10em;
 		padding-inline-start: 12px;
 	}
 }

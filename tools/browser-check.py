@@ -2632,6 +2632,7 @@ def agregar_places_a_place_on_the_map(page, errors, failures):
     undo = page.get_by_role("button", name=UNDO)
     # An earlier check's toast goes first, so each count below is this check's own.
     settles(page, lambda: undo.count() == 0, timeout=15_000)
+    _esc_right_after_the_menu(page, failures)
 
     def cursor():
         return canvas.evaluate("(el) => getComputedStyle(el).cursor")
@@ -11132,14 +11133,14 @@ LAYOUT_SIZES = ((1440, 900), (1280, 800))
 
 # The third, a phone's (#324), where the map's controls are these, the credit among them.
 PHONE = {"width": 390, "height": 844}
+# The map's corner controls, which a hint bar never covers (#427).
+CORNER_CONTROLS = (".leaflet-control-zoom", ".territorio-locate", LAYERS_BUTTON)
 PHONE_PARTS = (
     ".territorio-omnibox",
     ".territorio-topbar > .action-item",
     ".territorio-topbar__actions > .action-item",
     ".territorio-measure",
-    ".leaflet-control-zoom",
-    ".territorio-locate",
-    LAYERS_BUTTON,
+    *CORNER_CONTROLS,
     ".leaflet-control-attribution",
 )
 # What a finger presses on a phone's map, each at least FINGER px each way (#324).
@@ -11242,15 +11243,16 @@ def _phone_fits(page, where, failures):
 
 
 def _bar_fits(page, bar, failures):
-    """#425: at each of BAR_SIZES the hint bar `bar` is wholly on screen, no label of
-    its buttons is cut off, and «Cancelar» takes a press. The page's size goes back after."""
+    """#425: at each of BAR_SIZES the hint bar `bar` is wholly on screen and clear of
+    CORNER_CONTROLS (#427), no label of its buttons is cut off, and «Cancelar» takes a
+    press. The page's size goes back after."""
     shown = page.viewport_size
     for size in BAR_SIZES:
         page.set_viewport_size(size)
         where = f"at {size['width']}x{size['height']}"
         if not settles(page, page.locator(MENU).is_visible, timeout=5_000):
             failures.append(f"{where}, {MENU} is not on screen (#425)")
-        _parts_fit(page, where, (bar,), failures)
+        _parts_fit(page, where, (bar, *CORNER_CONTROLS), failures)
         labels = page.locator(f"{bar} .button-vue__text")
         if not labels.count():
             failures.append(f"{where}, {bar} has no button label (#425)")
@@ -11495,6 +11497,68 @@ def _a_place_by_tap(page, canvas, failures):
         )
     with page.expect_response(lambda response: response.request.method == "DELETE"):
         page.get_by_role("button", name=UNDO).click()
+
+
+def _esc_right_after_the_menu(page, failures):
+    """#427: Esc pressed as soon as «Lugar» or «Línea» is chosen in «Agregar ▾», by mouse
+    or by keyboard, leaves that map mode and creates nothing. With a mode on, Esc in the
+    open menu closes the menu alone."""
+    agregar = page.get_by_role("button", name="Agregar", exact=True)
+    items = page.get_by_role("menuitem")
+    item_in_focus = page.locator("[role=menuitem]:focus")
+    placing = ".territorio-placing"
+
+    def by_mouse(choice):
+        _more(page, choice, menu="Agregar")
+
+    def by_keyboard(choice):
+        agregar.press("Enter")
+        item_in_focus.wait_for()
+        item = page.get_by_role("menuitem", name=choice, exact=True)
+        # A trial waits until the menu has opened, as a person does, and does not click.
+        item.click(trial=True)
+        item.press("Enter")
+
+    before = len(registry_features(page))
+    # Read as the key arrives: a wait for the bar would let the menu finish closing.
+    page.evaluate(
+        """(bars) => window.addEventListener('keydown', () => {
+            window.barAtKey = document.querySelector(bars) !== null
+        }, { capture: true })""",
+        f"{placing}, {DRAWING_BAR}",
+    )
+    # Several tries, since the key meets a menu that is still closing on some only.
+    for choice, bar, way, choose in (
+        ("Lugar", placing, "mouse", by_mouse),
+        ("Lugar", placing, "keyboard", by_keyboard),
+        ("Línea", DRAWING_BAR, "keyboard", by_keyboard),
+    ) * 4:
+        choose(choice)
+        page.keyboard.press("Escape")
+        if not page.evaluate("() => window.barAtKey"):
+            failures.append(f"{bar} was not up as Esc followed «{choice}» (#427)")
+        if not settles(
+            page,
+            lambda bar=bar: page.locator(f"{bar}, {SIDEBAR}").count() == 0,
+            timeout=3_000,
+        ):
+            failures.append(
+                f"Esc right after «{choice}» by {way} did not leave its map mode (#427)"
+            )
+            page.locator(bar).get_by_role("button", name="Cancelar").click()
+        settles(page, lambda: items.count() == 0)
+    if len(registry_features(page)) != before:
+        failures.append("Esc right after «Agregar ▾» changed the Registry (#427)")
+
+    start_a_place(page)
+    agregar.click()
+    item_in_focus.wait_for()
+    page.keyboard.press("Escape")
+    if not settles(page, lambda: items.count() == 0):
+        failures.append("Esc left «Agregar ▾» open while placing (#427)")
+    if page.locator(placing).count() == 0:
+        failures.append("Esc in the open «Agregar ▾» left placing too (#427)")
+    dismiss(page)
 
 
 def _nothing_cut_off_or_overlapping(page, width, height, failures):

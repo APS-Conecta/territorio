@@ -230,7 +230,7 @@ class OdsImportService {
 			throw new InvalidImportException('No puedes cambiar una fila a Sector ni desde Sector.');
 		}
 		if ($sector && $current === null) {
-			throw new InvalidImportException('Una fila de Sector solo actualiza un Sector exportado: conserva su ID.');
+			throw new InvalidImportException(OdsAssets::SECTOR_BY_ID);
 		}
 		$input = ['name' => $values['name'], 'subcategoryId' => $subcategoryId];
 		foreach (OdsAssets::OPTIONAL as $key) {

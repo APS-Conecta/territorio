@@ -105,7 +105,12 @@
 							<!-- «Agregar ▾»: «Lugar» places a new Place (#315), «Línea» and «Área» draw a Route or a Zone (#319).
 							     «Lugar aquí» is a phone's alone (#325): it drops the Place at the device's
 							     own position, so the map under a thumb is the thing being read. -->
-							<NcActions menuName="Agregar" variant="primary" forceMenu>
+							<NcActions
+								ref="addMenu"
+								menuName="Agregar"
+								variant="primary"
+								forceMenu
+								@close="focusAddMenu">
 								<template #icon>
 									<NcIconSvgWrapper :path="mdiPlus" />
 								</template>
@@ -1100,6 +1105,15 @@ export default {
 		},
 
 		/**
+		 * A chosen item keeps the focus while its menu closes, and the menu's popover
+		 * stops Esc there before it reaches the document (#427): the focus goes to the
+		 * menu's own button, outside the popover.
+		 */
+		focusAddMenu() {
+			this.$refs.addMenu.$el.querySelector('button').focus()
+		},
+
+		/**
 		 * Esc or the hint's «Cancelar»: leaving placing drops a new Place's draft,
 		 * so nothing is created (#315); a saved one's «Editar» stays open.
 		 */
@@ -1798,6 +1812,12 @@ $credit-strip: 28px;
 
 	.territorio-topbar {
 		left: 12px;
+	}
+
+	// The strip's controls wrap beside «Más ⋯» instead of below it: the row this saves
+	// keeps the drawing bar clear of the zoom at 320x568 (#427).
+	.territorio-topbar__actions {
+		display: contents;
 	}
 
 	:deep(.leaflet-top.leaflet-right) {

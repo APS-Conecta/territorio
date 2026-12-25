@@ -246,6 +246,7 @@ export default {
 		takesPoints(takesPoints) {
 			this.markers.options.zoomToBoundsOnClick = !takesPoints
 			this.markers.options.spiderfyOnMaxZoom = !takesPoints
+			this.map.doubleClickZoom[takesPoints ? 'disable' : 'enable']()
 		},
 
 		// Across the breakpoint the card's content would stay where the old width shows it.
@@ -566,8 +567,16 @@ export default {
 		 * @param {L.LatLng} latlng where the point goes
 		 */
 		addPoint(latlng) {
-			const points = this.map.pm.Draw[this.drawing ?? MEASURE]._layer.getLatLngs()
-			if (!points.at(-1)?.equals(latlng)) {
+			const { _layer, _hintMarker } = this.map.pm.Draw[this.drawing ?? MEASURE]
+			const points = _layer.getLatLngs()
+			// Snapped to the shape's first point, a cluster's click would close it (#442). With that
+			// point alone there is nothing to close: the click may be a double-click's second.
+			if (points.length > 1 && points[0].equals(_hintMarker.getLatLng())) {
+				_hintMarker._snapped = false
+			}
+			// Geoman puts the point where its hint marker snapped, else where the click is.
+			const place = _hintMarker._snapped ? _hintMarker.getLatLng() : latlng
+			if (!points.at(-1)?.equals(place)) {
 				this.map.fire('click', { latlng })
 			}
 		},

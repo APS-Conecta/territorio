@@ -566,11 +566,15 @@ export default {
 
 		/**
 		 * A marker's click never reaches the map, where Geoman listens for the next point.
+		 * A double-click is one point: Geoman takes a repeat of the last one as «finish» (#414).
 		 *
 		 * @param {L.LatLng} latlng where the point goes
 		 */
 		addPoint(latlng) {
-			this.map.fire('click', { latlng })
+			const points = this.map.pm.Draw[this.drawing ?? MEASURE]._layer.getLatLngs()
+			if (!points.at(-1)?.equals(latlng)) {
+				this.map.fire('click', { latlng })
+			}
 		},
 
 		/**
@@ -656,10 +660,9 @@ export default {
 					// A Marker does not bubble its click, so it takes the map's path itself (#196), at the
 					// stored coordinate: in a spiderfied cluster the event's latlng is the spider leg.
 					if (this.takesPoints) {
-						if (this.drawing !== null) {
-							// Geoman keeps a snapped hint marker's place over the click's: no public option unsnaps it.
-							this.map.pm.Draw[this.drawing]._hintMarker._snapped = false
-						}
+						// Geoman keeps a snapped hint marker's place over the click's: no public option unsnaps it.
+						// Even «Medir» snaps, to its ring's first point (#414).
+						this.map.pm.Draw[this.drawing ?? MEASURE]._hintMarker._snapped = false
 						this.addPoint(L.latLng(lat, lon))
 						return
 					}

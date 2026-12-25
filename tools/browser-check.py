@@ -11416,7 +11416,11 @@ def _on_a_phone(page, place, failures):
             failures.append(f"at 390x844 the list never held {place!r} (#324)")
             return
         menu.click()
-        rows_holding(page, place).first.click()
+        row = rows_holding(page, place).first
+        # Pressed while the navigation slides in, only the row's edge is on screen, which is
+        # outside its link, and no record opens (#435).
+        settles(page, lambda: row.bounding_box()["x"] >= 0)
+        row.click()
         if not settles(
             page,
             lambda: (

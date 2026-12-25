@@ -11,12 +11,15 @@ use OCA\Territorio\Service\ComunaConfig;
 use OCA\Territorio\Service\FeatureService;
 use OCA\Territorio\Service\TaxonomyService;
 use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\FeaturePolicy;
+use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
+use OCP\Config\IUserConfig;
 use OCP\IRequest;
 use OCP\Util;
 
@@ -38,6 +41,7 @@ class PageController extends Controller {
 	 * share a constant, so PageControllerTest compares them.
 	 */
 	public const BASEMAP_HOST = 'https://tile.openstreetmap.org';
+	private const LAST_EXTENT = 'last_extent';
 
 	public function __construct(
 		IRequest $request,
@@ -45,6 +49,8 @@ class PageController extends Controller {
 		private ComunaConfig $comunaConfig,
 		private TaxonomyService $taxonomy,
 		private FeatureService $features,
+		private IUserConfig $userConfig,
+		private ?string $userId,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -65,6 +71,9 @@ class PageController extends Controller {
 			$this->features->listAll(),
 		));
 
+		$last = $this->userConfig->getValueArray($this->userId, Application::APP_ID, self::LAST_EXTENT, lazy: true);
+		$this->initialState->provideInitialState('lastExtent', $last ?: null);
+		$this->initialState->provideInitialState('now', (int)(microtime(true) * 1000));
 		Util::addScript(Application::APP_ID, Application::APP_ID . '-main');
 
 		$response = new TemplateResponse(Application::APP_ID, 'index');
@@ -76,6 +85,18 @@ class PageController extends Controller {
 		$response->setFeaturePolicy(self::geolocationPolicy());
 
 		return $response;
+	}
+
+	/** Keep where the signed-in person left the map. The page shows no answer, so a refusal says nothing. */
+	#[NoAdminRequired]
+	public function keepLastExtent(mixed $lat = null, mixed $lng = null, mixed $zoom = null, mixed $at = null): JSONResponse {
+		foreach ([[$lat, -90, 90], [$lng, -180, 180], [$zoom, 0, 18], [$at, 0, PHP_INT_MAX]] as [$value, $min, $max]) {
+			if (!is_int($value) && !is_float($value) || $value < $min || $value > $max) {
+				return new JSONResponse([], Http::STATUS_UNPROCESSABLE_ENTITY);
+			}
+		}
+		$this->userConfig->setValueArray($this->userId, Application::APP_ID, self::LAST_EXTENT, compact('lat', 'lng', 'zoom', 'at'), lazy: true);
+		return new JSONResponse([]);
 	}
 
 	/**

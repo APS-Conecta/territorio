@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
 	'routes' => [
 		['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
+		['name' => 'page#keepLastExtent', 'url' => '/last-extent', 'verb' => 'PUT'],
 
 		// Every user who can open the app may edit the Registry (ADR-0005).
 		['name' => 'feature#create', 'url' => '/features', 'verb' => 'POST'],

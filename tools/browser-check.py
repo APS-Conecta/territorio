@@ -69,6 +69,8 @@ NEXTCLOUD_EXEC = [
 OCC = [*NEXTCLOUD_EXEC, "php", "occ"]
 # Where the app keeps a user's last extent in the browser, followed by the user id (#308).
 LAST_EXTENT_KEY = "territorio.lastExtent."
+# Where the app sends a person's last extent (#440).
+LAST_EXTENT_WRITE = "**/apps/territorio/last-extent"
 SHOTS = Path(__file__).parent / ".browser-check"
 
 # Every run leaves its records behind — ADR-0005 means nothing here can be
@@ -955,26 +957,46 @@ STORAGE_REFUSES = f"""
 """
 
 
-def _store_last_extent(page, value):
-    """Write `value` as USER's last extent in this browser's storage."""
-    page.evaluate(
-        "([key, value]) => localStorage.setItem(key, value)",
-        [LAST_EXTENT_KEY + USER, value],
-    )
+# A page that sends no last extent and forgets the browser's, so every opening is USER's first.
+KEEPS_NO_EXTENT = f"""
+(() => {{
+    const send = window.fetch
+    window.fetch = (url, ...rest) => String(url).endsWith('/last-extent')
+        ? Promise.resolve(new Response())
+        : send.call(window, url, ...rest)
+    localStorage.removeItem({json.dumps(LAST_EXTENT_KEY + USER)})
+}})()
+"""
 
 
-def _extent_state(page):
-    """The page's user, its URL and every stored extent, for the failure line."""
-    try:
-        return page.evaluate(
-            "() => ({user: document.head.dataset.user, url: location.pathname, "
-            "extents: Object.fromEntries("
-            "Object.entries(localStorage).filter(([key]) => "
-            f"key.startsWith({json.dumps(LAST_EXTENT_KEY)})))}})"
-        )
-    except PlaywrightError:
-        # Storage that refuses throws on this read; the failure being reported still stands.
-        return "unmeasured"
+def _last_extent_writes(page):
+    """The views the server takes as the person's last extent, filled as it answers."""
+    kept = []
+
+    def answered(response):
+        if response.url.endswith("/last-extent") and response.ok:
+            sent = json.loads(response.request.post_data)
+            lat, lng = sent["lat"], sent["lng"]
+            kept.append(
+                {"zoom": sent["zoom"], "south": lat, "north": lat}
+                | {"west": lng, "east": lng}
+            )
+
+    page.on("response", answered)
+    return kept
+
+
+def _sign_out(page, errors):
+    """Sign out through Nextcloud's own menu.
+
+    What the page logs meanwhile is dropped: its change poll may answer 401 as the
+    session ends, and Nextcloud's core logs that.
+    """
+    known = len(errors)
+    page.locator("#user-menu button").first.click()
+    page.locator('#user-menu a[href*="/logout"]').click()
+    page.wait_for_selector("#user", timeout=30_000)
+    del errors[known:]
 
 
 def _change_user(page, user, password):
@@ -988,74 +1010,142 @@ def _change_user(page, user, password):
     log_in(page, user, password)
 
 
-def the_map_reopens_where_each_user_left_it(browser, failures):
-    """#308: the map reopens where each user left it in this browser, and only for them.
+def _reload_at_once(page, arrow, failures):
+    """Move the map and reload while the server still waits for the write; the view left."""
+    held = []
+    page.route(LAST_EXTENT_WRITE, lambda route: held.append(route))
+    left = _move_the_map(page, arrow)
+    page.reload(wait_until="domcontentloaded")
+    if not _same_view(reopened := _opening_view(page), left):
+        failures.append(
+            f"reloaded right after a move, the map opened on {reopened}, not on {left}"
+        )
+    if not held:
+        failures.append("the move before the reload was not sent as the page left")
+    for route in held:
+        route.continue_()
+    page.unroute(LAST_EXTENT_WRITE)
+    return left
 
-    A context of its own, because the main one forgets the last extent on every
-    navigation. The second user, added through occ, shares this browser's storage with
-    the first. A last extent the app cannot read, and storage that refuses, both open
-    the first-visit view: one holding the live records the Registry served.
+
+def the_map_reopens_where_each_person_left_it(browser, failures):
+    """#308, #440: the map reopens where each person left it, on any computer.
+
+    Two accounts of this run's own take turns on one browser, signing out between them, so
+    admin, whom every other check signs in as, keeps no last extent. The other browser
+    refuses the app's storage, and at the end the server refuses its write.
     """
-    other, password = f"vista{RUN}", f"Vista-{RUN}-{uuid.uuid4().hex}"
-    added = subprocess.run(
-        [*NEXTCLOUD_EXEC, "env", f"OC_PASS={password}", "php", "occ", "user:add"]
-        + ["--password-from-env", other],
-        capture_output=True,
-        timeout=120,
-        check=False,
-    )
-    if added.returncode != 0:
-        failures.append(f"occ user:add {other} exited {added.returncode}")
-        return
+    people = {f"vista{n}{RUN}": f"Vista-{RUN}-{uuid.uuid4().hex}" for n in (1, 2)}
+    for name, password in people.items():
+        added = subprocess.run(
+            [*NEXTCLOUD_EXEC, "env", f"OC_PASS={password}", "php", "occ", "user:add"]
+            + ["--password-from-env", name],
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        if added.returncode != 0:
+            failures.append(f"occ user:add {name} exited {added.returncode}")
+            return
+    (one, one_password), (two, two_password) = people.items()
 
     context = browser.new_context(viewport={"width": 1400, "height": 900})
     mock_osm(context)
     page = context.new_page()
     errors = console_errors(page)
+    kept = _last_extent_writes(page)
 
-    log_in(page)
-    _opening_view(page)
+    log_in(page, one, one_password)
+    view, served = _opening_view(page), _served_bounds(page)
+    if not _opens_on(view, served):
+        failures.append(
+            f"{one} first opened on {view}, not on the live records {served}"
+        )
     left = _move_the_map(page, "ArrowRight")
+    if not settles(page, lambda: kept and _same_view(kept[-1], left)):
+        failures.append(f"{one} stopped on {left} and the server was sent {kept}")
+    moves = len(_views(page))
+    if len(kept) >= moves:
+        failures.append(f"{moves} moves of the map sent {len(kept)} writes")
     page.reload(wait_until="domcontentloaded")
     if not _same_view(reopened := _opening_view(page), left):
         failures.append(f"after a reload the map opened on {reopened}, not on {left}")
 
-    _change_user(page, other, password)
+    _reload_at_once(page, "ArrowLeft", failures)
+
+    # Signed out at once, before the wait after a movement has passed.
+    left = _move_the_map(page, "ArrowRight")
+    _sign_out(page, errors)
+
+    log_in(page, two, two_password)
     view, served = _opening_view(page), _served_bounds(page)
     if not _opens_on(view, served):
-        failures.append(f"{other} opened on {view}, not on the live records {served}")
-    right = _move_the_map(page, "ArrowLeft")
-    page.reload(wait_until="domcontentloaded")
-    if not _same_view(reopened := _opening_view(page), right):
-        failures.append(
-            f"after a reload {other} opened on {reopened}, not on {right}: "
-            f"{_extent_state(page)!r}"
-        )
+        failures.append(f"{two}, after {one}, opened on {view}, not on {served}")
+    # Nothing of this person's is on the server yet.
+    _reload_at_once(page, "ArrowRight", failures)
+    right = _move_the_map(page, "ArrowRight")
+    # Hidden, the page sends at once: sooner than the 3 s a resting map waits.
+    try:
+        with page.expect_request(LAST_EXTENT_WRITE, timeout=2_000):
+            page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+    except PlaywrightTimeout:
+        failures.append("a hidden page sent no last extent")
+    _sign_out(page, errors)
 
-    _change_user(page, USER, PASSWORD)
+    log_in(page, one, one_password)
     if not _same_view(reopened := _opening_view(page), left):
         failures.append(
-            f"{USER}, back after {other}, opened on {reopened}, not on {left}: "
-            f"{_extent_state(page)!r}"
+            f"{one}, signed out and in after {two}, opened on {reopened}, not on {left}"
+        )
+    # The browser keeps a copy of this view while the map moves on another one.
+    if not settles(page, lambda: _same_view(kept[-1], left)):
+        failures.append(f"{one}, back on {left}, sent {kept[-1]}")
+
+    elsewhere = browser.new_context(viewport={"width": 1400, "height": 900})
+    elsewhere.add_init_script(STORAGE_REFUSES)
+    mock_osm(elsewhere)
+    other = elsewhere.new_page()
+    crashes = []
+    other.on("pageerror", lambda error: crashes.append(str(error)))
+    kept_elsewhere = _last_extent_writes(other)
+    log_in(other, one, one_password)
+    if not _same_view(reopened := _opening_view(other), left):
+        failures.append(f"on another browser {one} opened on {reopened}, not on {left}")
+    newer = _move_the_map(other, "ArrowLeft", zoom="out")
+    if not settles(
+        other, lambda: kept_elsewhere and _same_view(kept_elsewhere[-1], newer)
+    ):
+        failures.append(f"another browser stopped on {newer} and sent {kept_elsewhere}")
+
+    page.reload(wait_until="domcontentloaded")
+    if not _same_view(reopened := _opening_view(page), newer):
+        failures.append(
+            f"{one}, back from another browser, opened on {reopened}, not on {newer}"
         )
 
-    for garbled in ("{", json.dumps({"lat": "-20.2", "lng": -70.1, "zoom": 15})):
-        _store_last_extent(page, garbled)
-        page.reload(wait_until="domcontentloaded")
-        if not _opens_on(view := _opening_view(page), served):
-            failures.append(f"the stored {garbled!r} opened the map on {view}")
-
-    lat, lng = _centre(left)
-    _store_last_extent(page, json.dumps({"lat": lat, "lng": lng, "zoom": left["zoom"]}))
-    refused = context.new_page()
-    refused.add_init_script(STORAGE_REFUSES)
-    refused_errors = console_errors(refused)
-    refused.goto(f"{BASE}/apps/territorio/", wait_until="domcontentloaded")
-    if not _opens_on(view := _opening_view(refused), served) or _same_view(view, left):
-        failures.append(f"with storage refused the map opened on {view}")
-    if errors or refused_errors:
-        failures.append(f"console errors: {(errors + refused_errors)[:5]}")
+    _change_user(page, two, two_password)
+    if not _same_view(reopened := _opening_view(page), right):
+        failures.append(
+            f"{two}, on the browser {one} left, opened on {reopened}, not on {right}"
+        )
+    if errors:
+        failures.append(f"console errors: {errors[:5]}")
     context.close()
+
+    other.route(LAST_EXTENT_WRITE, lambda route: route.fulfill(status=500, json={}))
+    with other.expect_response(LAST_EXTENT_WRITE):
+        after = _move_the_map(other, "ArrowRight")
+    if (
+        not after
+        or _same_view(after, newer)
+        or crashes
+        or other.get_by_role("alert").count()
+    ):
+        failures.append(
+            f"a refused last extent showed: the map went from {newer} to {after}, "
+            f"errors {crashes}, {other.get_by_role('alert').count()} notices"
+        )
+    elsewhere.close()
 
 
 # What the gate wraps to count the GPS. `navigator.geolocation` is what Leaflet's
@@ -1328,9 +1418,9 @@ def _opening_view(page):
     return _last_view(page)
 
 
-def _move_the_map(page, arrow):
-    """Zoom in, then pan a long keyboard step; the view left. After `_opening_view`."""
-    _moved(page, lambda: page.locator(".leaflet-control-zoom-in").click())
+def _move_the_map(page, arrow, zoom="in"):
+    """Zoom, then pan a long keyboard step; the view left. After `_opening_view`."""
+    _moved(page, lambda: page.locator(f".leaflet-control-zoom-{zoom}").click())
     page.locator(".leaflet-container").focus()
     _moved(page, lambda: page.keyboard.press(f"Shift+{arrow}"))
     return _last_view(page)
@@ -13467,9 +13557,7 @@ def main():
         )
         context = browser.new_context(viewport={"width": 1400, "height": 900})
         # Every navigation here opens on the first-visit view these checks expect.
-        context.add_init_script(
-            f"localStorage.removeItem({json.dumps(LAST_EXTENT_KEY + USER)})"
-        )
+        context.add_init_script(KEEPS_NO_EXTENT)
         tiles = mock_osm(context)
         page = context.new_page()
         errors = console_errors(page)
@@ -13483,7 +13571,7 @@ def main():
         # `--only extent` is the quick check of where the map opens on a chosen Comuna.
         if ONLY == "extent":
             run(the_map_opens_on_the_comuna_extent, page, tiles, failures)
-            the_map_reopens_where_each_user_left_it(browser, failures)
+            the_map_reopens_where_each_person_left_it(browser, failures)
             browser.close()
             return _report(errors, failures)
 
@@ -13721,7 +13809,7 @@ def main():
         # Last of all: it leaves the Comuna chosen, which nothing in the app can unchoose,
         # and its two live Places join the bounds the map opens on.
         run(the_map_opens_on_the_comuna_extent, page, tiles, failures)
-        the_map_reopens_where_each_user_left_it(browser, failures)
+        the_map_reopens_where_each_person_left_it(browser, failures)
         browser.close()
 
     return _report(errors, failures)

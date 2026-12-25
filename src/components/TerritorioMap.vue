@@ -414,7 +414,7 @@ export default {
 		// gives the layers added below something to join.
 		const last = readLastExtent()
 		if (last) {
-			this.map.setView(last.center, last.zoom, { animate: false })
+			this.map.setView(last, last.zoom, { animate: false })
 		} else {
 			const { bounds } = initialView({
 				extent: this.comuna.extent,

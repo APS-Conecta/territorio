@@ -1,19 +1,35 @@
+# Groups carry minor and patch updates only; a major not ignored opens a PR of its own.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    # @nextcloud/webpack-vue-config accepts only these peers: node-polyfill-webpack-plugin
+    # 4.0.0, sass ^1.64.2 and webpack-cli ^6.0.1. Any other version fails `npm ci` with
+    # ERESOLVE, so they move when webpack-vue-config moves.
+    ignore:
+      - dependency-name: "node-polyfill-webpack-plugin"
+      - dependency-name: "sass"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "webpack-cli"
+        update-types: ["version-update:semver-major"]
     groups:
       npm:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: composer
     directory: /
     schedule:
       interval: weekly
+    # The app runs on Nextcloud 34 only (appinfo/info.xml): OCP keeps that major.
+    ignore:
+      - dependency-name: "nextcloud/ocp"
+        update-types: ["version-update:semver-major"]
     groups:
       composer:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -21,3 +37,4 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]

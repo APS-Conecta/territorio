@@ -3815,6 +3815,33 @@ VIEW_ON_THE_MAP = """([lat, lng]) => {
     }
 }"""
 
+# What a PDF's first page shows, read with the pdf.js that Nextcloud's own PDF viewer
+# ships: its text without spaces, which a ligature splits, and how many px of it, at the
+# screen's 96 per inch, lie within 4 of each `#rrggbb` on every channel.
+PDF_SHOWS = """async ([pdf, colours]) => {
+    const build = '/apps/files_pdfviewer/js/pdfjs/build'
+    const { getDocument, GlobalWorkerOptions } = await import(`${build}/pdf.mjs`)
+    GlobalWorkerOptions.workerSrc = `${build}/pdf.worker.mjs`
+    const sheet = await (await getDocument({ data: Uint8Array.fromBase64(pdf) }).promise).getPage(1)
+    const viewport = sheet.getViewport({ scale: 96 / 72 })
+    const canvas = new OffscreenCanvas(viewport.width, viewport.height)
+    const canvasContext = canvas.getContext('2d')
+    await sheet.render({ canvas, canvasContext, viewport }).promise
+    const { data } = canvasContext.getImageData(0, 0, canvas.width, canvas.height)
+    const near = (colour) => {
+        const wanted = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16))
+        let count = 0
+        for (let i = 0; i < data.length; i += 4) {
+            count += wanted.every((value, channel) => Math.abs(data[i + channel] - value) <= 4)
+        }
+        return count
+    }
+    return {
+        text: (await sheet.getTextContent()).items.map((item) => item.str).join('').replace(/\\s/g, ''),
+        pixels: Object.fromEntries(colours.map((colour) => [colour, near(colour)])),
+    }
+}"""
+
 
 def _pdf_sheets(pdf):
     """How many pages a PDF Chromium wrote holds, and its first page's (width, height) in points."""
@@ -3839,6 +3866,38 @@ def _fits(page, selector, failures, what):
     # not the window.
     if left < 0 or top < 0 or right > size["width"] + 1 or bottom > size["height"] + 1:
         failures.append(f"«Imprimir» on {what}: {selector} lies outside the sheet")
+
+
+def _pdf_shows_the_sheet(page, pdf, size, wanted, what, failures):
+    """Whether the PDF of `size` points shows the title, the legend's names and colours and
+    the map, not only holds a page of that size (#447)."""
+    land = "#" + bytes(OSM_LAND).hex()
+    # A page of its own, which no content security policy keeps from loading pdf.js.
+    reader = page.context.new_page()
+    try:
+        reader.goto(f"{BASE}/robots.txt")
+        shown = reader.evaluate(
+            PDF_SHOWS,
+            [
+                base64.b64encode(pdf).decode(),
+                [land, *(colour for _, colour in wanted["legend"])],
+            ],
+        )
+    finally:
+        reader.close()
+    texts = [wanted["title"], *(label for label, _ in wanted["legend"])]
+    missing = [text for text in texts if "".join(text.split()) not in shown["text"]]
+    # A swatch is a circle of 12 px, 113 px in all.
+    missing += [
+        f"{label}'s {colour}"
+        for label, colour in wanted["legend"]
+        if shown["pixels"][colour] < 50
+    ]
+    # The map's tiles are all OSM_LAND but for their grid and what lies on them.
+    if shown["pixels"][land] < size[0] * size[1] * (96 / 72) ** 2 / 4:
+        missing.append("the map")
+    if missing:
+        failures.append(f"«Imprimir» on {what}: its PDF does not show {missing}")
 
 
 def _on_paper(page):
@@ -3926,22 +3985,25 @@ def _a_sheet_of(page, what, size, wanted, failures, centre=None):
         if centre is not None:
             _shows_the_view(page, centre, f"«Imprimir» on {what}", failures)
     finally:
-        page.emulate_media(media="screen")
+        # Under "screen" Chromium's PDF would leave the print styles out.
+        page.emulate_media(media="null")
         page.set_viewport_size(shown)
-        if centre is not None:
-            page.evaluate(
-                "window.dispatchEvent(new Event('afterprint')); window.__territorioPrintLayout = false"
-            )
+    # Before `afterprint`, so the map still has the size «Imprimir» fitted it to.
+    pdf = page.pdf(prefer_css_page_size=True)
     if centre is not None:
+        page.evaluate(
+            "window.dispatchEvent(new Event('afterprint')); window.__territorioPrintLayout = false"
+        )
         # The screen's tiles load after `afterprint`, so only the centre is read.
         _shows_the_view(
             page, centre, f"the screen after printing {what}", failures, tiled=False
         )
-    sheets, box = _pdf_sheets(page.pdf(prefer_css_page_size=True))
+    sheets, box = _pdf_sheets(pdf)
     if sheets != 1 or box is None or max(abs(box[0] - width), abs(box[1] - height)) > 1:
         failures.append(
             f"«Imprimir» on {what}: {sheets} sheets of {box}, not one of {size}"
         )
+    _pdf_shows_the_sheet(page, pdf, size, wanted, what, failures)
 
 
 def imprimir_fits_one_sheet(page, failures):
@@ -3957,7 +4019,8 @@ def imprimir_fits_one_sheet(page, failures):
     sheet carries the centre's name in place of the theming name (#424).
 
     The sheet count and size come from Chromium's own PDF of the page (its `@page`
-    size); where each part lies, from print media emulation in a viewport the size
+    size), and so do the title, the legend and the map it shows, with Nextcloud's blur
+    on the app's frame, as in Firefox (#447); where each part lies, from print media emulation in a viewport the size
     of the sheet less its margin. The legend's expected entries and their colours
     come from the taxonomy the page was served, less what «Capas» hid.
     """
@@ -4009,6 +4072,17 @@ def imprimir_fits_one_sheet(page, failures):
             ],
         }
         centre_on_the_runs_places(page, failures)
+        # Nextcloud blurs the frame for this browser because it does not take its user agent
+        # for Chrome's.
+        if (
+            page.locator("#content-vue").evaluate(
+                "(el) => getComputedStyle(el).backdropFilter"
+            )
+            == "none"
+        ):
+            failures.append(
+                "«Imprimir»: #content-vue has no backdrop-filter, so its sheet proves nothing for Firefox"
+            )
         page.evaluate(LEAFLET_MAP_FINDER)
         page.evaluate(VIEW_RECORDER)
         open_row(page, place)

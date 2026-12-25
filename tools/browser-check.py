@@ -1098,12 +1098,11 @@ OVERLAY_PATHS = ".leaflet-overlay-pane path"
 # TerritorioMap's non-reactive handle and nothing outside the component holds
 # it. Evaluated once the page has loaded rather than installed before it like
 # GEOLOCATION_COUNTER, because `window.L` only exists once Leaflet's bundle has
-# run — and it is the app's own Leaflet: markercluster attaches itself to
-# `window.L`, and TerritorioMap reads `L.markerClusterGroup` off its imported
-# `L`, which only works because the two are one object. Installing it empties
-# the list, so what it holds is every move since. It answers whether it could:
-# without `window.L` there is nothing to wrap, and a ReferenceError out of
-# page.evaluate would end the whole run rather than fail one check.
+# run — and it is the app's own Leaflet, which sets `window.L` to itself.
+# Installing it empties the list, so what it holds is every move since. It
+# answers whether it could: without `window.L` there is nothing to wrap, and a
+# ReferenceError out of page.evaluate would end the whole run rather than fail
+# one check.
 VIEW_RECORDER = """
 (() => {
     if (typeof window.L === 'undefined') {
@@ -7240,6 +7239,7 @@ def a_cluster_says_what_is_under_it(page, failures):
                 gradient: style.backgroundImage,
                 border: style.borderTopStyle,
                 count: count ? count.textContent.trim() : null,
+                name: ring.parentElement.getAttribute('aria-label'),
                 ink: inside ? inside.color : null,
                 paper: inside ? inside.backgroundColor : null,
                 disc: [Math.round(box.width), Math.round(box.height)],
@@ -7294,6 +7294,12 @@ def a_cluster_says_what_is_under_it(page, failures):
         failures.append(
             f"the bubble over three records reads {painted['count']!r} — the count is the one "
             f"thing hue was duplicating, and it has to stay readable (#22)",
+        )
+
+    if painted["name"] != "3 lugares":
+        failures.append(
+            f"a screen reader names the bubble over three Places {painted['name']!r}, "
+            f"not '3 lugares' (#435)",
         )
 
     bands = _ring_segments(painted["gradient"])

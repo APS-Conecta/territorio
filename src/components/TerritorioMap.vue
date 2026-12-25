@@ -64,6 +64,7 @@ import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
 import { useIsSmallMobile } from '@nextcloud/vue/composables/useIsMobile'
 import L from 'leaflet'
+import { MarkerClusterGroup } from 'leaflet.markercluster'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
@@ -85,14 +86,6 @@ import {
 } from '../taxonomy.js'
 
 import 'leaflet/dist/leaflet.css'
-import 'leaflet.markercluster'
-import 'leaflet.markercluster/dist/MarkerCluster.css'
-// `MarkerCluster.Default.css` deliberately NOT imported (#22). It is, in its
-// entirety, the `marker-cluster-small|medium|large` count buckets — green under
-// 10, yellow under 100, orange at 100+ — plus the geometry of the markup that
-// carries them. `iconCreateFunction` below emits none of those classes, so the
-// file is the only way a hue that means a COUNT could still reach the page.
-// `MarkerCluster.css` stays: it is the zoom animation, which is not a colour.
 import '@geoman-io/leaflet-geoman-free'
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css'
 
@@ -446,9 +439,11 @@ export default {
 		// layer's element exists only once its group is on the map (`_initPath`
 		// runs on add), and drawShapes hands that element to makeOperable the
 		// moment it adds a shape.
-		this.markers = L.markerClusterGroup({
+		this.markers = new MarkerClusterGroup({
 			showCoverageOnHover: false,
 			animate: false,
+			// What a screen reader calls a bubble; the library's own is English.
+			clusterLabel: (cluster) => `${cluster.getChildCount()} lugares`,
 			// An arrow rather than the method itself: markercluster calls this
 			// with the cluster as its only argument and no `this` of ours.
 			iconCreateFunction: (cluster) => this.clusterIconFor(cluster),

@@ -107,7 +107,7 @@ and `nextcloud/ocp` are `require-dev` and are not distributed.
 | GPL-3.0-or-later | `@nextcloud/initial-state` |
 | GPL-3.0-or-later | `@nextcloud/router` |
 | MIT | `@geoman-io/leaflet-geoman-free` |
-| MIT | `leaflet.markercluster` |
+| MIT † | `leaflet.markercluster` |
 | MIT | `@nextcloud/password-confirmation` |
 | MIT | `@turf/area` |
 | MIT | `@turf/boolean-point-in-polygon` |
@@ -231,7 +231,7 @@ copied from each package's licence file by `tools/notices.sh`'s own reading of i
 
 ```
 leaflet.markercluster
-    Copyright 2012 David Leaver
+    Copyright (c) 2012-2026 David Leaver and contributors
 bignumber.js
     Copyright © `<2025>` `Michael Mclaughlin`
 escape-html
@@ -715,3 +715,7 @@ no REUSE `LICENSES/` directory. Their licence here is the `license` field of the
 `package.json`, which is the one source this file otherwise refuses to trust, and there is
 nothing better to read. `make notices` prints them as `MANIFEST-ONLY` on every run so the
 exception stays visible instead of dissolving into the table.
+
+`leaflet.markercluster` 2.0.0 publishes none either. Its copyright line above is read from
+[`MIT-LICENCE.txt`](https://github.com/Leaflet/Leaflet.markercluster/blob/v2.0.0/MIT-LICENCE.txt)
+at the `v2.0.0` tag of its repository.

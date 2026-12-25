@@ -162,9 +162,7 @@
 						<h1 class="territorio-print__title">
 							{{ print.title }}
 						</h1>
-						<p class="territorio-print__establishment">
-							{{ establishment }}
-						</p>
+						<p class="territorio-print__establishment" :data-theming-name="themingName" />
 					</header>
 
 					<!-- 100% Canvas Map -->
@@ -554,8 +552,8 @@ export default {
 			importing: false,
 			printing: false,
 			print: { title: '', paper: 'letter', orientation: 'landscape' },
-			// The instance's theming name, which «Imprimir» prints as the establishment's.
-			establishment: window.OC.theme.name,
+			// What «Imprimir» prints where no suite names the centre (`.territorio-print__establishment`).
+			themingName: window.OC.theme.name,
 			history: [],
 			// The open sidebar tab: every other record opens on Detalles.
 			sidebarTab: 'detalles',
@@ -1921,6 +1919,12 @@ $credit-strip: 28px;
 	.territorio-print__establishment,
 	.territorio-print__date {
 		margin: 0;
+	}
+
+	// The centre's name, from the variable the suite's top bar shows (gestion-aio's theme);
+	// a plain Nextcloud has none and prints its theming name (#424).
+	.territorio-print__establishment::before {
+		content: var(--aps-establishment, attr(data-theming-name));
 	}
 
 	.territorio-print__north {

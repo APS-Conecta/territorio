@@ -3806,9 +3806,10 @@ def _on_paper(page):
     """What «Imprimir» puts on paper, read under print media emulation."""
     return {
         "title": page.locator(PRINT_PARTS["title"]).inner_text().strip(),
+        # The ARIA snapshot reads a name CSS writes too, which inner_text() leaves out.
         "establishment": page.locator(PRINT_PARTS["establishment"])
-        .inner_text()
-        .strip(),
+        .aria_snapshot()
+        .removeprefix("- paragraph: "),
         "date": page.locator(PRINT_PARTS["date"]).inner_text().strip(),
         "legend": [
             (
@@ -3913,7 +3914,8 @@ def imprimir_fits_one_sheet(page, failures):
     card, navigation or sidebar prints; the form's `@page` size leaves with it. The
     form's «Imprimir», on Carta horizontal and on A4 vertical, prints the screen's
     view: the map fills the sheet around the screen's centre, with no
-    ResizeObserver run, as in a browser's print layout.
+    ResizeObserver run, as in a browser's print layout. Under the suite's theme the
+    sheet carries the centre's name in place of the theming name (#424).
 
     The sheet count and size come from Chromium's own PDF of the page (its `@page`
     size); where each part lies, from print media emulation in a viewport the size
@@ -3921,6 +3923,7 @@ def imprimir_fits_one_sheet(page, failures):
     come from the taxonomy the page was served, less what «Capas» hid.
     """
     establishment = f"Cesfam de Ensayo de Impresión {RUN}"
+    centre_name = f"Cesfam del Tema de la Suite {RUN}"
     title, place = f"Plano de prueba {RUN}", f"Plaza del Navegador {RUN}"
     sidebar = page.locator(SIDEBAR)
     note = sidebar.get_by_text("Incluye leyenda, escala, norte y fecha.", exact=True)
@@ -4079,6 +4082,19 @@ def imprimir_fits_one_sheet(page, failures):
                     failures,
                     centre,
                 )
+        # The suite's theme names the centre in this variable, which its top bar shows
+        # (gestion-aio's aps/provisionador/steps/theme.py writes it in site.css).
+        suite = page.add_style_tag(
+            content=f':root {{ --aps-establishment: "{centre_name}"; }}'
+        )
+        _a_sheet_of(
+            page,
+            "A4 vertical under the suite's theme",
+            PRINT_PAPERS["A4"],
+            wanted | {"establishment": centre_name},
+            failures,
+        )
+        suite.evaluate("(style) => style.remove()")
         page.locator(SIDEBAR_CLOSE).first.click()
         if not settles(
             page,

@@ -16,7 +16,8 @@ use ZipArchive;
  * rows {@see Csv::rows} would give: recursos-humanos's reader, trimmed to that.
  *
  * Values only: a number is its stored text ('7.5'), a date is Excel's day count, and styles,
- * formulas and number formats are not read. An error cell (#VALUE!, #REF!…) reads as blank.
+ * formulas and number formats are not read. An error cell (#VALUE!, #REF!…) reads as blank in
+ * {@see self::rows} and as its code in {@see self::typedRows}.
  */
 final class XlsxReader {
 	private const NOT_A_WORKBOOK = 'El archivo no es una planilla Excel (.xlsx).';
@@ -28,6 +29,8 @@ final class XlsxReader {
 	/** Blank cells count: a few bytes naming a far row or column would otherwise fill the memory. */
 	private const MAX_CELLS = 1_000_000;
 
+	private const BLANK = ['text' => '', 'type' => 'blank'];
+
 	/**
 	 * A blank cell before the last one in its row is '', a blank row is [null], and blank rows
 	 * after the last one with data are left out.
@@ -36,6 +39,23 @@ final class XlsxReader {
 	 * @throws InvalidXlsxException not a Workbook, or one past MAX_INFLATED or MAX_CELLS
 	 */
 	public static function rows(string $path): array {
+		return self::read($path, false);
+	}
+
+	/**
+	 * The rows of {@see self::rows}, each cell with its type, and an error cell in its place with
+	 * its code ('#N/A'). A boolean is '1' or '0', and a date a number, as its style is not read. Text
+	 * can be '' (a formula's result); a blank row is one blank cell.
+	 *
+	 * @return list<list<array{text: string, type: 'number'|'boolean'|'error'|'text'|'blank'}>>
+	 * @throws InvalidXlsxException as {@see self::rows}
+	 */
+	public static function typedRows(string $path): array {
+		return self::read($path, true);
+	}
+
+	/** @throws InvalidXlsxException */
+	private static function read(string $path, bool $typed): array {
 		$zip = new ZipArchive();
 		if ($zip->open($path, ZipArchive::RDONLY) !== true) {
 			throw new InvalidXlsxException(self::NOT_A_WORKBOOK);
@@ -66,7 +86,7 @@ final class XlsxReader {
 		$previous = libxml_use_internal_errors(true);
 		libxml_clear_errors();
 		try {
-			$rows = self::sheet($sheet, is_string($strings) ? self::sharedStrings($strings) : []);
+			$rows = self::sheet($sheet, is_string($strings) ? self::sharedStrings($strings) : [], $typed);
 			if (libxml_get_errors() !== []) {
 				throw new InvalidXlsxException(self::NOT_A_WORKBOOK);
 			}
@@ -88,11 +108,12 @@ final class XlsxReader {
 
 	/**
 	 * @param list<string> $strings the shared strings
-	 * @return list<list<?string>>
 	 * @throws InvalidXlsxException
 	 */
-	private static function sheet(string $sheet, array $strings): array {
+	private static function sheet(string $sheet, array $strings, bool $typed): array {
 		$reader = self::xml($sheet);
+		$blankCell = $typed ? self::BLANK : '';
+		$blankRow = [$typed ? self::BLANK : null];
 		$rows = [];
 		$count = 0;
 		$row = 0;
@@ -122,8 +143,9 @@ final class XlsxReader {
 							break;
 					}
 				} elseif ($reader->nodeType === XMLReader::END_ELEMENT) {
-					if ($reader->localName === 'c' && $value !== null && $type !== 'e') {
-						$cells[$column] = $type === 's' ? ($strings[(int)$value] ?? '') : $value;
+					if ($reader->localName === 'c' && $value !== null && ($typed || $type !== 'e')) {
+						$text = $type === 's' ? ($strings[(int)$value] ?? '') : $value;
+						$cells[$column] = $typed ? self::typed($type, $text) : $text;
 					} elseif ($reader->localName === 'row' && $cells !== []) {
 						$blank = max(0, $row - 1 - count($rows));
 						$width = max(array_keys($cells));
@@ -132,11 +154,11 @@ final class XlsxReader {
 							throw new InvalidXlsxException(self::TOO_MANY_CELLS);
 						}
 						for (; $blank > 0; $blank--) {
-							$rows[] = [null];
+							$rows[] = $blankRow;
 						}
 						$dense = [];
 						for ($i = 1; $i <= $width; $i++) {
-							$dense[] = $cells[$i] ?? '';
+							$dense[] = $cells[$i] ?? $blankCell;
 						}
 						$rows[] = $dense;
 					}
@@ -146,6 +168,18 @@ final class XlsxReader {
 			$reader->close();
 		}
 		return $rows;
+	}
+
+	/** @return array{text: string, type: string} */
+	private static function typed(string $saved, string $text): array {
+		$type = match ($saved) {
+			'n' => 'number',
+			'b' => 'boolean',
+			'e' => 'error',
+			default => 'text',
+		};
+		// A formula nobody calculated is saved with an empty value: only text can be ''.
+		return $text === '' && $type !== 'text' ? self::BLANK : ['text' => $text, 'type' => $type];
 	}
 
 	/**

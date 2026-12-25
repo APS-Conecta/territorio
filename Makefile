@@ -15,7 +15,7 @@ DOCKER := docker run --rm -v "$(CURDIR)":/app -v "$(APS)":/aps-common -w /app $(
 COMPOSE := docker compose -f compose.dev.yaml
 OCC := $(COMPOSE) exec --user www-data nextcloud php occ
 
-.PHONY: test test-image test-integration test-js test-browser deps build watch lint lint-js style format notices clean instance-up instance-occ instance-down instance-clean aps-sync aps-drift
+.PHONY: test test-image test-integration test-js test-browser deps build watch lint lint-js style format notices clean instance-up instance-occ instance-down instance-clean aps-sync aps-changes aps-drift
 
 test-image:
 	docker build -q -f Dockerfile.test -t $(IMG) . >/dev/null
@@ -120,9 +120,15 @@ aps-sync:
 # vendor/aps/common/src and src/aps are committed, so they can drift from the
 # package the way js/ can drift from src/. `git status --porcelain` (not
 # diff --exit-code) so a rename that deletes one file and adds another is
-# seen — the same lesson the js/ CI arm records.
+# seen — the same lesson the js/ CI arm records; `--untracked-files=all` names
+# each file of a new folder. aps-sync.yml reads the same list, through aps-changes.
+APS_CHANGES := git status --porcelain --untracked-files=all -- vendor/aps/common/src src/aps tests/stubs/OC/Hooks/Emitter.php
+
+aps-changes:
+	@$(APS_CHANGES)
+
 aps-drift: aps-sync
-	@drift="$$(git status --porcelain -- vendor/aps/common/src src/aps tests/stubs/OC/Hooks/Emitter.php)"; \
+	@drift="$$($(APS_CHANGES))"; \
 	if [ -n "$$drift" ]; then \
 		printf '%s\n' "$$drift"; \
 		echo "::error::aps-common artifacts are behind the package. Run 'make aps-sync' and commit the result."; \

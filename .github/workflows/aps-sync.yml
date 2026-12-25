@@ -44,12 +44,13 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
-          if git diff --quiet; then
+          changes="$(make aps-changes)"
+          if [ -z "$changes" ]; then
             echo "aps-common is in sync; nothing to do."
             exit 0
           fi
           sha="$(git -C ../aps-common rev-parse HEAD)"
-          scope="$(git diff --name-only | tr '\n' ' ')"
+          scope="$(cut -c4- <<< "$changes" | tr '\n' ' ')"
           git config user.name "Dani Espinoza Charrier"
           git config user.email "88339603+ddespinoza@users.noreply.github.com"
           git checkout -B chore/aps-sync

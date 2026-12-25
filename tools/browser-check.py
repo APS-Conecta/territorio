@@ -3174,6 +3174,7 @@ def medir_measures_in_the_browser(page, failures):
             )
         page.set_viewport_size(PHONE)
         _phone_fits(page, "at 390x844 while measuring", failures)
+        _bar_fits(page, ".territorio-measure", failures)
         page.set_viewport_size(shown)
         # A poll while measuring shows the recorder sees the app's requests.
         if not settles(page, lambda: polls):
@@ -3309,6 +3310,7 @@ def a_route_is_drawn_filed_and_reshaped(page, failures):
             )
         page.set_viewport_size(PHONE)
         _phone_fits(page, "at 390x844 while drawing", failures)
+        _bar_fits(page, DRAWING_BAR, failures)
         page.set_viewport_size(shown)
         click(c)
         undo.click()
@@ -11146,6 +11148,14 @@ PHONE_BUTTONS = (
     " :is(button, [role=button], summary)"
 )
 FINGER = 44
+# The phone sizes a hint bar (placing, drawing, measuring) fits (#425).
+BAR_SIZES = (PHONE, {"width": 320, "height": 568})
+
+# The texts of the labels among a locator's elements that their own box cuts off.
+CUT_LABELS = (
+    "(labels) => labels.filter((s) => s.scrollWidth > s.clientWidth)"
+    ".map((s) => s.textContent.trim())"
+)
 
 # On screen in every view: the navigation, its toggle and the search box.
 SHARED_PARTS = (
@@ -11229,6 +11239,31 @@ def _phone_fits(page, where, failures):
     small = [button for button in buttons if min(button[1], button[2]) < FINGER]
     if small:
         failures.append(f"{where}, buttons under {FINGER} px: {small}")
+
+
+def _bar_fits(page, bar, failures):
+    """#425: at each of BAR_SIZES the hint bar `bar` is wholly on screen, no label of
+    its buttons is cut off, and «Cancelar» takes a press. The page's size goes back after."""
+    shown = page.viewport_size
+    for size in BAR_SIZES:
+        page.set_viewport_size(size)
+        where = f"at {size['width']}x{size['height']}"
+        if not settles(page, page.locator(MENU).is_visible, timeout=5_000):
+            failures.append(f"{where}, {MENU} is not on screen (#425)")
+        _parts_fit(page, where, (bar,), failures)
+        labels = page.locator(f"{bar} .button-vue__text")
+        if not labels.count():
+            failures.append(f"{where}, {bar} has no button label (#425)")
+        clipped = labels.evaluate_all(CUT_LABELS)
+        if clipped:
+            failures.append(f"{where}, {bar} cuts off {clipped} (#425)")
+        cancelar = page.locator(bar).get_by_role("button", name="Cancelar", exact=True)
+        try:
+            # A trial waits until the button would take the click, and does not click.
+            cancelar.click(trial=True, timeout=5_000)
+        except PlaywrightTimeout:
+            failures.append(f"{where}, «Cancelar» in {bar} takes no press (#425)")
+    page.set_viewport_size(shown)
 
 
 def _a_bottom_sheet(page, selector, where, failures):
@@ -11421,11 +11456,14 @@ def _on_a_phone(page, place, failures):
 
 def _a_place_by_tap(page, canvas, failures):
     """#324: «Agregar ▾» → «Lugar», a tap on the map between the topbar and the form's
-    sheet, and «Guardar» store the Place where Leaflet puts the tapped spot. «Deshacer»
-    then retires it, so it leaves no live record to later checks."""
+    sheet, and «Guardar» store the Place where Leaflet puts the tapped spot. The placing
+    bar fits a phone meanwhile (#425). «Deshacer» then retires it, so it leaves no live
+    record to later checks."""
     name = f"Lugar tocado {RUN}"
     start_a_place(page)
     form_field(page, "Nombre").fill(name)
+    _bar_fits(page, ".territorio-placing", failures)
+    map_holds_still(page)
     top = page.locator(".territorio-topbar").bounding_box()
     sheet = page.locator(SIDEBAR).bounding_box()
     map_box = canvas.bounding_box()
@@ -11477,10 +11515,7 @@ def _nothing_cut_off_or_overlapping(page, width, height, failures):
         names = page.locator(PANE_NAMES)
         if not names.count():
             failures.append(f"{at} on {view}, {PANE_NAMES} matches nothing")
-        clipped = names.evaluate_all(
-            "(names) => names.filter((s) => s.scrollWidth > s.clientWidth)"
-            ".map((s) => s.textContent.trim())"
-        )
+        clipped = names.evaluate_all(CUT_LABELS)
         if clipped:
             failures.append(f"{at} on {view}, the navigation cuts off {clipped}")
 

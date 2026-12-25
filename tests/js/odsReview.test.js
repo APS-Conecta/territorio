@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { decisionsForPreview } from '../../src/odsReview.js'
+import { classificationsFor, decisionsForPreview } from '../../src/odsReview.js'
 
 function row(number, name, extra = {}) {
 	return {
@@ -56,5 +58,25 @@ describe('ODS preview review choices', () => {
 			row(2, 'Ready'),
 			row(3, 'Invalid', { status: 'invalid' }),
 		] })).toEqual([{ row: 2, clear: [] }])
+	})
+})
+
+describe('the classifications a row can be corrected to', () => {
+	const place = { id: 1, label: 'Salud · CESFAM', sector: false }
+	const sector = { id: 2, label: 'División territorial · Sector', sector: true }
+	const preview = { classifications: [place, sector] }
+
+	it('offers Sector on a row that updates an exported Sector', () => {
+		expect(classificationsFor(preview, row(2, 'Sector Norte', { status: 'invalid', sector: true }))).toEqual([sector])
+	})
+
+	it('does not offer Sector on a Place row', () => {
+		expect(classificationsFor(preview, row(3, 'CESFAM', { status: 'invalid', sector: false }))).toEqual([place])
+	})
+
+	// Source text, as in sidebar.test.js: nothing in this repo mounts a component.
+	it('is what the review\'s select lists', () => {
+		const review = readFileSync(fileURLToPath(new URL('../../src/components/OdsReview.vue', import.meta.url)), 'utf8')
+		expect(review).toContain(':options="classificationsFor(preview, row)"')
 	})
 })

@@ -20,6 +20,17 @@ export function decisionsForPreview(preview, previousPreview = null, previousDec
 }
 
 /**
+ * The classifications the review offers a row: Sector for one that updates an exported Sector,
+ * the others for any other row. The server refuses a change to or from Sector (ADR-0024).
+ *
+ * @param preview
+ * @param row
+ */
+export function classificationsFor(preview, row) {
+	return preview.classifications.filter((choice) => choice.sector === row.sector)
+}
+
+/**
  *
  * @param row
  */

@@ -31,7 +31,8 @@ its exported Feature ID. Repeated IDs are errors, not last-row-wins. Retired and
 preserve the source snapshot and set a local override, so later cadastral imports cannot
 erase staff corrections (ADR-0003). A fresh, explicitly reviewed ODS export may update
 an existing local override. Classification errors can be corrected in preview without
-changing the taxonomy or writing any Registry records.
+changing the taxonomy or writing any Registry records. A row that updates an exported
+Sector can be corrected to Sector, and no other row can.
 
 Confirmation revalidates the file under the existing Registry cursor lock and refuses
 if the Registry or taxonomy changed since preview. The selected rows form one transaction and one

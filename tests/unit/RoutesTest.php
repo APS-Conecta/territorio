@@ -25,6 +25,7 @@ final class RoutesTest extends TestCase {
 
 		self::assertSame([
 			'page#index',
+			'page#keepLastExtent',
 			'feature#create',
 			'feature#update',
 			'feature#destroy',

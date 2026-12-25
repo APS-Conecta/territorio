@@ -14,6 +14,8 @@ work.*
   (`docs/adr/0006-contact-exports-are-confirmed-and-recorded.md:7`).
 - **The export log** (`territorio_export`): who took contact data out, and when
   (`docs/adr/0012-the-export-log-is-its-own-table-not-a-revision.md`).
+- **Each person's last extent** (centre and zoom), in their own Nextcloud user settings, with a copy in
+  their browser under their user id.
 - **No patient data.**
 
 ## What an attacker wants
@@ -33,6 +35,7 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
 | Entry point | Who can call it | Guard |
 |---|---|---|
 | Pages: `GET /` (`PageController`) | logged-in users | `#[NoAdminRequired]`, `#[NoCSRFRequired]` (GET) |
+| Last extent: `PUT /last-extent` (`PageController::keepLastExtent`) | every logged-in user, their own only | `#[NoAdminRequired]`; CSRF; the session names the person, never the body; only numbers in range are kept |
 | Features: `POST /features`, `PUT/DELETE /features/{id}`, restore, history (`FeatureController`) | **every logged-in user** (ADR-0005: same rights for all) | `#[NoAdminRequired]`; CSRF on writes |
 | Categories: `POST /categories`, `PUT/DELETE /categories/{slug}`; subcategories: `POST /categories/{slug}/subcategories`, `PUT/DELETE /categories/{slug}/subcategories/{subSlug}` (`CategoryController`) | every logged-in user | `#[NoAdminRequired]`; removal refused while records exist (ADR-0016) |
 | Import: `POST /import`, `GET /import/batches`, `POST /import/{id}/revert` (`ImportController`) | every logged-in user | `#[NoAdminRequired]`; parsers `KmlReader` (`LIBXML_NONET`, #153), `CsvReader`, `Kmz` |

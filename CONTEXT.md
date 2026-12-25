@@ -61,7 +61,8 @@ _Avoid_: my map, the database, the dataset
 **View**:
 What one person currently has on screen — which layers are shown, the extent, the active filters.
 Personal to that user and never shared; changing a View changes nothing for anyone else. The last
-extent (centre and zoom) is kept in the person's browser, per user, and the map reopens on it.
+extent (centre and zoom) is kept in the person's own settings on the server, and the map reopens on
+it on any computer. Their browser holds a copy, which opens the map only while it is the newer one.
 _Avoid_: map state, session, workspace
 
 ### What is on the map

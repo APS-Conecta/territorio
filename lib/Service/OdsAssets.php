@@ -19,6 +19,8 @@ final class OdsAssets {
 		'population' => 'Población inscrita', 'populationDate' => 'Al',
 	];
 	public const OPTIONAL = ['address', 'phone', 'email', 'contactPerson', 'contactRole', 'openingHours', 'notes', 'sourceRef', 'population', 'populationDate'];
+	/** Shown in the «Clasificación» sheet and as the row's import error. */
+	public const SECTOR_BY_ID = 'Una fila de Sector solo actualiza un Sector exportado: conserva su ID.';
 	private const CONTACTS = ['phone', 'email', 'contactPerson', 'contactRole'];
 
 	/** The one rule of which classification is a Sector. */
@@ -61,7 +63,7 @@ final class OdsAssets {
 				$categories[] = $pair['category'];
 				$subcategories[] = $pair['subcategory'];
 				$reference[] = [$pair['category'], $pair['subcategory'], $pair['categoryLabel'], $pair['subcategoryLabel'],
-					...(self::isSector($pair['category'], $pair['subcategory']) ? ['Una fila de Sector solo actualiza un Sector exportado: conserva su ID.'] : [])];
+					...(self::isSector($pair['category'], $pair['subcategory']) ? [self::SECTOR_BY_ID] : [])];
 			}
 		}
 		return OdsWorkbook::write([

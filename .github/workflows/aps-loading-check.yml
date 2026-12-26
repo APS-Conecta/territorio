@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 APS Conecta
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: APS loading check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions: {}
+jobs:
+  loading:
+    uses: APS-Conecta/.github/.github/workflows/loading-check.yml@7810100a741e573dab191f153b8626474485e06c # 2026-12-26
+    permissions:
+      contents: read

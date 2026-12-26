@@ -29,7 +29,7 @@ territorio/
 ├── src/                   interfaz en Vue y JavaScript, con la copia de aps-common en src/aps/
 ├── templates/             plantillas PHP de la página principal y de la administración
 ├── tests/                 pruebas unitarias de PHP y de JavaScript, pruebas de integración, datos y stubs
-├── tools/                 programas de calles y de unidades vecinales (van en la versión publicada), puerta del navegador y comprobaciones de lint
+├── tools/                 programas de líneas de límite y de unidades vecinales (van en la versión publicada), puerta del navegador y comprobaciones de lint
 ├── vendor/                copia versionada de aps-common en vendor/aps/common/src
 ├── AGENTS.md              reglas de trabajo para agentes, en inglés
 ├── CHANGELOG.md           registro de cambios, en inglés
@@ -95,8 +95,9 @@ En Debian o Ubuntu, con Nextcloud instalado en `/var/www/nextcloud`:
 6. Compila la interfaz y comprueba que `THIRD-PARTY-NOTICES.md` nombra cada paquete incluido: `make notices`.
 7. Levanta la instancia desechable en `http://localhost:8083`, con el usuario `admin` y la contraseña `dev`: `make instance-up`.
 8. Ejecuta las pruebas de integración contra la base de datos de la instancia: `make test-integration`.
-9. Ejecuta la puerta del navegador sobre la interfaz compilada: `make test-browser`.
-10. Elimina la instancia y sus volúmenes: `make instance-clean`.
+9. Instala Playwright y su Chromium en un entorno de Python: `python3 -m venv ~/.venvs/territorio && . ~/.venvs/territorio/bin/activate && pip install playwright==1.64.1 && playwright install --only-shell chromium`.
+10. Con ese entorno activo, ejecuta la puerta del navegador sobre la interfaz compilada: `make test-browser`.
+11. Elimina la instancia y sus volúmenes: `make instance-clean`.
 
 CI ejecuta además, en `.github/workflows/ci.yml`, la comprobación de estilo compartida de la organización (job `style`), en `.github/workflows/aps-agent-rules.yml`, la comprobación de las reglas de agentes de la organización, y en `.github/workflows/aps-voice-check.yml`, la comprobación de voz de la organización (job `voice`).
 
@@ -111,7 +112,7 @@ Una versión es una etiqueta `v` más la versión de `appinfo/info.xml`; `.githu
    make test
    ```
 
-2. Registra los cambios de la versión en `CHANGELOG.md`, escribe en `NOVEDADES.md` la sección `## 0.82.0 - AAAA-MM-DD` con lo que nota una persona (sin ella, `release.yml` falla) y fusiona el pull request en `main`.
+2. Reúne las notas de `changelog.d/` en la sección de la versión en `CHANGELOG.md` y borra esos archivos, escribe en `NOVEDADES.md` la sección `## 0.82.0 - AAAA-MM-DD` con lo que nota una persona (sin ella, `release.yml` falla) y fusiona el pull request en `main`.
 3. Crea y publica la etiqueta desde `main`; solo un administrador de la organización puede crear una etiqueta `v*` (conjunto de reglas `v-tags-owner-only`):
 
    ```bash
@@ -125,7 +126,7 @@ Una versión es una etiqueta `v` más la versión de `appinfo/info.xml`; `.githu
 
 ## Documentación
 
-- [territorio](https://aps-conecta.github.io/documentation/desarrollo/territorio.html), en el sitio de documentación: el ciclo de vida de los registros, los errores, los dominios de fallo y la deuda técnica.
+- [territorio](https://aps-conecta.github.io/documentation/desarrollo/territorio.html), en el sitio de documentación: el diseño en breve, la deuda técnica y los límites, y cómo preparar el entorno, cambiar, probar, publicar y corregir una falla.
 - [Territorio](https://aps-conecta.github.io/documentation/usuario/territorio.html): el manual de uso del mapa.
 - [Novedades de territorio](https://aps-conecta.github.io/documentation/proyecto/novedades/territorio.html): los cambios visibles, agrupados por versión.
 - Junto al código, en inglés: el vocabulario en [`CONTEXT.md`](CONTEXT.md), las decisiones en [`docs/adr/`](docs/adr/) y el índice de los documentos en [`docs/index.md`](docs/index.md).

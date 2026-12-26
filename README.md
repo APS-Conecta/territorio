@@ -99,7 +99,7 @@ En Debian o Ubuntu, con Nextcloud instalado en `/var/www/nextcloud`:
 10. Con ese entorno activo, ejecuta la puerta del navegador sobre la interfaz compilada: `make test-browser`.
 11. Elimina la instancia y sus volúmenes: `make instance-clean`.
 
-CI ejecuta además, en `.github/workflows/ci.yml`, la comprobación de estilo compartida de la organización (job `style`), en `.github/workflows/aps-agent-rules.yml`, la comprobación de las reglas de agentes de la organización, y en `.github/workflows/aps-voice-check.yml`, la comprobación de voz de la organización (job `voice`).
+CI ejecuta además, en `.github/workflows/ci.yml`, la comprobación de estilo compartida de la organización (job `style`), en `.github/workflows/aps-agent-rules.yml`, la comprobación de las reglas de agentes de la organización, en `.github/workflows/aps-voice-check.yml`, la comprobación de voz de la organización (job `voice`), y en `.github/workflows/aps-loading-check.yml`, la de las esperas (job `loading`).
 
 ## Publicación de versiones
 

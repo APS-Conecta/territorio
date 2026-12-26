@@ -2,6 +2,15 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Novedades de Territorio
 
+## 0.84.3 - 2026-12-26
+
+- El mapa se abre donde lo dejaste, también después de cerrar sesión y en otro computador.
+- Al dibujar o medir, un clic sobre un grupo de pines ya no cierra la figura.
+- La hoja que sale con «Imprimir» muestra su título, el mapa y la leyenda también en Firefox. Antes salía en blanco.
+- La página del mapa y la sección de administración empiezan con el indicador de carga de Nextcloud. Si Territorio no ha empezado en 20 segundos, una línea lo dice.
+- «Guardar», «Exportar» y el botón que confirma una importación conservan su nombre mientras trabajan.
+- Quien administra el servidor encuentra dentro de la aplicación los dos programas que preparan los límites y las unidades vecinales, sin descargarlos de GitHub.
+
 ## 0.84.2 - 2026-12-25
 
 - «Deshacer» una importación alcanza también a los registros que nadie editó, aunque después se haya redibujado un sector a su alrededor. «Importaciones recientes» llama «Reasignación automática» a cada redibujo.

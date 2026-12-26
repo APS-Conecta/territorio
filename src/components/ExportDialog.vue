@@ -124,7 +124,7 @@ export default {
 		dialogButtons() {
 			return [
 				{ label: 'Cancelar', disabled: this.working },
-				{ label: this.working ? 'Exportando…' : 'Exportar', variant: 'primary', disabled: this.working || this.count === 0, callback: () => this.send() },
+				{ label: 'Exportar', variant: 'primary', disabled: this.working || this.count === 0, callback: () => this.send() },
 			]
 		},
 

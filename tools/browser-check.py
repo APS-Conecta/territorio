@@ -40,6 +40,7 @@ import re
 import struct
 import subprocess
 import sys
+import time
 import unicodedata
 import uuid
 import zipfile
@@ -13585,6 +13586,144 @@ def a_long_list_renders_as_it_scrolls(page, failures):
             )
 
 
+# The app's scripts, as page.route matches them: its bundles and their chunks.
+APP_SCRIPTS = "**/territorio/js/**"
+# aps-common's StartupScreen: the line it reveals once this long has passed without the app starting.
+STARTUP_FAILURE = "«Territorio» no se pudo cargar. Recarga la página y, si sigue igual, avisa al administrador."
+STARTUP_FAILURE_S = 20
+
+
+def _own_page(browser):
+    """A signed-in page of its own, for a check whose blocked or refused requests the console logs."""
+    context = browser.new_context(viewport={"width": 1400, "height": 900})
+    context.add_init_script(KEEPS_NO_EXTENT)
+    mock_osm(context)
+    page = context.new_page()
+    log_in(page)
+    return page
+
+
+def startup_screen(browser, failures):
+    """The app page and the admin section start on aps-common's startup screen (#453): with the app's
+    scripts blocked, the spinner shows at once and the failure line only after STARTUP_FAILURE_S;
+    with them, the app replaces the screen and the line is not on the page."""
+    page = _own_page(browser)
+    for path, mount, started_on in (
+        ("/apps/territorio/", "#territorio", '[data-testid="map-canvas"]'),
+        ("/settings/admin/territorio", "#territorio-admin", ".settings-section"),
+    ):
+        screen = page.locator(f"{mount} > .aps-startup")
+        line = screen.locator('[role="alert"]')
+        page.route(APP_SCRIPTS, lambda route: route.abort())
+        opened = time.monotonic()
+        page.goto(f"{BASE}{path}", wait_until="domcontentloaded")
+        try:
+            screen.get_by_role("status").wait_for(timeout=5_000)
+        except PlaywrightTimeout:
+            failures.append(f"{path} shows no startup spinner at once (#453)")
+            page.unroute(APP_SCRIPTS)
+            continue
+        if line.is_visible():
+            failures.append(f"{path} shows the failure line at once (#453)")
+        if (said := line.text_content().strip()) != STARTUP_FAILURE:
+            failures.append(f"{path}'s failure line reads {said!r} (#453)")
+        try:
+            line.wait_for(state="visible", timeout=(STARTUP_FAILURE_S + 10) * 1000)
+            if (after := time.monotonic() - opened) < STARTUP_FAILURE_S:
+                failures.append(
+                    f"{path}'s failure line shows after {after:.1f} s (#453)"
+                )
+        except PlaywrightTimeout:
+            failures.append(f"{path}'s failure line never shows (#453)")
+        page.screenshot(path=str(SHOTS / f"startup-{mount[1:]}.png"))
+        page.unroute(APP_SCRIPTS)
+
+        page.goto(f"{BASE}{path}", wait_until="domcontentloaded")
+        page.locator(f"{mount} {started_on}").first.wait_for(timeout=30_000)
+        if screen.count() or page.get_by_text(STARTUP_FAILURE).count():
+            failures.append(
+                f"{path} keeps the startup screen once the app started (#453)"
+            )
+    page.context.close()
+
+
+def _is_busy_until_answered(page, path, button, label, failures):
+    """Click `button`, whose POST to `path` is held and then refused: until the answer it is disabled
+    under its `label`, with the 20 px spinner as its icon, and after it, it takes a click again."""
+    text = button.locator(".button-vue__text")
+    spinner = button.locator(".button-vue__icon svg[width='20']")
+    with hold(page, f"**/apps/territorio{path}", "POST") as (held, _release):
+        button.click()
+        if not settles(
+            page, lambda: held and button.is_disabled() and spinner.is_visible()
+        ):
+            failures.append(
+                f"«{label}» is not disabled with the 20 px spinner while it works (#453)"
+            )
+        if (said := text.inner_text().strip()) != label:
+            failures.append(f"«{label}» reads {said!r} while it works (#453)")
+        page.screenshot(path=str(SHOTS / f"busy-{label.lower()}.png"))
+        for route in held:
+            route.fulfill(status=503, json={})
+        held.clear()
+    if not settles(page, lambda: button.is_enabled() and spinner.count() == 0):
+        failures.append(f"«{label}» stays busy after its answer (#453)")
+
+
+def waits_show_the_spinner(browser, failures):
+    """The wait for the streets is the shared spinner, an icon of 38 px for a ring of 32, named by what it
+    waits for, in the search box over a map that still moves; Guardar, Importar and Exportar are busy
+    buttons while they work (#453). After the_redesigned_controls_work, whose records Exportar carries."""
+    page = _own_page(browser)
+    status = page.locator(".territorio-omnibox__status")
+    spinner = status.get_by_role("img", name="Cargando las calles…", exact=True)
+    with hold(page, "**/apps/territorio/boundaries/names", "GET"):
+        page.reload(wait_until="domcontentloaded")
+        opened_on = _opening_view(page)
+        # Nothing on the map has this name: a record found would leave no wait to show.
+        page.locator(SEARCH).fill(f"Espera {RUN}")
+        if not settles(page, lambda: spinner.count() == 1 and spinner.is_visible()):
+            failures.append("the search shows no spinner while the streets load (#453)")
+        elif (size := spinner.locator("svg").get_attribute("width")) != "38":
+            failures.append(f"the streets' spinner is {size} px, not 38 (#453)")
+        if said := status.inner_text().strip():
+            failures.append(f"the wait for the streets shows the text {said!r} (#453)")
+        if _same_view(_move_the_map(page, "ArrowRight"), opened_on):
+            failures.append("the map does not move while the streets load (#453)")
+        page.screenshot(path=str(SHOTS / "wait-streets.png"))
+    if not settles(page, lambda: spinner.count() == 0):
+        failures.append("the spinner stays once the streets have loaded (#453)")
+    page.locator(SEARCH).fill("")
+    if not settles(page, status.is_hidden):
+        failures.append(
+            "the search's status line takes room with nothing to say (#453)"
+        )
+
+    run(start_a_place, page)
+    form_field(page, "Nombre").fill(f"Espera {RUN}")
+    guardar = page.locator('.territorio-detail__actions button[type="submit"]')
+    _is_busy_until_answered(page, "/features", guardar, "Guardar", failures)
+
+    run(_more, page, "Importar")
+    dialog = page.get_by_role("dialog", name="Importar y deshacer")
+    dialog.get_by_label("Conjunto de datos").fill(f"espera-{RUN}")
+    dialog.locator('input[type="file"]').set_input_files(
+        {
+            "name": "espera.geojson",
+            "mimeType": "application/geo+json",
+            "buffer": b'{"type": "FeatureCollection", "features": []}',
+        }
+    )
+    confirm = dialog.locator(".dialog__actions button").last
+    _is_busy_until_answered(page, "/import", confirm, "Importar", failures)
+
+    run(_more, page, "Exportar")
+    dialog = page.get_by_role("dialog", name="Exportar")
+    send = dialog.locator(".dialog__actions button").last
+    _is_busy_until_answered(page, "/export", send, "Exportar", failures)
+    page.context.close()
+
+
 def main():
     SHOTS.mkdir(exist_ok=True)
     failures = []
@@ -13629,6 +13768,8 @@ def main():
         run(the_map_controls_wear_the_theme, page, failures)
         run(the_panels_and_views_wear_the_theme, page, errors, failures)
         run(an_ods_import_is_reviewed_before_it_writes, page, failures)
+        startup_screen(browser, failures)
+        waits_show_the_spinner(browser, failures)
         if ONLY == "redesign":
             browser.close()
             return _report(errors, failures)

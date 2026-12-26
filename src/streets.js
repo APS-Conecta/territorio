@@ -71,20 +71,16 @@ export function placeDetail(hint, count) {
  * What the search says when it has no list to show, or '' when it has nothing
  * to say.
  *
- * Four answers, not one (L1-28): still loading, failed to load, a map with no
- * streets imported, and a name nobody has. They mean four different things to
- * do next, and an empty list says none of them. `places` is null until the
- * first load answers, so «no streets on this map» is only ever said about an
- * answer, never about a request still on its way.
+ * Three answers, not one (L1-28): failed to load, a map with no streets
+ * imported, and a name nobody has. They mean three different things to do
+ * next, and an empty list says none of them. `places` is null until the first
+ * load answers, so «no streets on this map» is only ever said about an answer,
+ * never about a request still on its way: that wait is the search box's spinner.
  *
- * @param {{loading: boolean, failed: boolean, places: ?Array, query: string, matches: Array}} state
+ * @param {{failed: boolean, places: ?Array, query: string, matches: Array}} state
  * @return {string}
  */
-export function searchStatus({ loading, failed, places, query, matches }) {
-	if (loading) {
-		return 'Cargando las calles…'
-	}
-
+export function searchStatus({ failed, places, query, matches }) {
 	if (failed) {
 		return 'No se pudieron cargar las calles. Escribe de nuevo para volver a intentarlo.'
 	}

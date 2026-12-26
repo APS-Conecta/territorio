@@ -69,11 +69,7 @@ describe('the place hint', () => {
 })
 
 describe('what it says when there is no list', () => {
-	const state = (overrides) => ({ loading: false, failed: false, places: PLACES, query: '', matches: [], ...overrides })
-
-	it('says it is loading while the first answer is on its way', () => {
-		expect(searchStatus(state({ loading: true, places: null }))).toBe('Cargando las calles…')
-	})
+	const state = (overrides) => ({ failed: false, places: PLACES, query: '', matches: [], ...overrides })
 
 	/** L1-28: a list that failed to load is not a map with no streets. */
 	it('says the load failed, and how to try again', () => {
@@ -91,9 +87,9 @@ describe('what it says when there is no list', () => {
 		expect(searchStatus(state({ query: 'zzz', matches: [] }))).toBe('Ninguna calle con ese nombre.')
 	})
 
-	it('says nothing while there is a list, or nothing typed', () => {
+	it('says nothing while there is a list, nothing typed, or the first answer on its way', () => {
 		expect(searchStatus(state({ query: 'pasaje', matches: [PLACES[0]] }))).toBe('')
 		expect(searchStatus(state({ query: '' }))).toBe('')
-		expect(searchStatus(state({ places: null }))).toBe('')
+		expect(searchStatus(state({ places: null, query: 'pasaje' }))).toBe('')
 	})
 })

@@ -8,8 +8,8 @@ declare(strict_types=1);
  *   php tools/comuna-cut.php --file=UnidadesVecinales_2024v4.shp --comuna=13110 > uv-13110.geojson
  *   occ territorio:import uv-13110.geojson --dataset=unidades-vecinales --label="Unidades Vecinales"
  *
- * A repo-side tool, run once per comuna, and the reason it exists is that **the
- * app must never need the national file**: 128 MB, 6,887 polygons, 346 comunas.
+ * Shipped in the release, run by hand once per comuna, and the reason it exists is
+ * that **the app must never need the national file**: 128 MB, 6,887 polygons, 346 comunas.
  * One comuna is typically under 100 KB, which is a thing a clinic can import and
  * a release can carry as an asset.
  *

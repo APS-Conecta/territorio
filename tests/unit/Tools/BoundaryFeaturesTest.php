@@ -12,7 +12,7 @@ use function Territorio\Tools\Boundary\toGeoJson;
 require_once __DIR__ . '/../../../tools/boundary-features.php';
 
 /**
- * The repo-side half of ADR-0004: OSM data arrives as a file a person produced
+ * The hand-run half of ADR-0004: OSM data arrives as a file a person produced
  * on purpose, never as a call the app makes. Everything here is pure — building
  * the query text and turning Overpass's answer into GeoJSON — so it runs with no
  * network at all. The one thing not covered is whether Overpass agrees, which no
@@ -196,7 +196,7 @@ final class BoundaryFeaturesTest extends TestCase {
 				self::assertStringNotContainsStringIgnoringCase(
 					'overpass',
 					(string)file_get_contents($file->getPathname()),
-					sprintf('%s reaches for Overpass; ADR-0004 keeps it repo-side', $file->getPathname()),
+					sprintf('%s reaches for Overpass; ADR-0004 keeps it in a program run by hand', $file->getPathname()),
 				);
 			}
 		}

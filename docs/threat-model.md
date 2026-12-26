@@ -44,6 +44,7 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
 | Boundaries: `GET /boundaries`, `GET /boundaries/names`; changes: `GET /changes` | every logged-in user | `#[NoAdminRequired]` |
 | Admin settings: `PUT /settings/comuna` (`AdminSettingsController`) | **admins only** | no `#[NoAdminRequired]` and no `#[NoCSRFRequired]`, on purpose (see the `AdminSettingsController` class docblock) |
 | CLI `occ territorio:import` (`lib/Command/Import.php`) | server operators | shell access |
+| CLI `php tools/boundary-features.php` and `php tools/comuna-cut.php`, shipped in the release | server operators | shell access; `main()` runs only under PHP's `cli` SAPI, so a web request to either file does nothing |
 
 ## Trust boundaries
 

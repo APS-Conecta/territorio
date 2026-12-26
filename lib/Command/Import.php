@@ -43,8 +43,8 @@ class Import extends Command {
 			->addOption('actor', null, InputOption::VALUE_REQUIRED, 'Quién ejecuta la importación', 'occ')
 			// Boundary features are imported from the command line and nowhere
 			// else: the browser upload is for the catastro a person curates, and
-			// eleven thousand streets is not that. Producing the file is a
-			// repo-side tool anyway (ADR-0004), so whoever has the file has a
+			// eleven thousand streets is not that. Producing the file is
+			// `tools/boundary-features.php`, run by hand (ADR-0004), so whoever has the file has a
 			// shell.
 			->addOption(
 				'boundary',

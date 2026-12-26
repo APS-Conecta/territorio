@@ -14,7 +14,7 @@ jobs:
     with:
       # The text a person reads, without the aps-common copy (src/aps/) and the rendered docs/agents/.
       paths: >-
-        appinfo/info.xml lib templates README.md CONTEXT.md
+        appinfo/info.xml lib templates README.md CONTEXT.md NOVEDADES.md
         docs/adr docs/design docs/index.md docs/threat-model.md
         src/AdminSettings.vue src/App.vue src/a11y.js src/admin.js src/analytics.js src/api.js
         src/areaGeometry.js src/assets.js src/basemap.js src/boundaries.js src/components src/composables

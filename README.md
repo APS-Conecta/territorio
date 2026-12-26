@@ -36,6 +36,7 @@ territorio/
 ├── CONTEXT.md             glosario del dominio, en inglés
 ├── Dockerfile.test        imagen de las pruebas de PHP y de las herramientas de estilo
 ├── Makefile               pruebas, lint, compilación e instancia desechable
+├── NOVEDADES.md           novedades de cada versión, en español
 ├── THIRD-PARTY-NOTICES.md avisos del código de terceros que se empaqueta
 ├── compose.dev.yaml       instancia desechable de Nextcloud 34 y PostgreSQL 18
 ├── composer.json          dependencias de PHP
@@ -110,7 +111,7 @@ Una versión es una etiqueta `v` más la versión de `appinfo/info.xml`; `.githu
    make test
    ```
 
-2. Registra los cambios de la versión en `CHANGELOG.md` y fusiona el pull request en `main`.
+2. Registra los cambios de la versión en `CHANGELOG.md`, escribe en `NOVEDADES.md` la sección `## 0.82.0 - AAAA-MM-DD` con lo que nota una persona (sin ella, `release.yml` falla) y fusiona el pull request en `main`.
 3. Crea y publica la etiqueta desde `main`; solo un administrador de la organización puede crear una etiqueta `v*` (conjunto de reglas `v-tags-owner-only`):
 
    ```bash

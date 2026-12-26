@@ -5,6 +5,32 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ## [Unreleased]
 
+## [0.84.3] — 2026-12-26
+
+### Added
+
+- The release carries the two programs that prepare Boundary features and Unidades Vecinales,
+  `tools/boundary-features.php` and `tools/comuna-cut.php`, so an administrator runs them from the
+  installed app with no download from GitHub (#448).
+
+### Changed
+
+- The map reopens where each person left it after they sign out, and on any computer: the last
+  extent is kept in their own settings on the server, not only in the browser (#440).
+- The map page and the admin section open on Nextcloud's spinner, with a line after 20 seconds if
+  Territorio did not start. The wait for the streets shows the same spinner, and «Guardar»,
+  «Exportar» and the import dialog's confirm button keep their label while they work, with the
+  spinner as their icon (#453).
+- CI runs the org's shared loading check: a loading text or a spinner of the app's own fails the pull request (#454).
+
+### Fixed
+
+- While drawing or measuring, a click on a cluster no longer closes the shape when its first point
+  is near, nor does a double-click on a cluster beside a snap target; a double-click zooms the map
+  only outside drawing and measuring (#442).
+- The sheet «Imprimir» prints shows its title, map and legend where Nextcloud blurs the app's
+  frame, as it does in Firefox; there it came out blank (#447).
+
 ## [0.84.2] — 2026-12-25
 
 ### Changed

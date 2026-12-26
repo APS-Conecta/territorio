@@ -144,6 +144,8 @@ MAP_CLEAR = {"x": 480, "y": 160}
 # Geoman's snapDistance (TerritorioMap.vue's setUpDrawing): a click this close to a
 # pin or a cluster bubble puts the vertex on it, not where the click was.
 SNAP_DISTANCE = 20
+# markercluster's maxClusterRadius, its own default: a Place further off, in px, joins no bubble.
+CLUSTER_RADIUS = 80
 # A drawn Sector's corners, as offsets from its first one in canvas pixels.
 DRAW_CORNERS = ((0, 0), (110, 0), (110, 90), (0, 90))
 
@@ -3604,6 +3606,44 @@ def an_area_is_drawn_and_filed_as_a_sector(page, errors, failures):
             failures.append(f"{name!r} was left live for the later counts")
 
 
+def pan_off_places(places, left, right, y):
+    """How far east the map pans, in px, so that none of `places`, [x, y] in the map's own
+    pixels, is within CLUSTER_RADIUS of the line from `left` to `right` at `y`."""
+    return next(
+        dx
+        for dx in itertools.count(0, CLUSTER_RADIUS)
+        if not any(
+            left + dx - CLUSTER_RADIUS <= x <= right + dx + CLUSTER_RADIUS
+            and abs(place_y - y) <= CLUSTER_RADIUS
+            for x, place_y in places
+        )
+    )
+
+
+def no_place_joins_the_cluster_at_any_nudge(failures):
+    """#461: wherever NUDGE puts the run's Places, pan_off_places() leaves them all further than
+    CLUSTER_RADIUS from the line, and pans only when one is near."""
+    left, right, y = 0, 360, 0
+    for nudge in range(120):
+        # Zoom 15's px per 0.0001 degrees, on the diagonal create_a_place() types; the
+        # offsets are those other checks add to it.
+        places = [
+            (right - 2.33 * (nudge + more - 60), 2.79 * (nudge + more - 60))
+            for more in (0, 10, 40, 50)
+        ]
+        dx = pan_off_places(places, left, right, y)
+        nearest = min(
+            math.dist((x - dx, place_y), (min(max(x - dx, left), right), y))
+            for x, place_y in places
+        )
+        if nearest <= CLUSTER_RADIUS:
+            failures.append(f"at NUDGE {nudge} a pan of {dx} px leaves a Place near")
+    if pan_off_places([(right + 81, y), (right, y - 81)], left, right, y) != 0:
+        failures.append("the map pans off Places that join no bubble")
+    if pan_off_places([(right + 80, y)], left, right, y) == 0:
+        failures.append("the map does not pan off a Place 80 px from the line")
+
+
 def a_cluster_click_while_drawing_is_a_point(page, failures):
     """#319, #386, #387: while drawing or measuring, a click on a cluster bubble or on a
     pin adds a point instead of zooming or opening a card; afterwards a bubble zooms.
@@ -3612,8 +3652,11 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
     #414: beside the ring's first point, or double-clicked, a pin adds its one point and
     the shape stays open.
     #442: so does a bubble, which still snaps to a target; no double-click zooms the map
-    until the drawing ends."""
+    until the drawing ends.
+    #461: a live Place beside the usual spot, as another check may leave, joins no bubble here.
+    """
     names = [f"Racimo dibujado {RUN} {n}" for n in (1, 2, 3)]
+    neighbour = f"Racimo vecino {RUN}"
     hidden = hide_divisions(page)
     canvas = page.locator(".leaflet-container")
     line = page.locator(f"{DRAWING_BAR}__line")
@@ -3630,6 +3673,26 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
             "subcategoryId"
         ]
         lone_spot = (spot[0] + 200, spot[1])
+        near = [lon + 0.001, lat + 0.0008]
+        if store_a_place(page, neighbour, subcategory, near) not in (200, 201):
+            failures.append(f"could not store {neighbour!r}")
+            return
+        places = page.evaluate(
+            """(places) => places.map(([lng, lat]) => {
+                const { x, y } = window.__territorioMap.latLngToContainerPoint([lat, lng])
+                return [x, y]
+            })""",
+            [
+                f["geometry"]["coordinates"]
+                for f in registry_features(page)
+                if not f["retired"] and f["geometry"]["type"] == "Point"
+            ],
+        )
+        page.evaluate(
+            "(dx) => window.__territorioMap.panBy([dx, 0], { animate: false })",
+            pan_off_places(places, start[0], lone_spot[0], spot[1]),
+        )
+        lat, lon = _lat_lng_at(page, spot)
         lone_lat, lone_lon = _lat_lng_at(page, lone_spot)
         # Two about 200 m apart, one bubble at zoom 15 and two pins once the map zooms
         # to them; the third far enough to stay a pin of its own.
@@ -3873,7 +3936,7 @@ def a_cluster_click_while_drawing_is_a_point(page, failures):
             draw_button(page, "Cancelar").click()
         page.unroute(BOUNDARIES_READ)
         show_divisions(page, hidden)
-        for name in names:
+        for name in (*names, neighbour):
             retire_the_runs_record(page, name)
             if retired(page, name) is False:
                 failures.append(f"{name!r} was left live for the later counts")
@@ -13848,6 +13911,7 @@ def main():
         # Each retires what it draws and stores, for the same counts.
         run(a_route_is_drawn_filed_and_reshaped, page, failures)
         run(an_area_is_drawn_and_filed_as_a_sector, page, errors, failures)
+        no_place_joins_the_cluster_at_any_nudge(failures)
         run(a_cluster_click_while_drawing_is_a_point, page, failures)
         run(a_pin_opens_its_record_while_a_place_card_is_open, page, failures)
         run(a_pin_card_retires_and_deshacer_restores, page, errors, failures)

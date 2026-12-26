@@ -52,9 +52,12 @@
 			</NcButton>
 		</div>
 
-		<!-- Said when the dropdown has nothing to offer: loading, failed, no streets imported, no such street. -->
+		<!-- When the dropdown has nothing to offer: the wait for the streets, or why there are none. -->
 		<p class="territorio-omnibox__status" role="status">
-			{{ status }}
+			<Spinner v-if="streetsLoading && noResults" label="Cargando las calles…" />
+			<template v-else>
+				{{ status }}
+			</template>
 		</p>
 
 		<!-- Unified Autocomplete Results Dropdown -->
@@ -99,13 +102,14 @@
 import { mdiClose, mdiMapMarker, mdiRoadVariant } from '@mdi/js'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import { Spinner } from '../aps/spinner.js'
 import { matchOmnibox } from '../assets.js'
 import { hintFor, placeDetail, searchStatus } from '../streets.js'
 
 export default {
 	name: 'OmniboxControl',
 
-	components: { NcButton, NcIconSvgWrapper },
+	components: { NcButton, NcIconSvgWrapper, Spinner },
 
 	props: {
 		modelValue: {
@@ -138,7 +142,7 @@ export default {
 			default: () => [],
 		},
 
-		/** Whether the streets are on their way, failed, or have arrived (streets.js, searchStatus). */
+		/** Whether the streets are on their way (the spinner), failed, or have arrived (streets.js, searchStatus). */
 		streetsLoading: { type: Boolean, default: false },
 		streetsFailed: { type: Boolean, default: false },
 		streetsLoaded: { type: Boolean, default: false },
@@ -187,14 +191,18 @@ export default {
 			})
 		},
 
+		/** Whether something is typed and the list has nothing for it. */
+		noResults() {
+			return this.results.length === 0 && this.query.trim() !== ''
+		},
+
 		/** What to say when the list is empty and a street is why. */
 		status() {
-			if (this.results.length > 0 || this.query.trim() === '') {
+			if (!this.noResults) {
 				return ''
 			}
 
 			return searchStatus({
-				loading: this.streetsLoading,
 				failed: this.streetsFailed,
 				places: this.streetsLoaded ? this.streets : null,
 				query: this.query,

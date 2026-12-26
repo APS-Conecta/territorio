@@ -154,7 +154,10 @@
 				Volver a revisar archivo
 			</NcButton>
 			<NcButton :disabled="preview ? !canCommit : !canImport" variant="primary" @click="preview ? commitOds() : send()">
-				{{ working ? 'Procesando…' : preview ? 'Confirmar importación' : isOds ? 'Revisar planilla' : 'Importar' }}
+				<template v-if="working" #icon>
+					<Spinner inButton />
+				</template>
+				{{ preview ? 'Confirmar importación' : isOds ? 'Revisar planilla' : 'Importar' }}
 			</NcButton>
 		</template>
 	</NcDialog>
@@ -169,13 +172,14 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import OdsReview from './OdsReview.vue'
 import { messageFrom, warnError } from '../api.js'
+import { Spinner } from '../aps/spinner.js'
 import { decisionsForPreview } from '../odsReview.js'
 import { when } from '../when.js'
 
 export default {
 	name: 'ImportDialog',
 
-	components: { NcButton, NcDialog, NcNoteCard, NcTextField, OdsReview },
+	components: { NcButton, NcDialog, NcNoteCard, NcTextField, OdsReview, Spinner },
 
 	emits: ['close', 'imported'],
 

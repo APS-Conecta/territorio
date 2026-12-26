@@ -17,7 +17,10 @@
 			     and left the button a type="button" that never submitted its form. -->
 			<template v-if="editing || draft.id === null">
 				<NcButton variant="primary" :disabled="saving" type="submit">
-					{{ saving ? 'Guardando…' : 'Guardar' }}
+					<template v-if="saving" #icon>
+						<Spinner inButton />
+					</template>
+					Guardar
 				</NcButton>
 				<NcButton
 					v-if="draft.id !== null"
@@ -258,6 +261,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import { Spinner } from '../aps/spinner.js'
 import { nameOf as boundaryName } from '../boundaries.js'
 import { populationLine, sizeLine } from '../measure.js'
 import {
@@ -281,7 +285,7 @@ const QUALITIES = [
 export default {
 	name: 'FeatureDetail',
 
-	components: { NcButton, NcIconSvgWrapper, NcNoteCard, NcSelect, NcTextArea, NcTextField },
+	components: { NcButton, NcIconSvgWrapper, NcNoteCard, NcSelect, NcTextArea, NcTextField, Spinner },
 
 	props: {
 		retired: { type: Boolean, default: false },

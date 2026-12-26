@@ -5,8 +5,9 @@
 # with rsync rules anchored at the app root, and it REPLACES the packer's defaults, so
 # it must list every development path itself; '!' re-include lines are refused. The
 # tarball carries appinfo/, js/ (built by the release), lib/, templates/, img/,
-# vendor/aps/common/src, LICENSE, LICENSES/, README.md and THIRD-PARTY-NOTICES.md —
-# an install needs no build step and no development tree.
+# vendor/aps/common/src, LICENSE, LICENSES/, README.md, THIRD-PARTY-NOTICES.md and the two
+# programs of tools/ an administrator runs by hand — an install needs no build step and no
+# development tree.
 #
 # vendor/ needs no rule: the release packs a fresh checkout, which holds only what git
 # tracks under it (aps/common/src — .gitignore keeps composer's installed extras out),
@@ -17,7 +18,10 @@
 - /src
 - /tests
 - /docs
-- /tools
+# rsync takes the first rule that matches, so the two programs come before the rest of tools/.
++ /tools/boundary-features.php
++ /tools/comuna-cut.php
+- /tools/*
 - /CHANGELOG.md
 - /NOVEDADES.md
 - /AGENTS.md

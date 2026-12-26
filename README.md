@@ -29,7 +29,7 @@ territorio/
 ├── src/                   interfaz en Vue y JavaScript, con la copia de aps-common en src/aps/
 ├── templates/             plantillas PHP de la página principal y de la administración
 ├── tests/                 pruebas unitarias de PHP y de JavaScript, pruebas de integración, datos y stubs
-├── tools/                 puerta del navegador, importador de líneas de límite y comprobaciones de lint
+├── tools/                 programas de calles y de unidades vecinales (van en la versión publicada), puerta del navegador y comprobaciones de lint
 ├── vendor/                copia versionada de aps-common en vendor/aps/common/src
 ├── AGENTS.md              reglas de trabajo para agentes, en inglés
 ├── CHANGELOG.md           registro de cambios, en inglés

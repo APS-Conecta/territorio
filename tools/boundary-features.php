@@ -9,11 +9,11 @@ declare(strict_types=1);
  *   php tools/boundary-features.php --bbox=<sur,oeste,norte,este> [--source=<slug>] > limites.geojson
  *   occ territorio:import limites.geojson --dataset=<slug> --boundary
  *
- * A repo-side tool, run by hand, and deliberately NOT part of the app: ADR-0004
- * keeps Overpass out of the runtime entirely, because it is a free public
- * service with rate limits and no SLA and a clinic cannot have that as a failure
- * mode mid-consultation. Refreshing the data is re-running this and re-importing,
- * which ADR-0003 governs like any other re-import.
+ * Shipped in the release, run by hand on the server, and deliberately called by
+ * nothing in the app: ADR-0004 keeps Overpass out of the runtime entirely, because
+ * it is a free public service with rate limits and no SLA and a clinic cannot have
+ * that as a failure mode mid-consultation. Refreshing the data is re-running this
+ * and re-importing, which ADR-0003 governs like any other re-import.
  *
  * Lives outside `lib/` and outside the app's namespace, so nothing in the app
  * can reach it even by accident. The two functions that decide anything are pure

@@ -102,8 +102,8 @@ outside the comuna: a referral hospital, a neighbouring comuna's boundary, a rou
 - **Privacy.** Every tile request carries the tile coordinates, which place a viewport to roughly
   300 m at zoom 17, and the instance's origin as `Referer`. Both reach OpenStreetMap's servers. No
   record, name or contact detail does. The threat model records this when the removal ships.
-- **Overpass is a different policy.** `tools/boundary-features.php` queries Overpass offline, from a
-  maintainer's machine, to produce Datasets. That is governed by Overpass's own usage rules and is
+- **Overpass is a different policy.** `tools/boundary-features.php` queries Overpass only when a
+  person runs it by hand, to produce Datasets. That is governed by Overpass's own usage rules and is
   untouched by this decision; the app still makes no Overpass calls at runtime (ADR-0004).
 - **Legibility ratios are re-measured** against the standard OSM surfaces when the vector path
   goes; `map-legibility.md` § 2.2 is retired then.

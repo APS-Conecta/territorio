@@ -6,7 +6,8 @@
  * running distance while the map is clicked and the area once the ring is
  * closed, and a Route's length or a Zone's surface while drawing and once drawn
  * (#319). Measured in the browser only; nothing here reaches the server. Also a
- * Sector population, as its record and Análisis say it (#320).
+ * Sector population, as its record says it (#320), and the numbers of Análisis's
+ * table of Sectores (#473).
  */
 
 import area from '@turf/area'
@@ -94,4 +95,15 @@ export function populationLine(population, date) {
 	const count = Number(population)
 	const people = `${number.format(count)} ${count === 1 ? 'persona inscrita' : 'personas inscritas'}`
 	return date ? `${people} · al ${date.split('-').reverse().join('-')}` : people
+}
+
+/**
+ * A number as the table of Sectores shows it (#473).
+ *
+ * @param {number|null} value null where there is none to show
+ * @param {number} decimals how many, always written
+ * @return {string} e.g. «4.200» or «0,7»; «—» for null
+ */
+export function numberText(value, decimals = 0) {
+	return value === null ? '—' : value.toLocaleString('es-CL', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
 }

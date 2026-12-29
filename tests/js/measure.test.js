@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest'
-import { measureLine, populationLine } from '../../src/measure.js'
+import { measureLine, numberText, populationLine } from '../../src/measure.js'
 
 /**
  * «Medir»'s line on known geometry: a nautical mile is 1852 m, one minute of
@@ -66,5 +66,15 @@ describe('populationLine', () => {
 		expect(populationLine(0, '')).toBe('0 personas inscritas')
 		expect(populationLine('', '2026-08-31')).toBe('')
 		expect(populationLine(null, null)).toBe('')
+	})
+})
+
+describe('numberText', () => {
+	it('writes a number as Chile does, with the decimals asked for, and «—» for none', () => {
+		expect(numberText(4200)).toBe('4.200')
+		expect(numberText(0)).toBe('0')
+		expect(numberText(2, 1)).toBe('2,0')
+		expect(numberText(1.667, 1)).toBe('1,7')
+		expect(numberText(null, 1)).toBe('—')
 	})
 })

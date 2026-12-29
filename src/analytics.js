@@ -1,7 +1,6 @@
 import { intersectsArea } from './areaGeometry.js'
 import { countsFor, matches } from './filters.js'
-import { populationLine } from './measure.js'
-import { DIVISIONS_SLUG, indexSubcategories, treeOf } from './taxonomy.js'
+import { colourOf, DIVISIONS_SLUG, indexSubcategories, treeOf } from './taxonomy.js'
 
 /** Analytics is a personal View of the complete Registry, never the map viewport. */
 export function emptyAnalysisFilter() {
@@ -87,13 +86,48 @@ export function analysisSummary(inventory, features) {
 	return {
 		...countsFor(features, inventory.categories),
 		locations,
-		sectors: inventory.sectors.map((sector) => ({
+	}
+}
+
+/**
+ * A row of the table of Sectores, with its places per 1,000 people.
+ *
+ * @param {number|null} people the registered people, or null while unknown
+ * @param {number} places the Features counted
+ */
+function compared(people, places) {
+	return { people, places, rate: people ? places * 1000 / people : null }
+}
+
+/**
+ * The Sectors side by side: registered people, the Features drawn inside (ADR-0023)
+ * and how many of those per 1,000 people (#473).
+ *
+ * Every filter narrows the Features but one: a Sector chosen in «Dentro de» leaves
+ * the others as they are, because they are there to compare it with.
+ *
+ * @param {object} inventory what inventoryFor() returns
+ * @param {object} filter the Análisis filter
+ */
+export function sectorComparison(inventory, filter) {
+	const sectorChosen = inventory.sectors.some((sector) => String(sector.id) === String(filter.areaId))
+	const places = filterInventory(inventory, sectorChosen ? { ...filter, areaId: '' } : filter)
+	// Sectors may overlap: the total counts a Feature once.
+	const counted = new Set()
+	const sectors = inventory.sectors.map((sector) => {
+		const inside = places.filter((feature) => intersectsArea(feature.geometry, sector.geometry))
+		inside.forEach((feature) => counted.add(feature.id))
+		return {
 			id: sector.id,
 			label: sector.name,
-			people: populationLine(sector.population, sector.populationDate),
-			total: features.filter((feature) => intersectsArea(feature.geometry, sector.geometry)).length,
-		})),
-	}
+			colour: colourOf(sector, inventory.subcategories),
+			...compared(sector.population ?? null, inside.length),
+		}
+	})
+	const people = sectors.some((sector) => sector.people === null)
+		? null
+		: sectors.reduce((sum, sector) => sum + sector.people, 0)
+	return { sectors, total: compared(people, counted.size) }
 }
 
 export const ANALYSIS_KINDS = [

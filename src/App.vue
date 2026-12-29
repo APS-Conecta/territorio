@@ -260,6 +260,7 @@
 							:inventory="inventory"
 							:summary="analysisCounts"
 							@showMap="showAnalysisOnMap"
+							@editSector="editFromCard"
 							@export="exporting = true" />
 					</div>
 				</div>
@@ -920,6 +921,19 @@ export default {
 			} else {
 				this.select(this.selectedId)
 			}
+		},
+
+		/**
+		 * Análisis's «Agregar» (#473): open the record, then its form. The draft.id
+		 * watcher clears edit mode when another record opens, so the flag is set once
+		 * that watcher has run.
+		 *
+		 * @param {number} id the Feature to edit
+		 */
+		async editFromCard(id) {
+			this.select(id)
+			await this.$nextTick()
+			this.editing = true
 		},
 
 		async selectAndPan(id) {

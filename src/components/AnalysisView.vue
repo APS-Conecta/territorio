@@ -76,6 +76,88 @@
 			<span v-if="chips.length" class="territorio-analisis__muted"> · con los filtros aplicados</span>
 		</p>
 
+		<section class="territorio-analisis__chart" aria-labelledby="analysis-sectors">
+			<h3 id="analysis-sectors">
+				Sectores
+			</h3>
+			<p v-if="!comparison.sectors.length" class="territorio-analisis__muted">
+				Sin sectores.
+			</p>
+			<table v-else class="territorio-analisis__sectors" aria-labelledby="analysis-sectors">
+				<thead>
+					<tr>
+						<th scope="col">
+							Sector
+						</th>
+						<th scope="col" class="territorio-analisis__number">
+							Personas inscritas
+						</th>
+						<th scope="col" class="territorio-analisis__number">
+							Lugares
+						</th>
+						<th scope="col">
+							Lugares por cada 1.000 personas
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					<!-- The button carries the row for the keyboard; its click reaches the <tr>. -->
+					<tr
+						v-for="sector in comparison.sectors"
+						:key="sector.id"
+						:class="{ 'territorio-analisis__sector--chosen': isChosen(sector) }"
+						@click="update('areaId', isChosen(sector) ? '' : String(sector.id))">
+						<th scope="row">
+							<NcButton
+								class="territorio-analisis__sector"
+								variant="tertiary-no-background"
+								alignment="start"
+								wide
+								:aria-pressed="isChosen(sector)">
+								<span class="territorio-analisis__sector-body"><span class="territorio-analisis__swatch" aria-hidden="true" :style="{ background: sector.colour }" />{{ sector.label }}</span>
+							</NcButton>
+						</th>
+						<td class="territorio-analisis__number">
+							{{ numberText(sector.people) }}
+							<NcButton
+								v-if="sector.people === null"
+								class="territorio-analisis__add"
+								variant="tertiary"
+								:aria-label="`Agregar la población inscrita de ${sector.label}`"
+								@click.stop="$emit('editSector', sector.id)">
+								Agregar
+							</NcButton>
+						</td>
+						<td class="territorio-analisis__number">
+							{{ numberText(sector.places) }}
+						</td>
+						<td>
+							<span class="territorio-analisis__rate">
+								<span v-if="sector.rate !== null" class="territorio-analisis__track" aria-hidden="true"><span :style="{ width: width(sector.rate, rateMax) }" /></span>
+								<strong>{{ numberText(sector.rate, 1) }}</strong>
+							</span>
+						</td>
+					</tr>
+				</tbody>
+				<tfoot>
+					<tr>
+						<th scope="row">
+							Todos los sectores
+						</th>
+						<td class="territorio-analisis__number">
+							{{ numberText(comparison.total.people) }}
+						</td>
+						<td class="territorio-analisis__number">
+							{{ numberText(comparison.total.places) }}
+						</td>
+						<td>
+							<span class="territorio-analisis__rate"><strong>{{ numberText(comparison.total.rate, 1) }}</strong></span>
+						</td>
+					</tr>
+				</tfoot>
+			</table>
+		</section>
+
 		<div class="territorio-analisis__metrics">
 			<NcButton
 				class="territorio-analisis__metric"
@@ -155,40 +237,7 @@
 					{{ summary.unclassified }} activos sin clasificación reconocible.
 				</p>
 			</section>
-			<section class="territorio-analisis__chart" aria-labelledby="analysis-sectors">
-				<h3 id="analysis-sectors">
-					Por sector
-				</h3>
-				<p class="territorio-analisis__muted">
-					Según la ubicación y los límites dibujados.
-				</p>
-				<NcButton
-					v-for="sector in summary.sectors"
-					:key="sector.id"
-					class="territorio-analisis__bar"
-					variant="tertiary"
-					alignment="start"
-					wide
-					:pressed="String(filter.areaId) === String(sector.id)"
-					:aria-label="[`${sector.label}: ${sector.total} activos`, sector.people, 'Filtrar sector'].filter(Boolean).join('. ')"
-					@click="update('areaId', String(sector.id))">
-					<span class="territorio-analisis__bar-body">
-						<span class="territorio-analisis__bar-label">{{ sector.label }}</span><strong>{{ sector.total }}</strong>
-						<small v-if="sector.people" class="territorio-analisis__people">{{ sector.people }}</small>
-						<span class="territorio-analisis__track" aria-hidden="true"><span :style="{ width: width(sector.total, sectorMax) }" /></span>
-					</span>
-				</NcButton>
-				<p v-if="!summary.sectors.length" class="territorio-analisis__muted">
-					Dibuja los sectores del centro para comparar su inventario.
-				</p>
-				<p v-else class="territorio-analisis__footnote">
-					Un activo puede coincidir con varios sectores superpuestos. El total de activos lo cuenta una sola vez.
-				</p>
-			</section>
 		</div>
-		<p class="territorio-analisis__footnote">
-			Estos datos describen el inventario registrado; no miden necesidades de la población ni garantizan que esté completo.
-		</p>
 	</div>
 </template>
 
@@ -198,7 +247,8 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import MenuButton from './MenuButton.vue'
-import { ANALYSIS_KINDS, ANALYSIS_LOCATIONS, analysisChips, emptyAnalysisFilter } from '../analytics.js'
+import { ANALYSIS_KINDS, ANALYSIS_LOCATIONS, analysisChips, emptyAnalysisFilter, sectorComparison } from '../analytics.js'
+import { numberText } from '../measure.js'
 
 /**
  * NcSelect options in what a filter stores: each choice's id as a String ('' is «all»).
@@ -231,13 +281,14 @@ export default {
 		filter: { type: Object, required: true },
 	},
 
-	emits: ['update:filter', 'showMap', 'export'],
+	emits: ['update:filter', 'showMap', 'editSector', 'export'],
 
 	setup() {
-		return { mdiClose }
+		return { mdiClose, numberText }
 	},
 
 	computed: {
+		comparison() { return sectorComparison(this.inventory, this.filter) },
 		chips() { return analysisChips(this.inventory, this.filter) },
 		advancedCount() { return this.chips.filter((chip) => !['query', 'categoryId', 'areaId'].includes(chip.key)).length },
 
@@ -267,7 +318,7 @@ export default {
 
 		shownCategories() { return this.summary.categories.filter((category) => category.total > 0) },
 		categoryMax() { return Math.max(1, ...this.summary.categories.map((category) => category.total)) },
-		sectorMax() { return Math.max(1, ...this.summary.sectors.map((sector) => sector.total)) },
+		rateMax() { return Math.max(...this.comparison.sectors.map((sector) => sector.rate)) || 1 },
 	},
 
 	methods: {
@@ -293,6 +344,7 @@ export default {
 			this.$emit('update:filter', { ...this.filter, categoryId: String(categoryId), subcategoryId: String(subcategoryId) })
 		},
 
+		isChosen(sector) { return String(this.filter.areaId) === String(sector.id) },
 		clear() { this.$emit('update:filter', emptyAnalysisFilter()) },
 		width(total, max) { return `${total / max * 100}%` },
 	},
@@ -313,8 +365,7 @@ export default {
 .territorio-analisis h2 { font-size: calc(var(--default-font-size) * 1.75); font-weight: 700; margin: 0 0 6px; }
 .territorio-analisis h3 { font-size: calc(var(--default-font-size) * 1.2); font-weight: 600; margin: 0 0 8px; }
 .territorio-analisis p { line-height: 1.5; }
-.territorio-analisis__muted, .territorio-analisis__footnote { color: var(--color-text-maxcontrast); }
-.territorio-analisis__footnote { font-size: var(--font-size-small); margin-top: 20px; }
+.territorio-analisis__muted { color: var(--color-text-maxcontrast); }
 .territorio-analisis__actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .territorio-analisis summary:focus-visible { outline: 2px solid var(--color-primary-element); outline-offset: 3px; }
 .territorio-analisis__filters { padding: 16px; border: 1px solid var(--color-border); border-radius: 12px; }
@@ -328,25 +379,39 @@ export default {
 .territorio-analisis__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .territorio-analisis__result-count { margin: 24px 0 16px; font-size: var(--default-font-size); }
 .territorio-analisis__result-count strong { font-size: calc(var(--default-font-size) * 1.6); }
-.territorio-analisis__metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-/* A metric, a bar and a Subcategory lay their parts out over the whole button, on as many lines as
+.territorio-analisis__metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 24px; }
+/* A metric, a bar, a Sector and a Subcategory lay their parts out over the whole button, on as many lines as
    they need; NcButton draws its text on one line. */
 .territorio-analisis__metrics .territorio-analisis__metric, .territorio-analisis__chart .territorio-analisis__bar { min-height: 44px; padding-block: 8px; }
-.territorio-analisis__metric :deep(.button-vue__text), .territorio-analisis__bar :deep(.button-vue__text), .territorio-analisis__subcategory :deep(.button-vue__text) { flex: 1 1 auto; white-space: normal; text-align: start; }
+.territorio-analisis__metric :deep(.button-vue__text), .territorio-analisis__bar :deep(.button-vue__text), .territorio-analisis__sector :deep(.button-vue__text), .territorio-analisis__subcategory :deep(.button-vue__text) { flex: 1 1 auto; white-space: normal; text-align: start; }
 .territorio-analisis__metric-body { display: flex; flex-direction: column; align-items: start; gap: 4px; padding: 8px 4px; }
 .territorio-analisis__metric strong { font-size: calc(var(--default-font-size) * 1.85); line-height: 1.25; font-variant-numeric: tabular-nums; }
 .territorio-analisis__metric small { font-weight: normal; }
-.territorio-analisis__charts { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px; }
+.territorio-analisis__charts { margin-top: 24px; }
 .territorio-analisis__chart { border: 1px solid var(--color-border); border-radius: 12px; padding: 20px; min-width: 0; }
 .territorio-analisis__chart > .territorio-analisis__muted { font-size: var(--font-size-small); margin-bottom: 16px; }
 .territorio-analisis__category { margin-bottom: 12px; }
 .territorio-analisis__chart .territorio-analisis__bar { margin-bottom: 6px; }
 .territorio-analisis__bar-body { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; }
 .territorio-analisis__bar-label { overflow-wrap: anywhere; }
-.territorio-analisis__people { grid-column: 1 / -1; color: var(--color-text-maxcontrast); }
 .territorio-analisis__bar strong { font-variant-numeric: tabular-nums; }
 .territorio-analisis__track { grid-column: 1 / -1; display: block; height: 8px; background: var(--color-background-dark); border-radius: 4px; overflow: hidden; }
 .territorio-analisis__track > span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary-element); }
+/* Nextcloud keeps a table's text on one line and gives its cells the arrow cursor. */
+.territorio-analisis__sectors { width: 100%; border-collapse: collapse; font-size: var(--default-font-size); white-space: normal; }
+.territorio-analisis__sectors th, .territorio-analisis__sectors td { padding: 4px 8px; border-bottom: 1px solid var(--color-border); text-align: start; }
+.territorio-analisis__sectors thead th { color: var(--color-text-maxcontrast); font-size: var(--font-size-small); font-weight: 600; }
+.territorio-analisis__sectors tbody :is(th, td) { cursor: pointer; }
+.territorio-analisis__sectors tbody tr:hover { background: var(--color-background-hover); }
+.territorio-analisis__sectors tbody tr.territorio-analisis__sector--chosen { background: var(--color-primary-element-light); }
+.territorio-analisis__sectors tfoot th, .territorio-analisis__sectors tfoot td { padding-block: 12px; border-top: 2px solid var(--color-main-text); border-bottom: none; font-weight: 700; }
+.territorio-analisis__sectors .territorio-analisis__number { text-align: end; font-variant-numeric: tabular-nums; }
+.territorio-analisis__sectors .button-vue { padding-inline: 0; }
+.territorio-analisis__sector-body { display: flex; min-width: 7em; align-items: center; gap: 8px; font-weight: 600; overflow-wrap: anywhere; }
+.territorio-analisis__swatch { flex: none; width: 14px; height: 14px; border-radius: 4px; }
+.territorio-analisis__number .territorio-analisis__add { display: inline-flex; margin-inline-start: 8px; vertical-align: middle; }
+.territorio-analisis__rate { display: flex; align-items: center; justify-content: flex-end; gap: 12px; font-variant-numeric: tabular-nums; }
+.territorio-analisis__rate .territorio-analisis__track { flex: 1; }
 .territorio-analisis__category details { padding-inline-start: 10px; }
 .territorio-analisis__category .territorio-analisis__subcategory { font-size: var(--font-size-small); }
 .territorio-analisis__subcategory-body { display: flex; justify-content: space-between; gap: 12px; }
@@ -354,11 +419,15 @@ export default {
 @media (max-width: 700px) {
 	.territorio-analisis__filter-grid { grid-template-columns: 1fr 1fr; }
 	.territorio-analisis__search { grid-column: 1 / -1; }
-	.territorio-analisis__charts { grid-template-columns: 1fr; }
 	.territorio-analisis__metrics { grid-template-columns: 1fr; }
 	.territorio-analisis__metric-body { display: grid; grid-template-columns: 1fr auto; }
 	.territorio-analisis__metric strong { grid-column: 2; grid-row: 1 / 3; }
 	.territorio-analisis__chart { padding: 14px; }
+	.territorio-analisis__sectors { width: calc(100% + 16px); margin-inline: -8px; }
+	.territorio-analisis__sectors th, .territorio-analisis__sectors td { padding-inline: 4px; }
+	.territorio-analisis__sector-body { min-width: 5em; }
+	.territorio-analisis__rate { flex-wrap: wrap; gap: 4px; }
+	.territorio-analisis__rate .territorio-analisis__track { flex-basis: 100%; }
 }
 @media (max-width: 420px) {
 	.territorio-analisis__filter-grid--more { grid-template-columns: 1fr; }

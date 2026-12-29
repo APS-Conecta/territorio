@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { analysisChips, analysisMapFeatures, analysisSummary, emptyAnalysisFilter, filterInventory, inventoryFor } from '../../src/analytics.js'
+import { analysisChips, analysisMapFeatures, analysisSummary, emptyAnalysisFilter, filterInventory, inventoryFor, sectorComparison } from '../../src/analytics.js'
 
 const taxonomy = [
 	{ id: 1, slug: 'salud', label: 'Salud', color: '#b91c1c', subcategories: [{ id: 11, slug: 'farmacia', label: 'Farmacia' }] },
@@ -44,9 +44,39 @@ describe('community asset Analytics', () => {
 		for (const areaId of ['10', '11', '12', '13']) {
 			expect(filterInventory(inventory, { ...emptyAnalysisFilter(), areaId }).map((f) => f.id)).toEqual([1, 4])
 		}
-		const summary = analysisSummary(inventory, inventory.assets)
-		expect(summary.sectors.map((sector) => sector.total)).toEqual([2, 2])
-		expect(summary.total).toBe(4)
+		const comparison = sectorComparison(inventory, emptyAnalysisFilter())
+		expect(comparison.sectors.map((sector) => sector.places)).toEqual([2, 2])
+		expect(comparison.total.places).toBe(2)
+		expect(analysisSummary(inventory, inventory.assets).total).toBe(4)
+	})
+
+	describe('the Sectors by places per 1,000 people', () => {
+		const people = (a, b) => inventoryFor(records.map((record) => ({ 10: { ...record, population: a, colour: '#1f5fc4' }, 11: { ...record, population: b } })[record.id] ?? record), taxonomy)
+		const compare = (inventory, filter = {}) => sectorComparison(inventory, { ...emptyAnalysisFilter(), ...filter })
+
+		it('gives each Sector its rate and the total its own', () => {
+			expect(compare(people(4000, 1000))).toEqual({
+				sectors: [
+					{ id: 10, label: 'Sector A', colour: '#1f5fc4', people: 4000, places: 2, rate: 0.5 },
+					{ id: 11, label: 'Sector B', colour: '#949494', people: 1000, places: 2, rate: 2 },
+				],
+				total: { people: 5000, places: 2, rate: 0.4 },
+			})
+		})
+		it('keeps every Sector beside a chosen one, and counts inside any other Zone', () => {
+			const inventory = people(4000, 1000)
+			expect(compare(inventory, { areaId: '10' })).toEqual(compare(inventory))
+			expect(compare(inventory, { areaId: '10', categoryId: '1' }).sectors.map((sector) => sector.places)).toEqual([1, 1])
+			const west = { id: 14, name: 'Área oeste', subcategoryId: 33, kind: 'zone', geometry: square(0, 0, 1.5, 1.5) }
+			const withWest = inventoryFor([...records, west], taxonomy)
+			expect(compare(withWest, { areaId: '14' }).sectors.map((sector) => sector.places)).toEqual([1, 1])
+		})
+		it('has no rate without a population or with one of 0', () => {
+			const rates = ({ sectors, total }) => [...sectors, total].map(({ people, rate }) => [people, rate])
+			expect(rates(compare(people(null, 1000)))).toEqual([[null, null], [1000, 2], [null, null]])
+			expect(rates(compare(people(0, 1000)))).toEqual([[0, null], [1000, 2], [1000, 2]])
+			expect(rates(compare(people(0, 0)))).toEqual([[0, null], [0, null], [0, null]])
+		})
 	})
 
 	it('looks inside an ordinary drawn Zone, which is not counted inside itself, and maps it with what it holds', () => {

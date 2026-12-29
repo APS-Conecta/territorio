@@ -2229,9 +2229,12 @@ def a_sector_takes_its_limit_as_text(page, errors, failures):
 
     dismiss(page)
     _pane(page, "Análisis")
-    bar = page.locator(".territorio-analisis__bar").filter(has_text=name)
-    if not settles(page, lambda: bar.filter(has_text=people).count() == 1):
-        failures.append(f"Análisis «Por sector» does not show {people!r} (#320)")
+    if not settles(
+        page, lambda: _compared_sectors(page).get(name, [None])[0] == "12.430"
+    ):
+        failures.append(
+            f"Análisis does not show {name!r}'s 12.430 people: {_compared_sectors(page)} (#320)"
+        )
     _pane(page, "Mapa")
 
     dismiss(page)
@@ -13074,7 +13077,7 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
             ".territorio-analisis__actions > :first-child": (True, None, None, font),
             ".territorio-analisis__metric": (True, None, None, font),
             ".territorio-analisis__bar": (True, None, None, font),
-            ".territorio-analisis__footnote": (None, None, None, small),
+            ".territorio-analisis__more > summary": (None, None, None, small),
             ".territorio-analisis h2": (None, surface, ink, None),
         },
         failures,
@@ -13366,6 +13369,18 @@ def _fixture(stored, token, suffix):
     return next(record for record in stored if record["name"] == f"{token} {suffix}")
 
 
+def _retire_fixtures(page, stored, failures):
+    """Take an Análisis check's records out of the live Registry again."""
+    for record in stored:
+        status = _web_write(
+            page, "DELETE", f"/index.php/apps/territorio/features/{record['id']}", {}
+        ).status
+        if status != 200:
+            failures.append(
+                f"Analytics fixture retirement failed: {record['id']} HTTP {status}"
+            )
+
+
 def analytics_has_its_own_filters(page, failures):
     """#250: exercise real Registry records, independent filters and explicit transfer."""
     token = f"Analitica-{uuid.uuid4().hex[:8]}"
@@ -13653,21 +13668,307 @@ def analytics_has_its_own_filters(page, failures):
         _a_places_sector_is_its_stored_assignment(page, token, stored, failures)
         page.locator(SEARCH).fill("")
     finally:
-        for record in stored:
-            status = page.evaluate(
-                """async id => {
-                const response = await fetch(`/index.php/apps/territorio/features/${id}`, {
-                    method: 'DELETE', headers: { requesttoken: window.OC.requestToken },
-                })
-                return response.status
-            }""",
-                record["id"],
-            )
-            if status != 200:
-                failures.append(
-                    f"Analytics fixture retirement failed: {record['id']} HTTP {status}"
-                )
+        _retire_fixtures(page, stored, failures)
         _reload_map(page)
+
+
+def _compared_sectors(page):
+    """Análisis's table of the Sectores: {row's name: [people, places, rate]}, its total included."""
+    return page.locator(".territorio-analisis__sectors").evaluate_all(
+        """(tables) => Object.fromEntries(tables.flatMap((table) => [...table.querySelectorAll(
+            'tbody tr, tfoot tr'
+        )]).map((row) => {
+            const [name, ...figures] = [...row.cells].map((cell) => cell.innerText.trim().replace(/\\s+/g, ' '))
+            return [name, figures]
+        }))"""
+    )
+
+
+def analytics_compares_the_sectors(page, failures):
+    """#473: people, places and places per 1,000 people, Sector beside Sector.
+
+    The page is served this check's own records alone, so the total row is known. The
+    expected figures are worked out by hand from the definitions below: Norte holds 3
+    places for 1.200 people (2,5), Sur 2 for 3.000 (0,7), and «Ambos» lies in both.
+    """
+    token = f"Compara-{uuid.uuid4().hex[:8]}"
+
+    def square(west, east):
+        ring = [[west, -33.8], [east, -33.8], [east, -33.7], [west, -33.7]]
+        return {"type": "Polygon", "coordinates": [[*ring, ring[0]]]}
+
+    def point(east):
+        return {"type": "Point", "coordinates": [east, -33.75]}
+
+    subcategories = {
+        (category["slug"], subcategory["slug"]): subcategory["id"]
+        for category in served_taxonomy(page)
+        for subcategory in category["subcategories"]
+    }
+    sector = subcategories["division_territorial", "sector"]
+    farmacia = subcategories["salud", "farmacia"]
+    colegio = subcategories["educacion", "colegio"]
+    definitions = [
+        ("Norte", sector, square(-70.8, -70.7), {"population": 1200}),
+        ("Sur", sector, square(-70.75, -70.65), {"population": 3000}),
+        ("Cero", sector, square(-70.6, -70.55), {"population": 0}),
+        ("Nuevo", sector, square(-70.5, -70.45), {}),
+        (
+            "Oeste",
+            subcategories["division_territorial", "custom_area"],
+            square(-70.79, -70.76),
+            {},
+        ),
+        ("Uno", farmacia, point(-70.78), {}),
+        ("Dos", farmacia, point(-70.77), {}),
+        ("Ambos", colegio, point(-70.72), {}),
+        ("Tres", colegio, point(-70.67), {}),
+        ("Cuatro", farmacia, point(-70.57), {}),
+        ("Cinco", colegio, point(-70.47), {}),
+        ("Fuera", colegio, point(-70.3), {}),
+    ]
+    stored = []
+    try:
+        for name, subcategory_id, geometry, fields in definitions:
+            answer = _web_write(
+                page,
+                "POST",
+                "/index.php/apps/territorio/features",
+                {
+                    "name": f"{token} {name}",
+                    "subcategoryId": subcategory_id,
+                    "geometry": geometry,
+                    **fields,
+                },
+            )
+            if not answer.ok:
+                failures.append(
+                    f"the Registry refused {name!r} with HTTP {answer.status} (#473)"
+                )
+                return
+            stored.append(answer.json())
+        _the_sectors_are_compared(page, token, stored, failures)
+    finally:
+        _retire_fixtures(page, stored, failures)
+        _reload_map(page)
+
+
+def _the_sectors_are_compared(page, token, stored, failures):
+    """The steps of analytics_compares_the_sectors(), on the records it stored."""
+    norte, sur, cero, nuevo = (
+        f"{token} {name}" for name in ("Norte", "Sur", "Cero", "Nuevo")
+    )
+    total = "Todos los sectores"
+    analysis = page.locator(".territorio-analisis")
+    search = analysis.get_by_label("Buscar activos", exact=True)
+
+    def opens_with(names):
+        """Open Análisis on a page served only the named records."""
+        ids = {_fixture(stored, token, name)["id"] for name in names}
+        page.route(
+            "**/apps/territorio/",
+            lambda route: _serve_records(
+                route,
+                lambda records: [r for r in records if r["id"] in ids],
+            ),
+            times=1,
+        )
+        _reload_map(page)
+        _pane(page, "Análisis")
+
+    def shows(expected, when):
+        if not settles(
+            page, lambda: _compared_sectors(page) == expected, timeout=5_000
+        ):
+            failures.append(
+                f"{when}, Análisis compares {_compared_sectors(page)}, not {expected} (#473)"
+            )
+
+    def counted(count, when):
+        shown = page.locator(".territorio-analisis__result-count strong")
+        if not settles(page, lambda: shown.inner_text() == str(count), timeout=5_000):
+            failures.append(
+                f"{when}, Análisis counts {shown.inner_text()}, not {count} (#473)"
+            )
+
+    def marks(names, when):
+        rows = analysis.locator(".territorio-analisis__sector--chosen")
+        pressed = analysis.locator(
+            '.territorio-analisis__sectors [aria-pressed="true"]'
+        )
+        if not settles(
+            page,
+            lambda: (
+                rows.locator("th").all_inner_texts()
+                == pressed.all_inner_texts()
+                == names
+            ),
+            timeout=5_000,
+        ):
+            failures.append(
+                f"{when}, the marked rows are {rows.locator('th').all_inner_texts()} and the pressed "
+                f"buttons {pressed.all_inner_texts()}, not {names} (#473)"
+            )
+
+    def fits(when):
+        """The table lies inside its section, which lies inside Análisis."""
+        table = analysis.locator(".territorio-analisis__sectors")
+        if not settles(
+            page,
+            lambda: table.evaluate(
+                """(table) => {
+                    const right = (element) => element.getBoundingClientRect().right
+                    return right(table) <= right(table.parentElement)
+                        && right(table.parentElement) <= right(table.closest('.territorio-analisis'))
+                }"""
+            ),
+            timeout=5_000,
+        ):
+            failures.append(f"{when}, the Sectores table is cut off (#473)")
+
+    opens_with([record["name"].removeprefix(f"{token} ") for record in stored])
+    without = "— Agregar"
+    known = {
+        norte: ["1.200", "3", "2,5"],
+        sur: ["3.000", "2", "0,7"],
+        cero: ["0", "1", "—"],
+        nuevo: [without, "1", "—"],
+        total: ["—", "6", "—"],
+    }
+    shows(known, "with no filter")
+    bars = analysis.locator(
+        ".territorio-analisis__sectors .territorio-analisis__track"
+    ).evaluate_all(
+        "(tracks) => tracks.map((track) => Math.round(100 * track.firstElementChild"
+        ".getBoundingClientRect().width / track.getBoundingClientRect().width))"
+    )
+    if sorted(bars) != [27, 100]:
+        failures.append(
+            f"the bars of the two rates fill {bars} %, not 27 and 100 (#473)"
+        )
+    for sentence in ("sectores superpuestos", "necesidades de la población"):
+        if analysis.get_by_text(sentence).count() > 0:
+            failures.append(f"Análisis still explains «{sentence}» (#473)")
+
+    salud = analysis.get_by_role("button", name="Salud: ", exact=False)
+    salud.click()
+    in_salud = {
+        norte: ["1.200", "2", "1,7"],
+        sur: ["3.000", "0", "0,0"],
+        cero: ["0", "1", "—"],
+        nuevo: [without, "0", "—"],
+        total: ["—", "3", "—"],
+    }
+    shows(in_salud, "under the Category Salud")
+    counted(3, "under the Category Salud")
+    row = analysis.get_by_role("button", name=norte, exact=True)
+    row.click()
+    marks([norte], "after a click on Norte")
+    counted(2, "after a click on Norte")
+    shows(in_salud, "with Norte chosen under Salud")
+    row.click()
+    marks([], "after a second click on Norte")
+    counted(3, "after a second click on Norte")
+    analysis.get_by_role("cell", name="3.000", exact=True).click()
+    marks([sur], "after a click on Sur's people")
+    analysis.get_by_role("button", name="Limpiar filtros", exact=True).first.click()
+    marks([], "with the filters cleared")
+
+    search.fill("ambos")
+    shows(
+        {
+            norte: ["1.200", "1", "0,8"],
+            sur: ["3.000", "1", "0,3"],
+            cero: ["0", "0", "—"],
+            nuevo: [without, "0", "—"],
+            total: ["—", "1", "—"],
+        },
+        "searching the place two Sectors share",
+    )
+    search.fill("nada-se-llama-asi")
+    shows(
+        {
+            norte: ["1.200", "0", "0,0"],
+            sur: ["3.000", "0", "0,0"],
+            cero: ["0", "0", "—"],
+            nuevo: [without, "0", "—"],
+            total: ["—", "0", "—"],
+        },
+        "with no place that matches",
+    )
+    search.fill("")
+    _pick(page, "Dentro de", f"{token} Oeste", failures, "the «Dentro de» filter")
+    shows(
+        {
+            norte: ["1.200", "2", "1,7"],
+            sur: ["3.000", "0", "0,0"],
+            cero: ["0", "0", "—"],
+            nuevo: [without, "0", "—"],
+            total: ["—", "2", "—"],
+        },
+        "inside a Custom area",
+    )
+    marks([], "with a Custom area chosen")
+    analysis.get_by_role("button", name="Limpiar filtros", exact=True).first.click()
+
+    shown = page.viewport_size
+    page.set_viewport_size({"width": 390, "height": 844})
+    fits("at 390x844")
+    page.set_viewport_size(shown)
+
+    analysis.get_by_role(
+        "button", name=f"Agregar la población inscrita de {nuevo}", exact=True
+    ).click()
+    population = form_field(page, "Población inscrita")
+    if not settles(page, lambda: population.count() == 1, timeout=5_000):
+        failures.append("«Agregar» did not open the Sector's form (#473)")
+        return
+    if form_field(page, "Nombre").input_value() != nuevo:
+        failures.append("«Agregar» opened another record's form (#473)")
+    marks([], "after «Agregar»")
+    fits("beside the open form")
+    population.fill("900")
+    save(page, failures, "the Sector's population")
+    shows(
+        {**known, nuevo: ["900", "1", "1,1"], total: ["5.100", "6", "1,2"]},
+        "with every population known",
+    )
+    served = (registry_feature(page, nuevo) or {}).get("population")
+    if served != 900:
+        failures.append(f"the Registry holds {served!r} people, not 900 (#473)")
+    page.screenshot(path=str(SHOTS / "analytics-sectors.png"), full_page=False)
+    dismiss(page)
+
+    opens_with(["Cero", "Cuatro"])
+    shows(
+        {cero: ["0", "1", "—"], total: ["0", "1", "—"]}, "when the people add up to 0"
+    )
+    wear_the_stand_in_theme(page)
+    analysis.get_by_role("button", name=cero, exact=True).click()
+    # The filter's chip moves the row from under the pointer, so point at it again.
+    marks([cero], "under the stand-in theme")
+    analysis.locator(".territorio-analisis__sectors tbody td").first.hover()
+    theme = STAND_IN_THEME
+    surface, ink = theme["--color-main-background"], theme["--color-main-text"]
+    chosen = theme["--color-primary-element-light"]
+    font, small = theme["--default-font-size"], theme["--font-size-small"]
+    _wears(
+        page,
+        {
+            ".territorio-analisis__sectors thead th": (None, surface, None, small),
+            ".territorio-analisis__sectors tbody td": (None, chosen, ink, font),
+            ".territorio-analisis__sector": (True, chosen, None, font),
+            ".territorio-analisis__sectors tfoot td": (None, surface, ink, font),
+        },
+        failures,
+    )
+    opens_with(["Cuatro"])
+    if not settles(
+        page,
+        lambda: analysis.get_by_text("Sin sectores.", exact=True).count() == 1,
+        timeout=5_000,
+    ):
+        failures.append("Análisis does not say «Sin sectores.» without one (#473)")
 
 
 def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
@@ -14103,6 +14404,7 @@ def main():
 
         if ONLY == "analytics":
             run(analytics_has_its_own_filters, page, failures)
+            run(analytics_compares_the_sectors, page, failures)
             browser.close()
             return _report(errors, failures)
 
@@ -14233,6 +14535,7 @@ def main():
         # and add nothing a table can show.
         run(the_tabla_reads_the_registry, page, failures)
         run(analytics_has_its_own_filters, page, failures)
+        run(analytics_compares_the_sectors, page, failures)
 
         # Three records a few metres apart, made once and read by both checks
         # below: one bubble to measure the ring on, and two pins to measure the

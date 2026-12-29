@@ -3,12 +3,11 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 /**
- * Where the sidebar puts a record's destructive action (issue #35).
+ * Where the record form puts its actions (issue #35).
  *
- * Reported as "there is no button that allows deletion". «Retirar»
- * existed all along — it was the last control of a long form, so on a real
- * Sector it sat 721px past the bottom of a 620px screen.
- * A control nobody can reach is a control that is not there.
+ * A control at the end of a long form sat 721px past the bottom of a 620px
+ * screen, and a control nobody can reach is a control that is not there.
+ * «Retirar» is outside the form, in the sidebar's header, which does not scroll.
  *
  * Source text, as in imports.test.js: nothing in this repo loads a component, so
  * these are the cheapest assertions that fail when the layout is undone. They
@@ -40,9 +39,9 @@ function actions() {
 }
 
 describe('the action group (#35)', () => {
-	it('holds Guardar and «Retirar» together', () => {
+	it('holds Guardar and Cancelar together', () => {
 		expect(actions()).toContain('Guardar')
-		expect(actions()).toContain('Retirar')
+		expect(actions()).toContain('Cancelar')
 	})
 
 	it('keeps Guardar a submit button, so the form still submits', () => {

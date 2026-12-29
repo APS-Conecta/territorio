@@ -50,9 +50,9 @@
 				{{ error }}
 			</NcNoteCard>
 			<ErrorBoundary>
-				<div class="territorio-app-viewport" :style="{ '--territorio-topbar-clearance': topbarClearance }">
+				<div class="territorio-app-viewport">
 					<!-- Top floating Omnibox bar and action controls (Google Maps command strip) -->
-					<div v-show="pane === 'mapa'" ref="topbar" class="territorio-topbar">
+					<div v-show="pane === 'mapa'" class="territorio-topbar">
 						<OmniboxControl
 							:modelValue="omniboxQuery"
 							:assets="liveFiltered"
@@ -179,6 +179,7 @@
 							:drawTool="drawTool"
 							:movingId="mapMode === 'moving' ? movingId : null"
 							@mapClick="placeDraft"
+							@select="select"
 							@move="dropPlace"
 							@draw="startDrawn"
 							@reshape="reshapeDraft"
@@ -193,25 +194,6 @@
 									@toggleCategory="onToggleCategory"
 									@toggleDivision="onToggleSubcategory"
 									@editCategories="showTaxonomyDrawer = true" />
-							</template>
-							<template #card="{ feature, close }">
-								<NcButton variant="tertiary" class="territorio-card__name" @click="close(); select(feature.id)">
-									{{ feature.name }}
-								</NcButton>
-								<p class="territorio-card__about">
-									{{ cardAbout(feature) }}
-								</p>
-								<div v-if="!isUnidadVecinal(feature)" class="territorio-card__actions">
-									<NcButton @click="close(); editFromCard(feature.id)">
-										Editar
-									</NcButton>
-									<NcButton v-if="feature.geometry.type === 'Point'" @click="close(); moveFromCard(feature.id)">
-										Mover
-									</NcButton>
-									<NcButton @click="retire(feature.id)">
-										Retirar
-									</NcButton>
-								</div>
 							</template>
 						</TerritorioMap>
 						<div v-if="printing" class="territorio-print territorio-print__north">
@@ -295,7 +277,39 @@
 			ref="sidebar"
 			v-model:active="sidebarTab"
 			:name="draft.name"
+			:subname="draft.id === null ? '' : subcategories.get(draft.subcategoryId)?.label ?? ''"
 			@close="closeDraft">
+			<template v-if="draft.id !== null" #tertiary-actions>
+				<FeatureMark
+					class="territorio-card__mark"
+					:feature="draft"
+					:subcategories="subcategories"
+					:size="30" />
+			</template>
+			<!-- None for a Unidad Vecinal: the clinic reads it from the cadastre (#303). -->
+			<template v-if="draft.id !== null && !editing && !selectedIsRetired && !isUnidadVecinal(draft)" #description>
+				<div class="territorio-card__actions">
+					<NcButton variant="primary" @click="setEditing(true)">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiPencilOutline" />
+						</template>
+						Editar
+					</NcButton>
+					<NcButton v-if="movable" @click="startMoving">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiCursorMove" />
+						</template>
+						Mover
+					</NcButton>
+					<!-- One click, no confirm step: «Deshacer» on the toast brings the record back (ADR-0005, #316). -->
+					<NcButton class="territorio-card__retire" variant="tertiary" @click="retire(draft.id)">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiTrashCanOutline" />
+						</template>
+						Retirar
+					</NcButton>
+				</div>
+			</template>
 			<!--
 				The second boundary (L0-02). FeatureDetail draws geometry-derived
 				drafts, and a render error there would blank the whole page. Around
@@ -314,11 +328,8 @@
 						:divisions="divisions"
 						:saving="saving"
 						:error="error"
-						:retired="selectedIsRetired"
 						@update:editing="setEditing"
-						@save="save"
-						@retire="retire(draft.id)"
-						@center="centerSelected" />
+						@save="save" />
 				</NcAppSidebarTab>
 				<NcAppSidebarTab
 					v-if="draft.id !== null"
@@ -356,7 +367,7 @@
 </template>
 
 <script>
-import { mdiChartBar, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, mdiTable } from '@mdi/js'
+import { mdiChartBar, mdiCursorMove, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiNavigation, mdiPencilOutline, mdiPlus, mdiPrinter, mdiRuler, mdiTable, mdiTrashCanOutline } from '@mdi/js'
 import axios from '@nextcloud/axios'
 import { showError, showUndo } from '@nextcloud/dialogs/toast'
 import { emit } from '@nextcloud/event-bus'
@@ -382,6 +393,7 @@ import ExportDialog from './components/ExportDialog.vue'
 import FeatureDetail from './components/FeatureDetail.vue'
 import FeatureHistory from './components/FeatureHistory.vue'
 import FeatureList from './components/FeatureList.vue'
+import FeatureMark from './components/FeatureMark.vue'
 import ImportDialog from './components/ImportDialog.vue'
 import MenuButton from './components/MenuButton.vue'
 import OmniboxControl from './components/OmniboxControl.vue'
@@ -406,7 +418,6 @@ import {
 	toggleSubcategory,
 } from './filters.js'
 import { drawingLine, measureLine, pointsNeeded } from './measure.js'
-import { rowsFor } from './tabla.js'
 import {
 	boundsOfRecords,
 	categoryColour,
@@ -456,6 +467,7 @@ export default {
 		FeatureDetail,
 		FeatureHistory,
 		FeatureList,
+		FeatureMark,
 		ImportDialog,
 		MenuButton,
 		PrintForm,
@@ -479,7 +491,7 @@ export default {
 
 	setup() {
 		// A phone (#324): below Nextcloud's small-mobile breakpoint.
-		return { PANES, drawingLine, measureLine, pointsNeeded, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, phone: useIsSmallMobile() }
+		return { PANES, drawingLine, measureLine, pointsNeeded, mdiCursorMove, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiNavigation, mdiPencilOutline, mdiPlus, mdiPrinter, mdiRuler, mdiTrashCanOutline, phone: useIsSmallMobile() }
 	},
 
 	data() {
@@ -495,8 +507,6 @@ export default {
 			mapAnalysisFilter: null,
 			// What the map shows, for the list of the Features in view (#313).
 			extent: null,
-			// How far the topbar reaches over the map, as measured; null until then.
-			topbarClearance: null,
 			// Which pane fills the main area. Named `pane`, not `view`, because
 			// View is the glossary's word for the whole personal on-screen state —
 			// of which this is one part, alongside the filter above.
@@ -651,11 +661,16 @@ export default {
 		},
 
 		/**
-		 * Whether the open record is one of the retired ones — what tells the
-		 * detail pane not to offer to retire it again. Membership is the whole question.
+		 * Whether the open record is one of the retired ones — what tells its
+		 * card not to offer to retire it again. Membership is the whole question.
 		 */
 		selectedIsRetired() {
 			return this.retiredFeatures.some((feature) => feature.id === this.selectedId)
+		},
+
+		/** Whether the open record is a Place the map draws: «Mover» drags its pin. */
+		movable() {
+			return this.liveFiltered.some((feature) => feature.id === this.selectedId && feature.geometry?.type === 'Point')
 		},
 
 		/**
@@ -733,17 +748,9 @@ export default {
 		this.startPolling()
 		document.addEventListener('visibilitychange', this.onVisibilityChange)
 		document.addEventListener('keydown', this.leaveMapModeOnEscape)
-		// The topbar wraps onto a second row when the sidebar narrows the map, so the
-		// pin card pans clear of its measured height: its offset, the box, and as much air.
-		this.topbarObserver = new ResizeObserver(() => {
-			const topbar = this.$refs.topbar
-			this.topbarClearance = `${2 * topbar.offsetTop + topbar.offsetHeight}px`
-		})
-		this.topbarObserver.observe(this.$refs.topbar)
 	},
 
 	beforeUnmount() {
-		this.topbarObserver.disconnect()
 		this.stopPolling()
 		document.removeEventListener('visibilitychange', this.onVisibilityChange)
 		document.removeEventListener('keydown', this.leaveMapModeOnEscape)
@@ -915,19 +922,6 @@ export default {
 			}
 		},
 
-		/**
-		 * The pin card's «Editar» (#316): open the record, then its form. The
-		 * draft.id watcher clears edit mode when another record opens, so the flag
-		 * is set once that watcher has run.
-		 *
-		 * @param {number} id the Feature the pin card shows
-		 */
-		async editFromCard(id) {
-			this.select(id)
-			await this.$nextTick()
-			this.editing = true
-		},
-
 		async selectAndPan(id) {
 			this.select(id)
 			this.settleNavigation()
@@ -961,10 +955,6 @@ export default {
 			} else {
 				map.fitStreetBounds(target.bounds)
 			}
-		},
-
-		centerSelected() {
-			this.panToFeature(this.selectedId)
 		},
 
 		/**
@@ -1332,11 +1322,18 @@ export default {
 		},
 
 		/**
-		 * The pin card's «Mover» (#317): that Place's pin alone drags, until a drop or Esc.
-		 *
-		 * @param {number} id the Place's id
+		 * The card's «Mover» (#317): that Place's pin alone drags, until a drop, Esc or
+		 * the card's close. On a phone the card covers half the map: it closes first (#470).
 		 */
-		moveFromCard(id) {
+		async startMoving() {
+			const id = this.selectedId
+			if (this.phone) {
+				this.closeDraft()
+			}
+			if (this.pane !== 'mapa') {
+				this.pane = 'mapa'
+				await this.$nextTick()
+			}
 			this.movingId = id
 			this.setMapMode('moving')
 		},
@@ -1383,8 +1380,9 @@ export default {
 				}
 				this.mergeFeature(data)
 				if (this.draft?.id === id) {
-					const { lat, lon } = draftFrom(data)
-					Object.assign(this.draft, { lat, lon })
+					// The Sector and the Unidad Vecinal follow the coordinate (ADR-0008).
+					const { lat, lon, sectorId, unidadVecinalId } = draftFrom(data)
+					Object.assign(this.draft, { lat, lon, sectorId, unidadVecinalId })
 					this.loadHistory(id)
 				}
 				return true
@@ -1405,21 +1403,9 @@ export default {
 		},
 
 		/**
-		 * The pin card's second line (#316): Category · Subcategory · Sector, read
-		 * the way the Tabla reads its row (rowsFor), so the two say one thing.
+		 * A Unidad Vecinal is read from the cadastre: no «Editar», «Mover» or «Retirar» on its card (#303).
 		 *
-		 * @param {object} feature the Feature the card shows
-		 * @return {string}
-		 */
-		cardAbout(feature) {
-			const [{ cells }] = rowsFor([feature], this.subcategories, this.divisions)
-			return [cells.category, cells.subcategory, cells.sector].join(' · ')
-		},
-
-		/**
-		 * A Unidad Vecinal is read from the cadastre: no «Editar» or «Retirar» on its card (#316).
-		 *
-		 * @param {object} feature a Feature of the map
+		 * @param {object} feature a Feature, or the draft of one
 		 * @return {boolean}
 		 */
 		isUnidadVecinal(feature) {
@@ -1515,6 +1501,9 @@ export default {
 		},
 
 		closeDraft() {
+			if (this.mapMode === 'moving') {
+				this.setMapMode(null)
+			}
 			this.draft = null
 			this.selectedId = null
 			this.history = []
@@ -1569,20 +1558,44 @@ export default {
 </script>
 
 <style scoped lang="scss">
-.territorio-card__about {
-	color: var(--color-text-maxcontrast);
-	margin: 0 0 8px;
+.territorio-card__mark {
+	align-self: center;
 }
 
 .territorio-card__actions {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 8px;
+	padding-block-end: 8px;
+}
+
+// A long name or Subcategory wraps instead of being cut off. NcAppSidebar's own rule is as
+// specific as its five classes, so this one names them too.
+.territorio-light-theme :deep(.app-sidebar .app-sidebar-header__desc .app-sidebar-header__name-container :is(.app-sidebar-header__mainname, .app-sidebar-header__subname)) {
+	white-space: normal;
+}
+
+// Destructive, and not the primary action: an outline in the error colour beside
+// the filled Editar. `tertiary` is transparent with a transparent border, so
+// colouring the border is what draws the outline.
+//
+// `--color-error-text` (#8A0000), NOT `--color-error`. In this Nextcloud
+// `--color-error` is #FFE7E7 — the pale tint an error BANNER is filled with, a
+// background colour — so the button came out at 1.18:1 against the bar, which is
+// near-white text on white: measured in the browser, not read off a stylesheet.
+// `--color-error-text` is the theme's readable foreground red and flips with the
+// theme the same way. The browser gate asserts the contrast now.
+//
+// Selected through the group rather than on its own: NcButton's own
+// `.button-vue--tertiary[data-v-…]` has the same specificity as a bare scoped
+// class, so which one won would come down to the order style-loader happened to
+// inject them in — an outline that is there or not there depending on the build.
+.territorio-card__actions .territorio-card__retire {
+	border-color: var(--color-error-text);
+	color: var(--color-error-text);
 }
 
 .territorio-app-viewport {
-	// How far the topbar reaches over the map: 12px offset + 48px box + 12px of air,
-	// until App measures it (mounted). The pin card pans clear of it.
-	--territorio-topbar-clearance: 72px;
 	position: relative;
 	width: 100%;
 	height: 100%;
@@ -1900,12 +1913,11 @@ $credit-strip: 28px;
 		overflow: hidden;
 	}
 
-	// Nextcloud's header, the navigation, the sidebar, the pin card and every floating
-	// control leave paper; the scale bar and OpenStreetMap's credit (ADR-0021) stay on the map.
+	// Nextcloud's header, the navigation, the sidebar and every floating control
+	// leave paper; the scale bar and OpenStreetMap's credit (ADR-0021) stay on the map.
 	#header,
 	.app-navigation,
 	.app-sidebar,
-	.territorio-card,
 	.leaflet-control:not(.leaflet-control-scale, .leaflet-control-attribution) {
 		display: none !important;
 	}

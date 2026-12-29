@@ -51,7 +51,7 @@
 			</NcButton>
 		</div>
 
-		<NcNoteCard v-if="error" type="error">
+		<NcNoteCard v-if="error" class="territorio-detail__error" type="error">
 			{{ error }}
 		</NcNoteCard>
 
@@ -128,7 +128,11 @@
 
 		<!-- Edit Mode Fields -->
 		<template v-if="editing || draft.id === null">
-			<!-- Subcategoría first, then Nombre and Dirección (#315). -->
+			<!-- The accuracy and the Exactitud a GPS-dropped Place got (#325). Always drawn, so a screen reader hears it arrive. -->
+			<p class="territorio-detail__hint" role="status">
+				{{ gpsNote }}
+			</p>
+
 			<NcSelect
 				v-if="!isDivision || isNewArea"
 				v-model="subcategory"
@@ -145,7 +149,6 @@
 				class="territorio-detail__field"
 				label="Nombre"
 				required />
-			<NcTextField v-model="draft.address" class="territorio-detail__field" label="Dirección (opcional)" />
 
 			<!-- Native colour input: the browser already has a picker, and it is one
 		     line against a component to configure.
@@ -183,71 +186,40 @@
 			<p v-if="size" class="territorio-detail__field territorio-detail__size">
 				{{ size }}
 			</p>
-			<p v-if="hasShape" class="territorio-detail__field territorio-detail__hint">
-				Arrastra un punto medio para sumar un punto; haz clic en un punto para quitarlo.
-			</p>
 
-			<fieldset v-if="!hasShape" class="territorio-detail__field territorio-detail__coords">
-				<legend>Ubicación</legend>
-				<p class="territorio-detail__hint">
-					Haz clic en el mapa para colocar el pin. Las coordenadas se guardan automáticamente.
-					Un registro sin coordenadas es válido: lo encuentras en el buscador y en «Tabla», no en el mapa.
-				</p>
-				<!-- The coordinate's one status line: a GPS-dropped Place says where its
-				     coordinate came from, in place of the map-click line it never got (#325). -->
-				<p class="territorio-detail__hint" role="status">
-					{{ gpsNote || (hasCoordinates ? 'Pin colocado en el mapa.' : 'Sin ubicación: puedes agregarla más adelante.') }}
-				</p>
-				<details class="territorio-detail__section">
-					<summary>Coordenadas y exactitud (opcional)</summary>
-					<div class="territorio-detail__coords-row">
+			<NcTextField v-model="draft.address" class="territorio-detail__field" label="Dirección" />
+			<div class="territorio-detail__pair">
+				<NcTextField v-model="draft.phone" label="Teléfono" />
+				<NcTextField v-model="draft.email" label="Correo" />
+			</div>
+			<NcTextField v-model="draft.openingHours" class="territorio-detail__field" label="Horario" />
+			<div class="territorio-detail__pair">
+				<NcTextField v-model="draft.contactPerson" class="territorio-detail__contact" label="Persona de contacto" />
+				<NcTextField v-model="draft.contactRole" label="Cargo" />
+			</div>
+			<NcTextArea v-model="draft.notes" class="territorio-detail__field" label="Notas" />
+
+			<details ref="folded" class="territorio-detail__section">
+				<summary>Coordenadas y fuente</summary>
+				<template v-if="!hasShape">
+					<div class="territorio-detail__pair">
 						<NcTextField v-model="draft.lat" label="Latitud" inputmode="decimal" />
 						<NcTextField v-model="draft.lon" label="Longitud" inputmode="decimal" />
 					</div>
-					<NcButton
-						v-if="hasCoordinates"
-						class="territorio-detail__field"
-						@click="clearCoordinates">
-						Quitar coordenadas
-					</NcButton>
-
-					<NcSelect
-						v-if="hasCoordinates"
-						v-model="quality"
-						class="territorio-detail__field"
-						inputLabel="Exactitud"
-						:options="qualityOptions"
-						:clearable="false"
-						label="label" />
-				</details>
-			</fieldset>
-
-			<!--
-			Shown, never editable (ADR-0008). Both are derived from where the record
-			is: correcting one means correcting a boundary, which is the honest fix,
-			and a box to type into here would be a promise the app cannot keep.
-		-->
-			<p v-if="!isDivision" class="territorio-detail__field territorio-detail__derived">
-				<span>Sector: <strong>{{ sectorName }}</strong></span>
-				<span>Unidad Vecinal: <strong>{{ unidadVecinalName }}</strong></span>
-				<span class="territorio-detail__hint">
-					Se deducen de la ubicación. Para corregirlos, corrige el límite.
-				</span>
-			</p>
-
-			<details class="territorio-detail__section">
-				<summary>Contacto (opcional)</summary>
-				<NcTextField v-model="draft.phone" class="territorio-detail__field" label="Teléfono" />
-				<NcTextField v-model="draft.email" class="territorio-detail__field" label="Correo" />
-				<NcTextField v-model="draft.contactPerson" class="territorio-detail__field" label="Persona de contacto" />
-				<NcTextField v-model="draft.contactRole" class="territorio-detail__field" label="Cargo" />
-			</details>
-
-			<details class="territorio-detail__section">
-				<summary>Más información (opcional)</summary>
-				<NcTextField v-model="draft.openingHours" class="territorio-detail__field" label="Horario" />
+					<template v-if="hasCoordinates">
+						<NcSelect
+							v-model="quality"
+							class="territorio-detail__field"
+							inputLabel="Exactitud"
+							:options="qualityOptions"
+							:clearable="false"
+							label="label" />
+						<NcButton class="territorio-detail__field" @click="clearCoordinates">
+							Quitar coordenadas
+						</NcButton>
+					</template>
+				</template>
 				<NcTextField v-model="draft.sourceRef" class="territorio-detail__field" label="Fuente" />
-				<NcTextArea v-model="draft.notes" class="territorio-detail__field" label="Notas" />
 			</details>
 		</template>
 	</form>
@@ -440,6 +412,15 @@ export default {
 		},
 	},
 
+	watch: {
+		// The refused field may be in the folded section, and the refusal only names it in words.
+		error(message) {
+			if (message && this.$refs.folded) {
+				this.$refs.folded.open = true
+			}
+		},
+	},
+
 	methods: {
 		/**
 		 * The shared resolver (boundaries.js), so this and the Tabla say one thing.
@@ -477,12 +458,6 @@ export default {
 	padding: 6px 0;
 }
 
-.territorio-detail__derived {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-
 .territorio-detail__colour {
 	display: flex;
 	align-items: center;
@@ -495,20 +470,16 @@ export default {
 	padding: 2px;
 }
 
-.territorio-detail__coords {
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius-large, 8px);
-	padding: 8px 12px 12px;
-}
-
-.territorio-detail__coords legend {
-	padding: 0 4px;
-	font-weight: bold;
-}
-
-.territorio-detail__coords-row {
+/* NcTextField's own 6px make up the rest of a field's 12px. */
+.territorio-detail__pair {
 	display: flex;
 	gap: 8px;
+	margin-top: 6px;
+}
+
+/* Wider than «Cargo» beside it, so its longer label is read whole. */
+.territorio-detail__pair .territorio-detail__contact {
+	flex: 0 0 60%;
 }
 
 /*
@@ -557,6 +528,16 @@ export default {
 .territorio-detail__actions .territorio-detail__retire {
 	border-color: var(--color-error-text);
 	color: var(--color-error-text);
+}
+
+/*
+ * What a refused save says stays readable wherever the form is scrolled to: stuck
+ * below the action group, whose one row of buttons, padding and border it clears.
+ */
+.territorio-detail__error {
+	position: sticky;
+	top: calc(var(--default-clickable-area) + 17px);
+	z-index: 1;
 }
 
 .territorio-detail__hint {

@@ -166,6 +166,8 @@ TABLA_COLUMNS = ".territorio-tabla__columns"
 # and the map pane it takes its width from.
 SIDEBAR = ".app-sidebar"
 SIDEBAR_CLOSE = ".app-sidebar__close"
+# The record form's one folded section, «Coordenadas y fuente» (#472).
+FOLDED = f"{SIDEBAR} details.territorio-detail__section"
 # The pin card a click on a Feature opens (#316), and its close button.
 CARD = ".leaflet-popup.territorio-card"
 CARD_CLOSE = f"{CARD} .leaflet-popup-close-button"
@@ -1487,12 +1489,11 @@ def save_a_new_place(page, name, failures, lat=None, lon=None):
 def create_a_place(page, name, failures, lat=None, lon=None):
     """The #2 criterion nobody ever exercised: create a record end to end.
 
-    The coordinate is typed, not clicked. The form offers both — "Haz clic en el
-    mapa para colocar el pin." and the fields under "Coordenadas y exactitud
-    (opcional)" — and typing is the
-    half that does not depend on what happens to be drawn under the cursor. What
-    a click does is checked on its own in clicking_places_the_coordinate(), where
-    it is the subject rather than a step on the way to something else.
+    The coordinate is typed, not clicked. A new Place takes both, a click on the
+    map and the fields under «Coordenadas y fuente», and typing is the half that
+    does not depend on what happens to be drawn under the cursor. What a click
+    does is checked on its own in clicking_places_the_coordinate(), where it is
+    the subject rather than a step on the way to something else.
 
     `lat` and `lon` are typed as given; left out, they are the run's NUDGE spot.
     """
@@ -1606,7 +1607,7 @@ def _form_state(page):
     timeout crashed the run before _report could record why. The state the
     check could not show now rides in the failure line, so the next occurrence
     names its own cause — the ticket's two hypotheses are already measured
-    dead: a closed «Coordenadas y exactitud» does not block the read (the wait
+    dead: a closed «Coordenadas y fuente» does not block the read (the wait
     is for attachment, not visibility), and Esc in «Nombre» does not drop the
     form, not even with a focus steal landing inside the press."""
     try:
@@ -1845,13 +1846,10 @@ def run(check, page, *args, **kwargs):
 
 
 def open_optional_fields(page):
-    """Manual coordinate/contact checks explicitly expand the optional controls."""
-    for title in ("Coordenadas y exactitud", "Contacto (opcional)"):
-        section = page.locator("details.territorio-detail__section").filter(
-            has=page.locator("summary", has_text=title)
-        )
-        if section.count() and section.first.get_attribute("open") is None:
-            section.first.locator("summary").click()
+    """Unfold the form's «Coordenadas y fuente», for the checks that type a coordinate."""
+    section = page.locator(FOLDED)
+    if section.count() and section.get_attribute("open") is None:
+        section.locator("summary").click()
 
 
 def edit(page):
@@ -2156,6 +2154,7 @@ def _draw(page, name, failures, colour, save_it):
 def a_sector_takes_its_limit_as_text(page, errors, failures):
     """#306: a Sector's form offers «Límite» as a text field and no picker.
     #320: it takes the registered population and its date, which the card and Análisis show.
+    #472: with its colour, they come right after «Nombre».
 
     A refused save keeps what was typed; the Registry, not the screen, says what was stored.
     """
@@ -2176,6 +2175,21 @@ def a_sector_takes_its_limit_as_text(page, errors, failures):
     if not settles(page, lambda: population.count() > 0, timeout=5_000):
         failures.append("a new Sector's form has no «Población inscrita» field (#320)")
         return
+    _fields_in_order(
+        page,
+        (
+            "Subcategoría",
+            "Nombre",
+            "Color",
+            "Límite",
+            "Población inscrita",
+            "Al",
+            *EVERYDAY_FIELDS,
+        ),
+        failures,
+    )
+    if page.locator(SIDEBAR).get_by_text("Arrastra un punto medio").count() > 0:
+        failures.append("a new Sector's form still explains reshaping (#472)")
     population.fill("12430")
     counted_on.fill("2026-08-31")
 
@@ -2213,6 +2227,10 @@ def a_sector_takes_its_limit_as_text(page, errors, failures):
     ):
         failures.append(
             f"the Registry holds {name!r}'s population as {stored!r} (#320)"
+        )
+    if stored.get("colour") != "#16a34a":
+        failures.append(
+            f"the Registry holds {name!r}'s colour as {stored.get('colour')!r} (#472)"
         )
     people = "12.430 personas inscritas · al 31-08-2026"
     if not settles(page, lambda: page.get_by_text(people).count() > 0, timeout=5_000):
@@ -2756,15 +2774,6 @@ def agregar_places_a_place_on_the_map(page, errors, failures):
             failures.append(
                 f"placing shows {hint.count()} «{PLACING_HINT}» and a {cursor()!r} cursor (#315)"
             )
-        fields = ("Subcategoría", "Nombre", "Dirección (opcional)")
-        tops = [
-            sidebar.get_by_label(label, exact=True).bounding_box()["y"]
-            for label in fields
-        ]
-        if tops != sorted(tops):
-            failures.append(
-                f"the new Place's form does not open with {fields} in order: {tops} (#315)"
-            )
         if registry_feature(page, name) is not None:
             failures.append(f"{name!r} reached the Registry before «Guardar» (#315)")
         leave()
@@ -3059,7 +3068,47 @@ def _measured(line, label, units):
     return float(found[1].replace(".", "").replace(",", ".")) * units[found[2]]
 
 
-def lugar_aqui_places_the_place_by_gps(page, failures):
+def _shown_whole(shown):
+    """Whether `shown` can be read whole: nothing covers its first line, its middle or its last."""
+    return shown.evaluate(
+        """(node) => {
+            const box = node.getBoundingClientRect()
+            return [box.top + 2, box.top + box.height / 2, box.bottom - 2].every(
+                (y) => node.contains(document.elementFromPoint(box.left + box.width / 2, y)))
+        }"""
+    )
+
+
+def _guardar_stays_in_sight(page, errors, failures):
+    """#472: on the open form at PHONE, «Guardar» and what a refused save says stay in
+    sight, at the form's start and once it has scrolled to its end."""
+    tab = page.locator(f"{SIDEBAR} .app-sidebar__tab--active")
+    guardar = page.locator(SIDEBAR).get_by_role("button", name="Guardar", exact=True)
+    refused = "Rechazado por la prueba."
+    said = page.locator(f"{SIDEBAR} .notecard--error", has_text=refused)
+    with refused_requests(
+        page, errors, "**/apps/territorio/features", 422, json={"message": refused}
+    ):
+        guardar.click()
+        if not settles(page, lambda: said.count() == 1, timeout=5_000):
+            failures.append("a refused save said nothing at 390x844 (#472)")
+            return
+    for where, top in (("start", 0), ("end", 10_000)):
+        reached = tab.evaluate(
+            "(node, top) => { node.scrollTop = top; return node.scrollTop }", top
+        )
+        painted(page)
+        for what, shown in (("«Guardar»", guardar), ("the refusal", said)):
+            if not _shown_whole(shown):
+                failures.append(
+                    f"{what} is out of sight at the form's {where} at 390x844 (#472)"
+                )
+    # Less, and both would be in sight without sticking.
+    if reached < tab.bounding_box()["height"] / 2:
+        failures.append(f"at 390x844 the form scrolled only {reached} px (#472)")
+
+
+def lugar_aqui_places_the_place_by_gps(page, errors, failures):
     """#325: on a phone, «Agregar ▾» also offers «Lugar aquí», which drops the draft
     Place at the device's own position and opens the form with one line naming the
     accuracy and the Exactitud it chose — exacta at 30 m or better, aproximada
@@ -3097,11 +3146,12 @@ def lugar_aqui_places_the_place_by_gps(page, failures):
                     f"a ±{accuracy} m fix showed {line.count()} GPS lines, not the one "
                     f"naming the Exactitud {quality} (#325)"
                 )
-            if page.get_by_text("Pin colocado en el mapa.", exact=True).count() > 0:
+            elif not settles(page, lambda line=line: _shown_whole(line), timeout=5_000):
                 failures.append(
-                    f"a ±{accuracy} m GPS line still shows the map-click line beside it (#325)"
+                    f"the ±{accuracy} m GPS line is not in sight as the form opens (#472)"
                 )
             form_field(page, "Nombre").fill(f"Lugar aquí {RUN} {accuracy} m")
+            _guardar_stays_in_sight(page, errors, failures)
             page.get_by_role("button", name="Guardar", exact=True).click()
             # Settled on the Registry, not the «Guardado» toast: an earlier save's
             # toast can still be fading and would answer for this one's POST.
@@ -4613,14 +4663,25 @@ def a_pin_opens_its_record_while_a_place_card_is_open(page, failures):
 
 def the_assignment_is_shown_and_not_editable(page, failures):
     """#11: Sector and Unidad Vecinal are shown, never typed (ADR-0008)."""
-    open_row(page, f"Plaza del Navegador {RUN}")
-    page.wait_for_timeout(600)
+    name = f"Plaza del Navegador {RUN}"
+    bring_into_the_list(page, name)
+    rows_holding(page, name).first.click()
+    chips = page.locator(".territorio-detail__place-chip")
+    for said in ("Sector:", "UV:"):
+        if not settles(
+            page,
+            lambda said=said: chips.filter(has_text=said).count() == 1,
+            timeout=5_000,
+        ):
+            failures.append(f"the card shows no «{said}» of the record")
 
-    sidebar = page.locator(".territorio-detail")
-    if sidebar.get_by_text("Unidad Vecinal:").count() == 0:
-        failures.append(
-            "the sidebar does not say which Unidad Vecinal the record is in"
-        )
+    # The form leaves both to the card (#472).
+    edit(page)
+    form_field(page, "Nombre").wait_for()
+    form = page.locator(".territorio-detail")
+    for said in ("Sector:", "Unidad Vecinal:"):
+        if form.get_by_text(said).count() > 0:
+            failures.append(f"the form still shows «{said}» (#472)")
 
     # The criterion is that there is nowhere to type one. Any input carrying the
     # word would be exactly the promise ADR-0008 says the app cannot keep.
@@ -5328,7 +5389,7 @@ def an_import_keeps_lookalikes_apart(page, failures):
     open_optional_fields(page)
     page.get_by_label("Latitud").fill(str(lat))
     page.get_by_label("Longitud").fill(str(lon))
-    page.get_by_role("status").filter(has_text="Pin colocado en el mapa.").wait_for()
+    page.locator(DRAFT_PIN).wait_for()
     if page.get_by_text("Existe un registro similar").count():
         failures.append("the Place form warns of a similar record")
     to_list(page)
@@ -7983,12 +8044,6 @@ def cancelling_an_edit_restores_the_stored_place(page, failures):
 
     edit(page)
     notes = f"Notas tras cancelar {RUN}"
-    # Notas sits in «Más información», which opens closed.
-    page.locator(
-        "details.territorio-detail__section", has_text="Más información"
-    ).evaluate(
-        "node => { node.open = true }",
-    )
     page.get_by_label("Notas").fill(notes)
     save(page, failures, "the Place after a cancelled edit")
 
@@ -8002,6 +8057,167 @@ def cancelling_an_edit_restores_the_stored_place(page, failures):
             f"{name!r} was saved with Notas {stored.get('notes')!r}, not {notes!r} (#195)"
         )
 
+    dismiss(page)
+
+
+# A Place's fields after «Subcategoría» and «Nombre», in the form's order (#472).
+EVERYDAY_FIELDS = (
+    "Dirección",
+    "Teléfono",
+    "Correo",
+    "Horario",
+    "Persona de contacto",
+    "Cargo",
+    "Notas",
+)
+
+
+def _fields_in_order(page, labels, failures):
+    """#472: the open form shows `labels` in that order, line by line, with
+    «Coordenadas y fuente» folded after the last one."""
+    sidebar, folded = page.locator(SIDEBAR), page.locator(FOLDED)
+    said = [text.strip() for text in folded.locator("summary").all_inner_texts()]
+    if said != ["Coordenadas y fuente"] or folded.get_attribute("open") is not None:
+        failures.append(
+            f"the form folds {said}, not a closed «Coordenadas y fuente» alone (#472)"
+        )
+        return
+    hidden = [
+        label
+        for label in labels
+        if not sidebar.get_by_label(label, exact=True).is_visible()
+    ]
+    if hidden:
+        failures.append(f"the form does not show {hidden} unfolded (#472)")
+        return
+    # The middle of each: a colour swatch and a text box differ in height.
+    places = [
+        middle_of(sidebar.get_by_label(label, exact=True).bounding_box())[::-1]
+        for label in labels
+    ] + [middle_of(folded.bounding_box())[::-1]]
+    if places != sorted(places):
+        failures.append(f"the form does not show {labels} in order: {places} (#472)")
+
+
+def the_form_shows_the_everyday_fields(page, errors, failures):
+    """#472: a new Place takes every everyday field with nothing unfolded, and the
+    Registry holds each one. The folded section takes the coordinate, the Exactitud,
+    «Quitar coordenadas» and the Fuente, and unfolds when the server refuses a save."""
+    token = uuid.uuid4().hex[:6]
+    name = f"Ficha completa {token}"
+    typed = {
+        "address": f"Pasaje Completo {token}",
+        "phone": "+56 9 1111 2222",
+        "email": "ficha@example.org",
+        "openingHours": "Lunes a viernes, 9 a 18 h",
+        "contactPerson": "Persona de Prueba",
+        "contactRole": "Encargada de prueba",
+        "notes": f"Notas {token}",
+    }
+    sidebar, folded = page.locator(SIDEBAR), page.locator(FOLDED)
+    guardar = sidebar.get_by_role("button", name="Guardar", exact=True)
+    quitar = folded.get_by_role("button", name="Quitar coordenadas", exact=True)
+    quality = folded.get_by_label("Exactitud", exact=True)
+
+    start_a_place(page)
+    before = len(failures)
+    _fields_in_order(page, ("Subcategoría", "Nombre", *EVERYDAY_FIELDS), failures)
+    if len(failures) > before:
+        dismiss(page)
+        return
+    for hint in ("para colocar el pin", "Sin ubicación", "Se deducen"):
+        if sidebar.get_by_text(hint).count() > 0:
+            failures.append(f"the form still says «{hint}» (#472)")
+    form_field(page, "Nombre").fill(name)
+    for label, value in zip(EVERYDAY_FIELDS, typed.values(), strict=True):
+        sidebar.get_by_label(label, exact=True).fill(value)
+
+    open_optional_fields(page)
+    if quality.count() > 0 or quitar.count() > 0:
+        failures.append("a Place with no coordinate offers to rate or drop it (#472)")
+    lat, lon = f"-33.5{510 + NUDGE}", f"-70.5{510 + NUDGE}"
+    form_field(page, "Latitud").fill(lat)
+    form_field(page, "Longitud").fill(lon)
+    if not _pick(page, "Exactitud", "Aproximada", failures, name):
+        dismiss(page)
+        return
+
+    # One character over the column's width, from the server itself, with the field folded away.
+    refusal = "La fuente no puede pasar de 255 caracteres."
+    said = sidebar.locator(".notecard--error", has_text=refusal)
+    source = folded.get_by_label("Fuente", exact=True)
+    source.fill("x" * 256)
+    folded.locator("summary").click()
+    with expected_console_errors(errors, 422):
+        guardar.click()
+        if not settles(
+            page, lambda: said.count() == 1 and source.is_visible(), timeout=5_000
+        ):
+            failures.append(
+                f"a refused «Fuente» shows {said.count()} refusals, and its field is "
+                f"{'shown' if source.is_visible() else 'folded away'} (#472)"
+            )
+            dismiss(page)
+            return
+
+    source.fill(f"Catastro {token}")
+    save(page, failures, name)
+    stored = registry_feature(page, name) or {}
+    typed |= {"sourceRef": f"Catastro {token}", "locationQuality": "aproximada"}
+    wrong = {key: stored.get(key) for key in typed if stored.get(key) != typed[key]}
+    if wrong:
+        failures.append(f"the Registry holds {name!r} with {wrong}, not {typed} (#472)")
+    at = (stored.get("geometry") or {}).get("coordinates")
+    if at != [float(lon), float(lat)]:
+        failures.append(f"{name!r} typed at {lat}, {lon} is stored at {at} (#472)")
+
+    edit(page)
+    open_optional_fields(page)
+    quitar.click()
+    if not settles(page, lambda: quality.count() == 0, timeout=5_000):
+        failures.append("«Quitar coordenadas» left «Exactitud» in the form (#472)")
+    save(page, failures, name)
+    stored = registry_feature(page, name) or {}
+    if (
+        stored.get("geometry") is not None
+        or stored.get("sourceRef") != typed["sourceRef"]
+    ):
+        failures.append(
+            f"«Quitar coordenadas» left {name!r} at {stored.get('geometry')!r} "
+            f"with the Fuente {stored.get('sourceRef')!r} (#472)"
+        )
+    sidebar_retire(page).click()
+    settles(page, lambda: retired(page, name) is True, timeout=6_000)
+    dismiss(page)
+
+
+def a_late_refusal_leaves_the_open_card_alone(page, errors, failures):
+    """#472: a refusal that lands once another record's card is open finds no form to
+    unfold, and the card stays."""
+    plaza = f"Plaza del Navegador {RUN}"
+    title = page.locator(f"{SIDEBAR} .territorio-detail__place-title", has_text=plaza)
+    centre_on_the_runs_places(page, failures)
+    start_a_place(page)
+    form_field(page, "Nombre").fill(f"Rechazo tardío {RUN}")
+    open_optional_fields(page)
+    form_field(page, "Fuente").fill("x" * 256)
+    with (
+        expected_console_errors(errors, 422),
+        hold(page, "**/apps/territorio/features", "POST") as (posts, release),
+    ):
+        page.get_by_role("button", name="Guardar", exact=True).click()
+        if not settles(page, lambda: len(posts) == 1, timeout=5_000):
+            failures.append("«Guardar» on a new Place sent no POST to hold (#472)")
+            dismiss(page)
+            return
+        dismiss(page)
+        rows_holding(page, plaza).first.click()
+        title.wait_for()
+        with page.expect_response(lambda response: response.status == 422):
+            release()
+        painted(page)
+    if title.count() != 1:
+        failures.append(f"a late refusal closed {plaza!r}'s card (#472)")
     dismiss(page)
 
 
@@ -9471,7 +9687,7 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
     Then it scrolls. At scroll 0 the action group is the first child of the form
     and is on screen with or without `position: sticky`, so that measurement
     alone grades the reorder twice and the sticky bar not at all. The Sector,
-    with every optional section open, is measured a second time with its
+    with its folded section open, is measured a second time with its
     Detalles tab scrolled to the end, which is the only position from which the
     two can be told apart.
     """
@@ -9573,11 +9789,7 @@ def the_retire_control_is_reachable_without_scrolling(page, failures):
                     dismiss(page)
                     continue
 
-                page.locator(
-                    f"{SIDEBAR} details.territorio-detail__section"
-                ).evaluate_all(
-                    "sections => sections.forEach((section) => { section.open = true })",
-                )
+                open_optional_fields(page)
                 frame = sidebar.first.bounding_box()
                 scrolled = sidebar.first.evaluate(
                     "el => { el.scrollTop = el.scrollHeight; return el.scrollTop }",
@@ -13846,6 +14058,8 @@ def main():
 
         run(create_a_place, page, f"Plaza del Navegador {RUN}", failures)
         run(a_record_opens_in_the_sidebar, page, errors, failures)
+        run(the_form_shows_the_everyday_fields, page, errors, failures)
+        run(a_late_refusal_leaves_the_open_card_alone, page, errors, failures)
         run(clear_ground_returns_the_nudge_spot_when_no_spot_is_clear, page, failures)
         run(draw_a_sector, page, f"Sector Navegador {RUN}", failures)
 
@@ -13873,7 +14087,7 @@ def main():
 
         run(clicking_places_the_coordinate, page, failures)
         run(agregar_places_a_place_on_the_map, page, errors, failures)
-        run(lugar_aqui_places_the_place_by_gps, page, failures)
+        run(lugar_aqui_places_the_place_by_gps, page, errors, failures)
         run(a_click_inside_a_sector_while_drawing_is_a_vertex, page, failures)
         run(a_cancelled_drawing_leaves_the_place_coordinate, page, failures)
         run(medir_measures_in_the_browser, page, failures)

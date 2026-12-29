@@ -30,15 +30,12 @@ def main():
         check.start_a_place(page)
         page.get_by_label("Nombre", exact=True).fill(token + " pin")
         expect(page.get_by_label("Latitud", exact=True)).not_to_be_visible()
-        expect(page.get_by_label("Teléfono", exact=True)).not_to_be_visible()
         page.locator('[data-testid="map-canvas"]').click(position={"x": 650, "y": 350})
-        expect(page.get_by_text("Pin colocado en el mapa.", exact=True)).to_be_visible()
-        page.get_by_label("Dirección (opcional)", exact=True).fill(
+        expect(page.locator(check.DRAFT_PIN)).to_be_visible()
+        page.get_by_label("Dirección", exact=True).fill(
             "Dirección escrita por el equipo"
         )
-        page.locator("summary", has_text="Contacto (opcional)").click()
         page.get_by_label("Teléfono", exact=True).fill("+56 9 1234 5678")
-        page.locator("summary", has_text="Más información (opcional)").click()
         page.get_by_label("Notas", exact=True).fill("Información que debe conservarse")
         check.save(page, failures, "pin asset")
         saved = check.registry_feature(page, token + " pin")
@@ -50,8 +47,8 @@ def main():
         check.to_list(page)
         check.open_row(page, token + " pin")
         page.get_by_label("Nombre", exact=True).fill(token + " edited")
-        expect(page.get_by_label("Teléfono", exact=True)).not_to_be_visible()
-        check.save(page, failures, "asset with closed optional sections")
+        expect(page.get_by_label("Latitud", exact=True)).not_to_be_visible()
+        check.save(page, failures, "asset with its coordinate folded")
         saved = check.registry_feature(page, token + " edited")
         assert saved["geometry"]["coordinates"] == coordinates
         assert saved["phone"] == "+56 9 1234 5678"

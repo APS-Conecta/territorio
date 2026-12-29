@@ -1,6 +1,7 @@
 <template>
 	<div class="territorio-analisis">
 		<header class="territorio-analisis__header">
+			<MenuButton />
 			<div>
 				<p class="territorio-analisis__eyebrow">
 					Inventario del centro
@@ -196,6 +197,7 @@ import { mdiClose } from '@mdi/js'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
+import MenuButton from './MenuButton.vue'
 import { ANALYSIS_KINDS, ANALYSIS_LOCATIONS, analysisChips, emptyAnalysisFilter } from '../analytics.js'
 
 /**
@@ -222,7 +224,7 @@ function grouped(groups, rows) {
 
 export default {
 	name: 'AnalysisView',
-	components: { NcButton, NcIconSvgWrapper, NcSelect },
+	components: { MenuButton, NcButton, NcIconSvgWrapper, NcSelect },
 	props: {
 		inventory: { type: Object, required: true },
 		summary: { type: Object, required: true },

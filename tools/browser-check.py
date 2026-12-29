@@ -134,7 +134,7 @@ MARKERS = ".leaflet-marker-icon"
 # One record's own pin; MARKERS matches the cluster bubbles too.
 PIN = ".territorio-pin__dot"
 # The one search box, floating at the top left of the map (#311). Typing there narrows
-# the Tabla alone (#303), and offers records to jump to.
+# nothing (#468); it offers records to jump to.
 SEARCH = ".territorio-omnibox__input"
 # Análisis's own search, which _only_on_the_map() fills and _whole_map() empties.
 ANALYSIS_SEARCH = ".territorio-analisis__search input"
@@ -157,8 +157,9 @@ TABLA = '[data-testid="tabla-table"]'
 PANE_LINKS = ".territorio-navigation__panes .app-navigation-entry-link"
 PANE_NAMES = f"{PANE_LINKS} .app-navigation-entry__name"
 NAVIGATION_CLOSED = ".territorio-navigation.app-navigation--closed"
-# ☰ in the search box, which opens the navigation on a phone (#324).
-MENU = ".territorio-omnibox__menu"
+# ☰, which opens the navigation on a phone (#324): in the search box on Mapa, in the
+# header of Tabla and Análisis (#468).
+MENU = ".territorio-menu:visible"
 PANE_ACTIVE = f'{PANE_LINKS}[aria-current="page"]'
 TABLA_COLUMNS = ".territorio-tabla__columns"
 # NcAppSidebar, where a record's details and forms open (#314), its close button,
@@ -1791,9 +1792,9 @@ PHONE_LAYOUT_MATCHES = (
 
 
 def toggle_navigation(page):
-    """Open or close the navigation with its own toggle, or with ☰ in the search box
-    where a phone hides the toggle of a closed navigation (#324). Picks the control
-    only once the layout matches a viewport just resized."""
+    """Open or close the navigation with its own toggle, or with ☰ where a
+    phone hides the toggle of a closed navigation (#324). Picks the control only once
+    the layout matches a viewport just resized."""
     page.wait_for_function(PHONE_LAYOUT_MATCHES)
     toggle = page.locator(".app-navigation-toggle")
     (toggle if toggle.is_visible() else page.locator(MENU)).click()
@@ -2276,11 +2277,7 @@ def a_save_that_lands_after_leaving_the_record_still_lists_it(page, failures):
             failures.append(
                 f"{name!r} saved after its record was left is not in the list (#198)"
             )
-        navigation = page.locator(".territorio-navigation")
-        if (
-            navigation.locator(".territorio-main__error").count() > 0
-            or navigation.get_by_text("No se pudo guardar").count() > 0
-        ):
+        if page.get_by_text("No se pudo guardar").count() > 0:
             failures.append(
                 "a save that succeeded after its record was left reported an error (#198)"
             )
@@ -4329,7 +4326,6 @@ def imprimir_fits_one_sheet(page, failures):
             )
             _say_whether_a_mode_was_on(page, place, failures, pin)
             return
-        _pane(page, "Tabla")
         try:
             _more(page, "Imprimir")
         except PlaywrightTimeout:
@@ -4340,10 +4336,6 @@ def imprimir_fits_one_sheet(page, failures):
                 "«Imprimir» opened no form with «Incluye leyenda, escala, norte y fecha.»"
             )
             return
-        if page.locator(PANE_ACTIVE).inner_text().strip() != "Mapa":
-            failures.append(
-                "«Imprimir» from Tabla did not bring back the map it prints"
-            )
         if any(paper_only.nth(i).is_visible() for i in range(paper_only.count())):
             failures.append(
                 "«Imprimir»'s header, footer, north arrow or scale bar shows on screen"
@@ -5373,8 +5365,7 @@ def exports_ask_for_a_password_only_when_earned(page, failures):
 
     # A filtered set, so what comes back is checkable rather than the whole
     # comuna: this is also the "current filtered set" half of the criterion.
-    page.locator(SEARCH).fill(contact)
-    page.wait_for_timeout(600)
+    _only_on_the_map(page, contact)
     open_dialog()
 
     if "1 registro" not in page.locator(".territorio-export__count").inner_text():
@@ -5448,8 +5439,7 @@ def exports_ask_for_a_password_only_when_earned(page, failures):
     # focus trap — is not this check's to unpick by guessing at its markup.
     _reload_map(page)
     page.wait_for_timeout(1000)
-    page.locator(SEARCH).fill(contact)
-    page.wait_for_timeout(600)
+    _only_on_the_map(page, contact)
 
     # KML says what it cannot carry, before the export runs.
     open_dialog()
@@ -5467,8 +5457,7 @@ def exports_ask_for_a_password_only_when_earned(page, failures):
     a_kmz_is_that_kml_in_an_archive(page, Path(kml.path()).read_bytes(), failures)
 
     dismiss(page)
-    page.locator(SEARCH).fill("")
-    page.wait_for_timeout(400)
+    _whole_map(page)
 
     the_server_refuses_an_unconfirmed_export(page, failures)
     the_administrator_can_read_the_export_log(page, failures)
@@ -5579,8 +5568,7 @@ def an_export_of_osm_data_names_the_licence(page, failures):
         )
         return
 
-    page.locator(SEARCH).fill(name)
-    page.wait_for_timeout(800)
+    _only_on_the_map(page, name)
     _more(page, "Exportar")
     page.wait_for_timeout(600)
 
@@ -5599,8 +5587,7 @@ def an_export_of_osm_data_names_the_licence(page, failures):
         )
 
     dismiss(page)
-    page.locator(SEARCH).fill("")
-    page.wait_for_timeout(400)
+    _whole_map(page)
 
 
 def the_administrator_can_read_the_export_log(page, failures):
@@ -5623,7 +5610,7 @@ def the_administrator_can_read_the_export_log(page, failures):
 
     if table.get_by_text("admin").count() == 0:
         failures.append("the export log does not name who exported")
-    if table.get_by_text("búsqueda", exact=False).count() == 0:
+    if table.get_by_text("selección de Análisis", exact=False).count() == 0:
         failures.append(
             "the export log does not say what the export was of (ADR-0006 asks for scope)"
         )
@@ -5997,112 +5984,6 @@ def the_map_survives_churn(page, errors, failures):
     dismiss(page)
 
 
-def search_narrows_everything(page, failures):
-    """The search box narrows the Tabla alone (#303, Layout); the list, the map and
-    Análisis keep what Capas selects (#250).
-
-    Scoped to our own box: Nextcloud's header has a "Buscar contactos" field of
-    its own, and `get_by_label("Buscar")` finds three things.
-    """
-    box = page.locator(SEARCH)
-    before = _list_and_pins(page)
-    # What Capas alone selects: the Tabla before any search.
-    _pane(page, "Tabla")
-    unsearched = len(_tabla_table(page)["rows"])
-    _pane(page, "Mapa")
-
-    def tabla_after(typed, expected, what):
-        box.fill(typed)
-        drawn = _narrows_the_tabla_alone(page, failures, typed, before)
-        if drawn != expected:
-            failures.append(f"{what}: the Tabla drew {drawn} rows, expected {expected}")
-
-    # This run's two records and nothing else: one Place and one Sector.
-    tabla_after(RUN, 2, "search for this run")
-    _pane(page, "Análisis")
-    counted = int(
-        page.locator(".territorio-analisis__result-count strong").inner_text()
-    )
-    _pane(page, "Mapa")
-    expected_assets = len(registered_assets(page))
-    if counted != expected_assets:
-        failures.append(
-            f"Análisis counted {counted}, expected the complete asset inventory {expected_assets}"
-        )
-
-    # Case, in the running app rather than only in the predicate's unit test.
-    tabla_after(f"sECTOR nAVEGADOR {RUN}", 1, "case-blind search")
-
-    # Type, THEN toggle — the order a person actually uses, and the one where the
-    # togglers used to return a bare {hidden} and drop the query on the floor.
-    box.fill(RUN)
-    toggle_layer(page, "Sector")
-    if box.input_value() != RUN:
-        failures.append("a Capas toggle wiped the search box")
-    _pane(page, "Tabla")
-    if not settles(page, lambda: len(_tabla_table(page)["rows"]) == 1, timeout=5_000):
-        failures.append(
-            f"toggle+query left {len(_tabla_table(page)['rows'])} Tabla rows, expected the 1 Place"
-        )
-    _pane(page, "Mapa")
-    # Put Sector back, or the restore check below is comparing against a Capas
-    # selection this function changed.
-    toggle_layer(page, "Sector")
-
-    # Nothing matched: a message, not a bare empty Tabla.
-    box.fill("zzzz-no-existe")
-    _pane(page, "Tabla")
-    if not settles(
-        page,
-        lambda: page.get_by_text("Nada coincide con los filtros").count() > 0,
-        timeout=5_000,
-    ):
-        failures.append("an empty search result said nothing")
-
-    # Clearing restores exactly what Capas alone selects.
-    box.fill("")
-    if not settles(
-        page, lambda: len(_tabla_table(page)["rows"]) == unsearched, timeout=5_000
-    ):
-        failures.append(
-            f"clearing left the Tabla at {len(_tabla_table(page)['rows'])} rows, not the {unsearched} it drew before the search"
-        )
-    _pane(page, "Mapa")
-
-
-def _list_and_pins(page):
-    """The list's rows and the map's pins: what the search box leaves alone (#303)."""
-    return page.locator(ROWS).count(), page.locator(PIN).count()
-
-
-def _narrows_the_tabla_alone(page, failures, typed, before):
-    """With `typed` in the search box, the Tabla keeps only rows that hold it, while the
-    list's rows and the map's pins keep the counts in `before` (#303, Layout). Returns
-    the number of rows the Tabla drew.
-
-    The pins are read on the Mapa pane: a hidden map clusters every pin out of view.
-    """
-    _pane(page, "Tabla")
-
-    def lacking():
-        return [
-            row.get("name")
-            for row in _tabla_table(page)["rows"]
-            if _folded(typed) not in _folded(" ".join(row.values()))
-        ]
-
-    if not settles(page, lambda: not lacking(), timeout=5_000):
-        failures.append(f"typing {typed!r} left Tabla rows without it: {lacking()[:5]}")
-    drawn = len(_tabla_table(page)["rows"])
-    _pane(page, "Mapa")
-    if not settles(page, lambda: _list_and_pins(page) == before, timeout=5_000):
-        failures.append(
-            f"typing {typed!r} moved the list's rows and the map's pins from {before} "
-            f"to {_list_and_pins(page)}"
-        )
-    return drawn
-
-
 def _folded(value):
     """Lower-cased and stripped of accents, exactly as `filters.js` folds.
 
@@ -6168,9 +6049,7 @@ QUALITIES = {
 def the_tabla_reads_the_registry(page, failures):
     """#105: a view showing the Registry as rows, sorted by its headers.
 
-    The pane draws the set Exportar carries: Capas and the search box, which
-    narrows the Tabla alone (#303). The Datos list and the map keep what Capas
-    selects, so a search must leave their counts where they were.
+    The pane draws the set Exportar carries, what Capas selects.
 
     Asserted against the Registry as the change feed hands it back, not against
     the screen: a Sector column is the whole criterion when it holds a name and
@@ -6181,8 +6060,6 @@ def the_tabla_reads_the_registry(page, failures):
     horizontal scroll, and hiding «Nombre» moves that pin — and the open
     button — to the next shown column.
     """
-    box = page.locator(SEARCH)
-
     # Whatever ran before this may have left a record open, and the check below
     # that clicking a row OPENS one would then be true before it clicked: the
     # sidebar is already there, holding somebody else's name.
@@ -6192,15 +6069,16 @@ def the_tabla_reads_the_registry(page, failures):
     # Sector below leaves Datos as it was.
     bring_into_the_list(page, f"Sector Navegador {RUN}")
 
-    # This run's records and nothing else, so what follows is exact rather than
-    # "whatever the instance has accumulated".
-    before = _list_and_pins(page)
-    box.fill(RUN)
-    _narrows_the_tabla_alone(page, failures, RUN, before)
+    listed = page.locator(ROWS).count()
     _pane(page, "Tabla")
 
+    # This run's records and nothing else, so what follows is exact rather than
+    # "whatever the instance has accumulated".
+    def ours():
+        return [row for row in _tabla_table(page)["rows"] if RUN in row["name"]]
+
     drawn = _tabla_table(page)
-    names = [row["name"] for row in drawn["rows"]]
+    names = [row["name"] for row in ours()]
 
     # A sort over one row is true whatever the sort does. Fail rather than pass
     # quietly: this whole file exists because a green line hid an empty screen.
@@ -6233,22 +6111,20 @@ def the_tabla_reads_the_registry(page, failures):
 
     page.locator(f'{TABLA} th[data-key="name"] button').click()
     page.wait_for_timeout(200)
-    flipped = [row["name"] for row in _tabla_table(page)["rows"]]
+    flipped = [row["name"] for row in ours()]
     if flipped != sorted(names, key=_folded, reverse=True):
         failures.append(f"clicking Nombre again did not reverse the order: {flipped}")
 
     page.locator(f'{TABLA} th[data-key="name"] button').click()
     page.wait_for_timeout(200)
-    if [row["name"] for row in _tabla_table(page)["rows"]] != sorted(
-        names, key=_folded
-    ):
+    if [row["name"] for row in ours()] != sorted(names, key=_folded):
         failures.append("a third click on Nombre did not come back to ascending")
 
     # Never an id (the criterion). Checked against what the Registry stored: the
     # Sector cell must be the NAME of the boundary whose id is on the record, or
     # «sin asignar» — and a cell holding the bare id would pass any check that
     # only looked at the screen.
-    for row in _tabla_table(page)["rows"]:
+    for row in ours():
         stored = registry.get(row["name"])
         if stored is None:
             continue
@@ -6412,15 +6288,15 @@ def the_tabla_reads_the_registry(page, failures):
 
     # Capas narrows the Tabla and Datos. Analytics is independent (#250).
     toggle_layer(page, "Sector")
-    narrowed = len(_tabla_table(page)["rows"])
+    narrowed = len(ours())
     if narrowed >= len(names):
         failures.append(
             f"unticking Sector left the Tabla at {narrowed} of {len(names)} rows — it is not "
             f"reading the one filtered set",
         )
-    if page.locator(ROWS).count() >= before[0]:
+    if page.locator(ROWS).count() >= listed:
         failures.append(
-            f"unticking Sector left Datos at {page.locator(ROWS).count()} of {before[0]} rows",
+            f"unticking Sector left Datos at {page.locator(ROWS).count()} of {listed} rows",
         )
 
     _pane(page, "Análisis")
@@ -6439,12 +6315,11 @@ def the_tabla_reads_the_registry(page, failures):
     # Clicking a row opens that record. Scoped to the sidebar's own form: the
     # Tabla draws a «Nombre» header and a «Nombre» checkbox, and an unscoped
     # label lookup would find three things.
-    remaining = _tabla_table(page)["rows"]
+    remaining = ours()
     if not remaining:
         failures.append(
             "the Tabla had no row left to open, so opening a record was not checked"
         )
-        box.fill("")
         _pane(page, "Mapa")
         return
 
@@ -6455,7 +6330,10 @@ def the_tabla_reads_the_registry(page, failures):
     page.locator(".app-navigation-toggle").click()
     if not settles(page, lambda: closed.count() == 1):
         failures.append("the navigation toggle left the navigation open")
-    page.locator(f"{TABLA} tbody tr").first.click()
+    # By its button: a Sector's name is also in the row of each record it holds.
+    page.locator(TABLA).get_by_role(
+        "button", name=f"Abrir registro «{opening}»", exact=True
+    ).click()
     if not settles(page, lambda: closed.count() == 0, timeout=6_000):
         failures.append(f"clicking the row for {opening!r} left the navigation closed")
     if not settles(
@@ -6476,8 +6354,6 @@ def the_tabla_reads_the_registry(page, failures):
         dismiss(page)
         page.wait_for_timeout(300)
 
-    box.fill("")
-    page.wait_for_timeout(400)
     _pane(page, "Mapa")
 
 
@@ -7223,7 +7099,7 @@ def _a_clustered_place(page, name, subcategory, offset, failures, quality=None):
 
 def _only_on_the_map(page, query):
     """Narrow the map to the assets holding `query`: Análisis's own search, then «Ver en
-    el mapa». The search box narrows the Tabla alone (#303); _whole_map() undoes this."""
+    el mapa». The search box narrows nothing (#468); _whole_map() undoes this."""
     _pane(page, "Análisis")
     page.locator(ANALYSIS_SEARCH).fill(query)
     show = page.get_by_role("button", name="Ver en el mapa", exact=True)
@@ -8137,10 +8013,10 @@ def a_record_opens_in_the_sidebar(page, errors, failures):
     first, second = f"Ficha lateral {token}", f"Ficha vecina {token}"
     address = f"Pasaje Lateral {token}"
     rows, sidebar = rows_holding(page, token), page.locator(SIDEBAR)
-    navigation, refusal = page.locator(".territorio-navigation"), "No se pudo guardar"
+    note, refusal = page.locator(".territorio-main__error"), "No se pudo guardar"
 
     def refused(url, what):
-        """Guardar answered 500: the refusal shows in the sidebar, not in the navigation."""
+        """Guardar answered 500: the refusal shows in the sidebar, not above the view."""
         with refused_requests(page, errors, url, 500, body="{}"):
             page.get_by_role("button", name="Guardar").click()
             if not settles(
@@ -8149,24 +8025,41 @@ def a_record_opens_in_the_sidebar(page, errors, failures):
                 failures.append(
                     f"a refused {what} shows no «{refusal}» in the sidebar (#314)"
                 )
-            elif navigation.get_by_text(refusal).count() > 0:
+            elif note.count() > 0:
                 failures.append(
-                    f"a refused {what} shows «{refusal}» in the navigation too (#314)"
+                    f"a refused {what} shows «{refusal}» above the view too (#314)"
                 )
 
-    # A new record: refused, it has no Historial, and once closed the list says why.
+    def says_why(where, parts):
+        """The refusal is read above the view, clear of its controls (#468)."""
+        if not settles(
+            page, lambda: note.is_visible() and refusal in note.inner_text(), 5_000
+        ):
+            failures.append(f"{where}, «{refusal}» is not read once its record closes")
+        _parts_fit(page, where, (".territorio-main__error", *parts), failures)
+
+    # A new record: refused, it has no Historial, and once closed every view says why.
     start_a_place(page)
     form_field(page, "Nombre").fill(first)
     refused("**/apps/territorio/features", "new Place")
     if sidebar.locator(".territorio-history").count() > 0:
         failures.append("a new record's sidebar has a Historial (#314)")
     dismiss(page)
-    if not settles(
-        page, lambda: navigation.get_by_text(refusal).count() > 0, timeout=2_000
+    for view, part in (
+        ("Tabla", ".territorio-fullscreen-view"),
+        ("Análisis", ".territorio-fullscreen-view"),
+        ("Mapa", ".territorio-omnibox"),
     ):
-        failures.append(
-            f"«{refusal}» is not in the navigation once its record closes (#314)"
-        )
+        _pane(page, view)
+        says_why(f"on {view}", (".app-navigation-toggle", part))
+    page.set_viewport_size(PHONE)
+    page.wait_for_function(PHONE_LAYOUT_MATCHES)
+    for view in ("Tabla", "Análisis", "Mapa"):
+        _phone_view(page, view, failures)
+        says_why(f"at 390x844 on {view}", (MENU,))
+    page.set_viewport_size({"width": 1400, "height": 900})
+    page.wait_for_function(PHONE_LAYOUT_MATCHES)
+    to_list(page)
     if registry_feature(page, first) is not None:
         failures.append(f"a refused save of {first!r} reached the Registry (#314)")
 
@@ -11459,16 +11352,12 @@ CUT_LABELS = (
     ".map((s) => s.textContent.trim())"
 )
 
-# On screen in every view: the navigation, its toggle and the search box.
-SHARED_PARTS = (
-    ".territorio-navigation",
-    ".app-navigation-toggle",
-    ".territorio-omnibox",
-)
+# On screen in every view: the navigation and its toggle.
+SHARED_PARTS = (".territorio-navigation", ".app-navigation-toggle")
 
 # What each view puts on screen beside SHARED_PARTS.
 LAYOUT_PARTS = {
-    "Mapa": (LAYERS_BUTTON, ".territorio-measure"),
+    "Mapa": (".territorio-omnibox", LAYERS_BUTTON, ".territorio-measure"),
     "Tabla": (".territorio-fullscreen-view",),
     "Análisis": (".territorio-fullscreen-view",),
 }
@@ -11479,6 +11368,18 @@ FILTER_GRID = ".territorio-analisis__filter-grid"
 ANALYSIS_FILTERS = tuple(f"{FILTER_GRID} > :nth-child({n})" for n in (1, 2, 3))
 MORE_FILTERS = tuple(f"{FILTER_GRID}--more > :nth-child({n})" for n in (1, 2, 3))
 LAYOUT_CONTROLS = {"Análisis": ANALYSIS_FILTERS}
+# What the header of a view without the search box holds beside ☰ on a phone (#468).
+PHONE_HEADERS = {
+    "Tabla": (
+        ".territorio-tabla__back-btn",
+        ".territorio-tabla__head h2",
+        ".territorio-tabla__columns-toggle",
+    ),
+    "Análisis": (
+        ".territorio-analisis__header h2",
+        ".territorio-analisis__actions",
+    ),
+}
 
 
 def _meet(one, two):
@@ -11599,8 +11500,43 @@ def _a_bottom_sheet(page, selector, where, failures):
         )
 
 
+def _phone_view(page, view, failures):
+    """On a phone, pick `view` in the navigation, opened from the ☰ of the view on
+    screen; the pick closes it over the view (#324)."""
+    closed = page.locator(NAVIGATION_CLOSED)
+    link = page.locator(PANE_LINKS, has_text=view)
+    if closed.count() == 1:
+        page.locator(MENU).click()
+        if not settles(
+            page,
+            lambda: (
+                closed.count() == 0 and _on_top(page, PANE_LINKS, link.bounding_box())
+            ),
+        ):
+            failures.append(f"☰ did not open the navigation to pick «{view}» (#468)")
+    link.click()
+    shown = {"Tabla": TABLA, "Análisis": ".territorio-analisis"}.get(
+        view, '[data-testid="map-canvas"]'
+    )
+    if not settles(
+        page,
+        lambda: closed.count() == 1 and page.locator(shown).first.is_visible(),
+    ):
+        failures.append(
+            f"at 390x844 «{view}» in the navigation left it over the view (#324)"
+        )
+
+
+def _on_top(page, selector, box):
+    """Whether what `selector` matches is what a press on the middle of `box` meets."""
+    return page.evaluate(
+        "([selector, x, y]) => !!document.elementFromPoint(x, y)?.closest(selector)",
+        [selector, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2],
+    )
+
+
 def _on_a_phone(page, place, failures):
-    """#324 at PHONE: the map shows first; ☰ in the search box opens the navigation;
+    """#324 at PHONE: the map shows first; ☰ opens the navigation from every view (#468);
     a view or a row picked there closes it; a row's record and a pin's card are bottom
     sheets; the controls fit PHONE_PARTS and FINGER; and a tap on the map adds a Place.
 
@@ -11617,15 +11553,10 @@ def _on_a_phone(page, place, failures):
         def closed():
             return page.locator(NAVIGATION_CLOSED).count() == 1
 
-        def on_top(selector, box):
-            return page.evaluate(
-                "([selector, x, y]) => !!document.elementFromPoint(x, y)?.closest(selector)",
-                [selector, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2],
-            )
-
         middle = {"x": 0, "y": 0, **PHONE}
         if not settles(
-            page, lambda: closed() and on_top('[data-testid="map-canvas"]', middle)
+            page,
+            lambda: closed() and _on_top(page, '[data-testid="map-canvas"]', middle),
         ):
             failures.append(
                 "at 390x844 the page opens with something over the map (#324)"
@@ -11654,25 +11585,13 @@ def _on_a_phone(page, place, failures):
                     f"at 390x844 {corner} is not at the map's bottom right: {box} (#324)"
                 )
 
-        menu.click()
-        link = page.locator(PANE_LINKS, has_text="Mapa")
-        if not settles(
-            page, lambda: not closed() and on_top(PANE_LINKS, link.bounding_box())
-        ):
-            failures.append(
-                "at 390x844 ☰ did not open the navigation over the map (#324)"
-            )
-        for view, shown in (("Tabla", TABLA), ("Mapa", '[data-testid="map-canvas"]')):
-            if closed():
-                menu.click()
-            page.locator(PANE_LINKS, has_text=view).click()
-            if not settles(
-                page,
-                lambda shown=shown: closed() and page.locator(shown).first.is_visible(),
-            ):
-                failures.append(
-                    f"at 390x844 «{view}» in the navigation left it over the view (#324)"
-                )
+        for view, header in PHONE_HEADERS.items():
+            _phone_view(page, view, failures)
+            _parts_fit(page, f"at 390x844 on {view}", (MENU, *header), failures)
+            box = menu.bounding_box()
+            if min(box["width"], box["height"]) < FINGER:
+                failures.append(f"at 390x844 on {view}, ☰ is under {FINGER} px: {box}")
+        _phone_view(page, "Mapa", failures)
 
         # Zoomed out while the navigation is closed: a click outside it closes it on a phone.
         stored = registry_feature(page, place)
@@ -12200,20 +12119,14 @@ def the_redesigned_controls_work(page, errors, failures):
         _nothing_cut_off_or_overlapping(page, width, height, failures)
     page.set_viewport_size({"width": 1400, "height": 900})
 
-    # Tabla holds the live Features that pass the list's search, and a row click
-    # shows that Feature on the map, read off Leaflet and the Registry.
+    # Tabla holds the live Features, and a row click shows that Feature on the map,
+    # read off Leaflet and the Registry.
     dismiss(page)
-    page.locator(SEARCH).fill(place)
     page.locator(PANE_LINKS, has_text="Tabla").click()
     stored = registry_feature(page, place)
-    if not settles(
-        page,
-        lambda: [row["name"] for row in _tabla_table(page)["rows"]] == [place],
-        timeout=5_000,
-    ):
-        failures.append(
-            f"searching {place!r} left the Tabla with {_tabla_table(page)['rows']}"
-        )
+    row = page.locator(f"{TABLA} tbody tr").filter(has_text=place)
+    if not settles(page, lambda: row.count() == 1, timeout=5_000):
+        failures.append(f"the Tabla drew {row.count()} rows for {place!r}, not one")
     elif stored is None:
         failures.append(f"the Registry does not hold {place!r}")
     else:
@@ -12230,7 +12143,7 @@ def the_redesigned_controls_work(page, errors, failures):
             failures.append(
                 f"the map already showed {place!r}, so a row click proves nothing"
             )
-        page.locator(f"{TABLA} tbody tr").first.click()
+        row.click()
         if not settles(page, on_place, timeout=6_000):
             failures.append(
                 f"a Tabla row click left the map on {_last_view(page)}, not on {place!r}"
@@ -12357,7 +12270,8 @@ STAND_IN_THEME = {
 
 
 def the_map_has_one_search_box_and_a_more_menu(page, failures):
-    """One search box on the map, and «Más ⋯» opens the Importar and Exportar dialogs (#311).
+    """One search box on the map, and «Más ⋯» opens the Importar and Exportar dialogs and
+    the «Imprimir» form (#311). Tabla and Análisis have none of Mapa's own controls (#468).
 
     Counted inside the app: Nextcloud's header has a "Buscar contactos" field of its own,
     and each NcSelect's combobox input, inside its `.vs__search` field, is a search input too.
@@ -12371,6 +12285,28 @@ def the_map_has_one_search_box_and_a_more_menu(page, failures):
         failures.append(
             f"{count} boxes outside an NcSelect match {boxes!r} on the map, not one"
         )
+    mapa_alone = {
+        "the search box": page.locator(SEARCH),
+        **{
+            f"«{name}»": page.get_by_role("button", name=name, exact=True)
+            for name in ("Más", "Agregar", "Medir")
+        },
+        "Ordenar and Sector": page.locator(".territorio-list__sort-bar"),
+        "«En esta vista»": page.get_by_text("En esta vista"),
+    }
+
+    def on_screen():
+        return [name for name, part in mapa_alone.items() if part.first.is_visible()]
+
+    for view, shown in (("Tabla", TABLA), ("Análisis", ".territorio-analisis")):
+        _pane(page, view)
+        page.locator(shown).wait_for(timeout=10_000)
+        if on_screen():
+            failures.append(f"{view} shows Mapa's own {on_screen()} (#468)")
+    _pane(page, "Mapa")
+    if not settles(page, lambda: len(on_screen()) == len(mapa_alone), timeout=5_000):
+        failures.append(f"back on Mapa only {on_screen()} are on screen (#468)")
+
     for action, name in (("Importar", "Importar y deshacer"), ("Exportar", "Exportar")):
         try:
             _more(page, action)
@@ -12387,6 +12323,68 @@ def the_map_has_one_search_box_and_a_more_menu(page, failures):
             continue
         page.keyboard.press("Escape")
         dialog.wait_for(state="hidden", timeout=10_000)
+    _more(page, "Imprimir")
+    form = page.locator(SIDEBAR).get_by_role("button", name="Imprimir", exact=True)
+    if not settles(page, lambda: form.count() == 1, timeout=5_000):
+        failures.append("«Más ⋯» → Imprimir opened no form")
+    dismiss(page)
+
+
+def typing_on_the_map_narrows_nothing(page, failures):
+    """#468: with text typed in Mapa's search box, the list and the pins stay as they
+    were, the Tabla holds every live record the Registry serves, and Exportar carries
+    them all, naming no search in what it sends to the Export log."""
+    live = [f for f in registry_features(page) if not f["retired"]]
+    before = _list_and_pins(page)
+    typed = f"Cesfam Rediseño {REDESIGN}"
+    page.locator(SEARCH).fill(typed)
+    # The box has taken the text once it offers the record that holds it.
+    if not settles(page, lambda: page.locator(OMNIBOX_ITEM).count() > 0):
+        failures.append(f"typing {typed!r} did not offer its record")
+    if len(live) < 2:
+        failures.append(f"{len(live)} live records cannot show a narrowing")
+
+    _pane(page, "Tabla")
+    served = sorted(" ".join(f["name"].split()) for f in live)
+
+    def drawn():
+        return sorted(row["name"] for row in _tabla_table(page)["rows"])
+
+    if not settles(page, lambda: drawn() == served, timeout=5_000):
+        failures.append(
+            f"with {typed!r} typed on Mapa the Tabla drew {len(drawn())} rows, "
+            f"the Registry serves {len(served)}"
+        )
+    _pane(page, "Mapa")
+    if not settles(page, lambda: _list_and_pins(page) == before, timeout=5_000):
+        failures.append(
+            f"typing {typed!r} moved the list's rows and the map's pins from {before} "
+            f"to {_list_and_pins(page)}"
+        )
+
+    _more(page, "Exportar")
+    dialog = page.get_by_role("dialog", name="Exportar")
+    with (
+        page.expect_request("**/apps/territorio/export") as sent,
+        page.expect_download(timeout=20_000) as download,
+    ):
+        dialog.get_by_role("button", name="Exportar", exact=True).click()
+    written = json.loads(Path(download.value.path()).read_text())["features"]
+    if len(written) != len(live):
+        failures.append(
+            f"with {typed!r} typed the export carried {len(written)} records, not {len(live)}"
+        )
+    scope = sent.value.post_data_json["scope"]
+    if scope != "todo el Registro":
+        failures.append(f"with {typed!r} typed the Export log is told {scope!r}")
+    page.keyboard.press("Escape")
+    dialog.wait_for(state="hidden", timeout=10_000)
+    page.locator(SEARCH).fill("")
+
+
+def _list_and_pins(page):
+    """The list's rows and the map's pins."""
+    return page.locator(ROWS).count(), page.locator(PIN).count()
 
 
 def wear_the_stand_in_theme(page):
@@ -13372,12 +13370,15 @@ def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
         )
         return
     other = next(sector for sector in sectors if sector != own)
-    page.locator(SEARCH).fill(token)
-    _pane(page, "Tabla")
+    # The Sector list is Mapa's own (#468), and what it leaves is what the Tabla draws.
     sort_bar = page.locator(".territorio-list__sort-bar")
 
     def tabla_shows(sector):
-        names = sorted(r["name"] for r in stored if r.get("sectorId") == sector)
+        names = sorted(
+            r["name"]
+            for r in registry_features(page)
+            if not r["retired"] and r.get("sectorId") == sector
+        )
         if not names:
             return (
                 page.get_by_text("Nada coincide con los filtros", exact=True).count()
@@ -13386,12 +13387,14 @@ def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
         return sorted(row.get("name") for row in _tabla_table(page)["rows"]) == names
 
     for sector in (other, own):
+        _pane(page, "Mapa")
         _pick(
-            page, "Sector", sectors[sector], failures, "Tabla's Sector filter", sort_bar
+            page, "Sector", sectors[sector], failures, "Mapa's Sector filter", sort_bar
         )
+        _pane(page, "Tabla")
         if not settles(page, lambda sector=sector: tabla_shows(sector), timeout=5_000):
             failures.append(
-                f"Tabla's Sector filter at {sectors[sector]} did not list the records stored there"
+                f"with Mapa's Sector filter at {sectors[sector]} the Tabla did not list the records stored there"
             )
     cells = [
         r.get("sector")
@@ -13411,7 +13414,7 @@ def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
     ):
         failures.append("the Farmacia's details did not name its stored Sector")
     dismiss(page)
-    _pick(page, "Sector", "Todos", failures, "Tabla's Sector filter", sort_bar)
+    _pick(page, "Sector", "Todos", failures, "Mapa's Sector filter", sort_bar)
 
 
 def _seed_places(page, dataset, places):
@@ -13528,7 +13531,7 @@ def the_list_holds_what_is_in_view(page, failures):
     Three Places far from every other record: «Centro» and «Norte», in two Categories, share the
     first View; «Este» is a pan east. Each View's list is held against what the Registry served
     inside the bounds VIEW_RECORDER read off Leaflet: the count, each Category's count and the rows.
-    Under Tabla the map is hidden, and the list keeps the last View.
+    Back from Tabla, where the map is hidden, the list keeps the last View.
     """
     centre, north, east = (
         f"Vista {place} {IN_VIEW}" for place in ("Centro", "Norte", "Este")
@@ -13549,11 +13552,11 @@ def the_list_holds_what_is_in_view(page, failures):
             )
 
         _moved(page, lambda: _pane(page, "Tabla"))
-        if _listed_in_view(page) != first:
-            failures.append(
-                f"under Tabla the list said {_listed_in_view(page)}, not {first}"
-            )
         _moved(page, lambda: _pane(page, "Mapa"))
+        if not settles(page, lambda: _listed_in_view(page) == first, timeout=5_000):
+            failures.append(
+                f"back from Tabla the list said {_listed_in_view(page)}, not {first}"
+            )
 
         # Shift+arrow pans a long keyboard step east, until «Centro» is out of the View.
         page.locator(".leaflet-container").focus()
@@ -13794,6 +13797,7 @@ def main():
         # with the page reloaded and the filter reset. `--only redesign` stops here.
         run(the_redesigned_controls_work, page, errors, failures)
         run(the_map_has_one_search_box_and_a_more_menu, page, failures)
+        run(typing_on_the_map_narrows_nothing, page, failures)
         run(the_map_controls_wear_the_theme, page, failures)
         run(the_panels_and_views_wear_the_theme, page, errors, failures)
         run(an_ods_import_is_reviewed_before_it_writes, page, failures)
@@ -13870,21 +13874,17 @@ def main():
         run(clicking_places_the_coordinate, page, failures)
         run(agregar_places_a_place_on_the_map, page, errors, failures)
         run(lugar_aqui_places_the_place_by_gps, page, failures)
-        # Retires its own two Sectores, so the exact counts in search_narrows_everything hold.
         run(a_click_inside_a_sector_while_drawing_is_a_vertex, page, failures)
         run(a_cancelled_drawing_leaves_the_place_coordinate, page, failures)
         run(medir_measures_in_the_browser, page, failures)
-        # Each retires what it draws and stores, for the same counts.
         run(a_route_is_drawn_filed_and_reshaped, page, failures)
         run(an_area_is_drawn_and_filed_as_a_sector, page, errors, failures)
         no_place_joins_the_cluster_at_any_nudge(failures)
         run(a_cluster_click_while_drawing_is_a_point, page, failures)
         run(a_pin_opens_its_record_while_a_place_card_is_open, page, failures)
         run(a_pin_card_retires_and_deshacer_restores, page, errors, failures)
-        # Retires its own Place, so the exact counts in search_narrows_everything hold.
         run(a_place_moves_from_its_pin_card, page, errors, failures)
         run(the_assignment_is_shown_and_not_editable, page, failures)
-        run(search_narrows_everything, page, failures)
         run(an_import_keeps_lookalikes_apart, page, failures)
         # After it, which imports through the dialog: the batch list needs one to
         # show, and this run's Sector already has a history.

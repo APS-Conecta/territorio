@@ -21,9 +21,9 @@ import { categoryColour } from './taxonomy.js'
 
 export { fold }
 
-/** Nothing hidden and nothing typed: everything is on screen. */
+/** Nothing hidden: everything is on screen. */
 export function emptyFilter() {
-	return { hidden: new Set(), query: '' }
+	return { hidden: new Set() }
 }
 
 /**
@@ -55,13 +55,10 @@ export function matches(feature, query, subcategories) {
  * Whether anything is being narrowed at all — what marks the list as filtered and
  * tells Análisis its numbers describe a slice rather than the Registry.
  *
- * A typed query counts. Someone who searched and found little needs the same way
- * back as someone who unticked half the tree.
- *
  * @param filter
  */
 export function isFiltered(filter) {
-	return filter.hidden.size > 0 || (filter.query ?? '').trim() !== '' || (filter.sectorId ?? '') !== ''
+	return filter.hidden.size > 0 || (filter.sectorId ?? '') !== ''
 }
 
 /**
@@ -76,7 +73,7 @@ export function isSubcategoryVisible(filter, subcategoryId) {
 /**
  * Whether a Category shows in «Capas»: any of its Subcategories is shown, or it has none.
  *
- * @param {object} filter what «Capas» and the search narrow
+ * @param {object} filter what «Capas» narrows
  * @param {object} category a Category of the taxonomy tree
  */
 export function isCategoryVisible(filter, category) {
@@ -96,9 +93,8 @@ export function toggleSubcategory(filter, subcategoryId) {
 		hidden.add(subcategoryId)
 	}
 
-	// Spread, so everything else in the View survives a toggle. Returning a bare
-	// `{ hidden }` dropped whatever had been typed, and someone who searched and
-	// then reached for a checkbox lost their search without being told.
+	// Spread, so everything else in the View survives a toggle: a bare `{ hidden }`
+	// would drop the chosen Sector without telling anyone.
 	return { ...filter, hidden }
 }
 
@@ -121,8 +117,7 @@ export function toggleSubcategory(filter, subcategoryId) {
 export function forgetRemoved(filter, taxonomy) {
 	const alive = new Set(taxonomy.flatMap((category) => category.subcategories.map((subcategory) => subcategory.id)))
 
-	// Spread, for the reason toggleSubcategory spreads: what was typed is part
-	// of the View too.
+	// Spread, for the reason toggleSubcategory spreads.
 	return { ...filter, hidden: new Set([...filter.hidden].filter((id) => alive.has(id))) }
 }
 
@@ -194,25 +189,17 @@ export function featureById(features, retiredFeatures, id) {
 }
 
 /**
- * The one filtered set: what Capas leaves visible, narrowed again by what was
- * typed.
+ * The one filtered set: what Capas leaves visible, narrowed again by the chosen
+ * Sector.
  *
- * Layer, search and Sector narrowings apply here so the map, list and map export
- * agree. Analytics starts from the Registry and owns its filters separately.
- *
- * `subcategories` is the index from `indexSubcategories()`, passed in rather than
- * imported so this module stays pure and knows nothing about the taxonomy's
- * shape. Required, deliberately: defaulting it to an empty Map would let a
- * caller that forgot it return a plausible non-empty list that silently matched
- * nothing by Category or Subcategory — a wrong answer is worse than a crash.
+ * Both narrowings apply here so the map, list and map export agree. Analytics
+ * starts from the Registry and owns its filters separately.
  *
  * @param features
  * @param filter
- * @param subcategories
  */
-export function filterFeatures(features, filter, subcategories) {
+export function filterFeatures(features, filter) {
 	return features.filter((feature) => isSubcategoryVisible(filter, feature.subcategoryId)
-		&& matches(feature, filter.query, subcategories)
 		&& (!filter.sectorId || String(feature.sectorId) === String(filter.sectorId)))
 }
 

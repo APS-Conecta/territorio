@@ -22,8 +22,7 @@
 
 		<NcEmptyContent
 			v-if="features.length === 0"
-			name="Todavía no hay registros"
-			description="Agrega el primer lugar del territorio: un colegio, una plaza, una junta de vecinos.">
+			name="Todavía no hay registros">
 			<template #icon>
 				<svg
 					viewBox="0 0 24 24"

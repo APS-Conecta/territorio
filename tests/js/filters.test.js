@@ -106,72 +106,28 @@ describe('searching', () => {
 		expect(matches(anything, '', SUBCATEGORIES)).toBe(true)
 		expect(matches(anything, '   ', SUBCATEGORIES)).toBe(true)
 	})
-})
 
-describe('search and the Capas toggles together', () => {
-	/**
-	 * The criterion the issue is really about: search is a predicate on the one
-	 * filtered set, not a second mechanism beside it. Built as its own path, the
-	 * list and the map end up disagreeing about what is visible.
-	 */
-	it('compose — neither clears the other', () => {
-		// Colegio hidden by Capas leaves 1, 2, 3; "uno" then takes 3 as well. Both
-		// narrowings have to be visible in the answer or the test proves nothing.
-		const filter = { ...toggleSubcategory(emptyFilter(), 21), query: 'uno' }
-
-		expect(filterFeatures(FEATURES, filter, SUBCATEGORIES).map((f) => f.id)).toEqual([1, 2])
-	})
-
-	/**
-	 * The other order, which is the one a person actually does: type, then reach
-	 * for a checkbox. The togglers returned a brand-new `{ hidden }` and dropped
-	 * the query on the floor, so the search silently vanished — and the test above
-	 * could never catch it, because building the filter toggle-first is the one
-	 * arrangement where nothing is lost.
-	 */
-	it('survives a toggle made after typing', () => {
-		const searched = { ...emptyFilter(), query: 'uno' }
-
-		const afterSubcategory = toggleSubcategory(searched, 21)
-		expect(afterSubcategory.query).toBe('uno')
-		expect(filterFeatures(FEATURES, afterSubcategory, SUBCATEGORIES).map((f) => f.id))
-			.toEqual([1, 2])
-
-		const afterCategory = toggleCategory(searched, TAXONOMY[0])
-		expect(afterCategory.query).toBe('uno')
-		expect(filterFeatures(FEATURES, afterCategory, SUBCATEGORIES).map((f) => f.id))
-			.toEqual([4])
-	})
-
-	it('clearing the box leaves the Capas selection standing', () => {
-		const searched = { ...toggleSubcategory(emptyFilter(), 12), query: 'CESFAM' }
-		expect(filterFeatures(FEATURES, searched, SUBCATEGORIES).map((f) => f.id)).toEqual([1])
-
-		// Only the query goes; Farmacia is still hidden, so 2 and 3 stay away.
-		const cleared = { ...searched, query: '' }
-		expect(filterFeatures(FEATURES, cleared, SUBCATEGORIES).map((f) => f.id)).toEqual([1, 4])
-	})
-
-	/**
-	 * Records with no coordinate are Datos-only and must stay searchable — the
-	 * catastro this app inherits holds organisations whose address never resolved.
-	 */
+	/** The catastro this app inherits holds organisations whose address never resolved. */
 	it('finds a record that has no coordinate', () => {
 		const sinCoordenada = { ...feature(9, 11, 'Junta sin coordenada'), geometry: null }
 
-		expect(filterFeatures([sinCoordenada], { ...emptyFilter(), query: 'junta' }, SUBCATEGORIES))
-			.toHaveLength(1)
+		expect(matches(sinCoordenada, 'junta', SUBCATEGORIES)).toBe(true)
 	})
+})
 
-	it('starts empty, so a fresh View shows everything', () => {
-		expect(emptyFilter().query).toBe('')
-		expect(filterFeatures(FEATURES, emptyFilter(), SUBCATEGORIES)).toHaveLength(4)
-	})
+describe('the chosen Sector and the Capas toggles together', () => {
+	const chosen = { ...emptyFilter(), sectorId: '10' }
+	const inSectors = FEATURES.map((record, index) => ({ ...record, sectorId: index === 0 ? 20 : 10 }))
 
-	/** The list's filtered mark and the Análisis notice both key off this. */
-	it('a query counts as filtering, so the way back stays offered', () => {
-		expect(isFiltered({ ...emptyFilter(), query: 'uno' })).toBe(true)
-		expect(isFiltered(emptyFilter())).toBe(false)
+	/** The togglers once returned a bare `{ hidden }` and dropped the rest of the View. */
+	it('survives a toggle made after choosing it', () => {
+		const afterSubcategory = toggleSubcategory(chosen, 21)
+		expect(afterSubcategory.sectorId).toBe('10')
+		expect(filterFeatures(inSectors, afterSubcategory).map((f) => f.id)).toEqual([2, 3])
+
+		const afterCategory = toggleCategory(chosen, TAXONOMY[0])
+		expect(afterCategory.sectorId).toBe('10')
+		expect(filterFeatures(inSectors, afterCategory).map((f) => f.id)).toEqual([4])
 	})
 })
 
@@ -179,7 +135,7 @@ describe('the default filter', () => {
 	it('shows everything', () => {
 		const filter = emptyFilter()
 
-		expect(filterFeatures(FEATURES, filter, SUBCATEGORIES)).toHaveLength(4)
+		expect(filterFeatures(FEATURES, filter)).toHaveLength(4)
 		expect(isSubcategoryVisible(filter, 11)).toBe(true)
 	})
 
@@ -199,7 +155,7 @@ describe('toggling a subcategory', () => {
 	it('hides only that subcategory', () => {
 		const filter = toggleSubcategory(emptyFilter(), 12)
 
-		expect(filterFeatures(FEATURES, filter, SUBCATEGORIES).map((f) => f.id)).toEqual([1, 4])
+		expect(filterFeatures(FEATURES, filter).map((f) => f.id)).toEqual([1, 4])
 		expect(isSubcategoryVisible(filter, 11)).toBe(true)
 	})
 
@@ -207,7 +163,7 @@ describe('toggling a subcategory', () => {
 		const once = toggleSubcategory(emptyFilter(), 12)
 		const twice = toggleSubcategory(once, 12)
 
-		expect(filterFeatures(FEATURES, twice, SUBCATEGORIES)).toHaveLength(4)
+		expect(filterFeatures(FEATURES, twice)).toHaveLength(4)
 	})
 
 	it('does not mutate the filter it was given', () => {
@@ -222,14 +178,14 @@ describe('toggling a category', () => {
 	it('takes its whole branch with it', () => {
 		const filter = toggleCategory(emptyFilter(), TAXONOMY[0])
 
-		expect(filterFeatures(FEATURES, filter, SUBCATEGORIES).map((f) => f.id)).toEqual([4])
+		expect(filterFeatures(FEATURES, filter).map((f) => f.id)).toEqual([4])
 	})
 
 	it('brings the whole branch back', () => {
 		const hidden = toggleCategory(emptyFilter(), TAXONOMY[0])
 		const shown = toggleCategory(hidden, TAXONOMY[0])
 
-		expect(filterFeatures(FEATURES, shown, SUBCATEGORIES)).toHaveLength(4)
+		expect(filterFeatures(FEATURES, shown)).toHaveLength(4)
 	})
 
 	/**
@@ -294,7 +250,7 @@ describe('counts for Análisis', () => {
 	 */
 	it('counts only what it is given', () => {
 		const filter = toggleSubcategory(emptyFilter(), 12)
-		const counts = countsFor(filterFeatures(FEATURES, filter, SUBCATEGORIES), TAXONOMY)
+		const counts = countsFor(filterFeatures(FEATURES, filter), TAXONOMY)
 
 		expect(counts.total).toBe(2)
 		expect(counts.categories[0].total).toBe(1)
@@ -397,14 +353,14 @@ describe('a taxonomy that lost a row', () => {
 		expect(isFiltered(kept)).toBe(true)
 	})
 
-	/** Nothing hidden that still exists is dropped, and the query is left alone. */
-	it('keeps what is still there, and what was typed', () => {
-		const hidden = { ...toggleSubcategory(emptyFilter(), 11), query: 'cesfam' }
+	/** Nothing hidden that still exists is dropped, and the Sector is left alone. */
+	it('keeps what is still there, and the chosen Sector', () => {
+		const hidden = { ...toggleSubcategory(emptyFilter(), 11), sectorId: '10' }
 
 		const kept = forgetRemoved(hidden, TAXONOMY)
 
 		expect([...kept.hidden]).toEqual([11])
-		expect(kept.query).toBe('cesfam')
+		expect(kept.sectorId).toBe('10')
 	})
 
 	/** Filtering ends with the last id that meant anything. */
@@ -424,7 +380,7 @@ describe('shared map Sector filter', () => {
 			{ ...FEATURES[2], sectorId: null },
 		]
 		const filter = { ...emptyFilter(), sectorId: '10' }
-		expect(filterFeatures(features, filter, SUBCATEGORIES).map((feature) => feature.id)).toEqual([1])
+		expect(filterFeatures(features, filter).map((feature) => feature.id)).toEqual([1])
 		expect(isFiltered(filter)).toBe(true)
 	})
 })

@@ -50,12 +50,3 @@ describe('a busy button', () => {
 		expect(read('ExportDialog')).toContain('{ label: \'Exportar\', variant: \'primary\', disabled: this.working || this.count === 0, callback: () => this.send() }')
 	})
 })
-
-describe('the wait for the streets', () => {
-	it('is the shared spinner, named by what it waits for, where the search says why it has no list', () => {
-		const omnibox = read('OmniboxControl')
-
-		expect(omnibox).toMatch(/role="status">\s*<Spinner v-if="streetsLoading && noResults" label="Cargando las calles…" \/>\s*<template v-else>\s*\{\{ status \}\}/)
-		expect(omnibox).toContain('import { Spinner } from \'../aps/spinner.js\'')
-	})
-})

@@ -8,10 +8,9 @@ import { DIVISIONS_SLUG } from '../../src/taxonomy.js'
  * The cross-stack twins: rules that exist on both sides of the HTTP boundary
  * because each side needs them where it stands (L5-02).
  *
- *  - `fold`: the browser folds what somebody typed (the Registry search, the
- *    street search) and the server folds Boundary feature names (`BoundaryService::names()`,
- *    `Text::fold`) — two sources disagreeing about an accent are
- *    not describing two places, and both sides must keep agreeing about it.
+ *  - `fold`: the browser folds what somebody typed in a search and the server
+ *    folds the Category and Subcategory names an import brings (`Text::fold`) —
+ *    two spellings that differ by an accent are one name on both sides.
  *
  * Comments alone do not hold the twins together. Comments drift
  * silently; these tests fail loudly. Like `pins.test.js` and
@@ -25,7 +24,7 @@ import { DIVISIONS_SLUG } from '../../src/taxonomy.js'
 // in its name, and .pathname hands back the %20 still escaped. (pins.test.js)
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
-describe('fold (filters.js) against Text::fold (the Boundary feature names)', () => {
+describe('fold (filters.js) against Text::fold', () => {
 	it('folds the names both stacks must agree about', () => {
 		// The spellings the two folds exist to survive — an accent, a case, a
 		// tilde nobody typed.

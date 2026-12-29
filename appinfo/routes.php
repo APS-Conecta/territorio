@@ -29,9 +29,6 @@ return [
 
 		// The Boundary features in a box. Everything else in the app leaves them out.
 		['name' => 'boundary#inView', 'url' => '/boundaries', 'verb' => 'GET'],
-		// The street search asks for their names and boxes — never their shapes
-		// (issue #12) — once, the first time somebody focuses the search box.
-		['name' => 'boundary#names', 'url' => '/boundaries/names', 'verb' => 'GET'],
 
 		// Exports (ADR-0006). Two routes for one operation because
 		// #[PasswordConfirmationRequired] is an attribute on a method: the

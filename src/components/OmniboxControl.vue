@@ -25,8 +25,8 @@
 				v-model="query"
 				type="search"
 				class="territorio-omnibox__input"
-				placeholder="Buscar lugares, activos o calles…"
-				aria-label="Buscar lugares, activos o calles"
+				placeholder="Buscar lugares"
+				aria-label="Buscar lugares"
 				role="combobox"
 				:aria-expanded="showDropdown ? 'true' : 'false'"
 				aria-autocomplete="list"
@@ -52,14 +52,6 @@
 			</NcButton>
 		</div>
 
-		<!-- When the dropdown has nothing to offer: the wait for the streets, or why there are none. -->
-		<p class="territorio-omnibox__status" role="status">
-			<Spinner v-if="streetsLoading && noResults" label="Cargando las calles…" />
-			<template v-else>
-				{{ status }}
-			</template>
-		</p>
-
 		<!-- Unified Autocomplete Results Dropdown -->
 		<div
 			v-if="showDropdown"
@@ -70,27 +62,22 @@
 			<div
 				v-for="(result, index) in results"
 				:id="`${listId}-option-${index}`"
-				:key="result.kind + '-' + (result.id ?? result.name) + '-' + index"
+				:key="result.id"
 				role="option"
 				class="territorio-omnibox__item"
 				:class="{ 'territorio-omnibox__item--highlighted': activeIndex === index }"
 				:aria-selected="activeIndex === index ? 'true' : 'false'"
 				@mousedown.prevent="chooseResult(result)">
 				<div class="territorio-omnibox__item-icon" aria-hidden="true">
-					<NcIconSvgWrapper :path="result.kind === 'asset' ? mdiMapMarker : mdiRoadVariant" />
+					<NcIconSvgWrapper :path="mdiMapMarker" />
 				</div>
 				<div class="territorio-omnibox__item-info">
 					<div class="territorio-omnibox__item-title">
 						{{ result.name }}
 					</div>
 					<div class="territorio-omnibox__item-subtitle">
-						<template v-if="result.kind === 'asset'">
-							<span class="territorio-omnibox__badge">{{ result.subcategoryLabel || result.categoryLabel }}</span>
-							<span v-if="result.address" class="territorio-omnibox__addr"> · {{ result.address }}</span>
-						</template>
-						<template v-else>
-							<span class="territorio-omnibox__street-hint">{{ streetDetail(result) }}</span>
-						</template>
+						<span class="territorio-omnibox__badge">{{ result.subcategoryLabel || result.categoryLabel }}</span>
+						<span v-if="result.address" class="territorio-omnibox__addr"> · {{ result.address }}</span>
 					</div>
 				</div>
 			</div>
@@ -99,17 +86,15 @@
 </template>
 
 <script>
-import { mdiClose, mdiMapMarker, mdiRoadVariant } from '@mdi/js'
+import { mdiClose, mdiMapMarker } from '@mdi/js'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
-import { Spinner } from '../aps/spinner.js'
 import { matchOmnibox } from '../assets.js'
-import { hintFor, placeDetail, searchStatus } from '../streets.js'
 
 export default {
 	name: 'OmniboxControl',
 
-	components: { NcButton, NcIconSvgWrapper, Spinner },
+	components: { NcButton, NcIconSvgWrapper },
 
 	props: {
 		modelValue: {
@@ -122,36 +107,16 @@ export default {
 			default: () => [],
 		},
 
-		streets: {
-			type: Array,
-			default: () => [],
-		},
-
 		subcategories: {
 			type: Map,
 			default: () => new Map(),
 		},
-
-		/**
-		 * The comuna's Unidades Vecinales, whatever Capas is hiding: what tells the
-		 * rows of one name apart («Pasaje Dos» is sixteen rows), so it must not
-		 * change with the filter.
-		 */
-		unidades: {
-			type: Array,
-			default: () => [],
-		},
-
-		/** Whether the streets are on their way (the spinner), failed, or have arrived (streets.js, searchStatus). */
-		streetsLoading: { type: Boolean, default: false },
-		streetsFailed: { type: Boolean, default: false },
-		streetsLoaded: { type: Boolean, default: false },
 	},
 
-	emits: ['update:modelValue', 'selectAsset', 'selectStreet', 'clear'],
+	emits: ['update:modelValue', 'selectAsset', 'clear'],
 
 	setup() {
-		return { mdiClose, mdiMapMarker, mdiRoadVariant }
+		return { mdiClose, mdiMapMarker }
 	},
 
 	data() {
@@ -185,28 +150,8 @@ export default {
 			}
 			return matchOmnibox(this.query, {
 				assets: this.assets,
-				streets: this.streets,
 				subcategories: this.subcategories,
 				limit: 10,
-			})
-		},
-
-		/** Whether something is typed and the list has nothing for it. */
-		noResults() {
-			return this.results.length === 0 && this.query.trim() !== ''
-		},
-
-		/** What to say when the list is empty and a street is why. */
-		status() {
-			if (!this.noResults) {
-				return ''
-			}
-
-			return searchStatus({
-				failed: this.streetsFailed,
-				places: this.streetsLoaded ? this.streets : null,
-				query: this.query,
-				matches: [],
 			})
 		},
 
@@ -229,15 +174,6 @@ export default {
 	},
 
 	methods: {
-		/**
-		 * «Villa Los Quillayes · 3 tramos»: where a street is and how much of it there is.
-		 *
-		 * @param street
-		 */
-		streetDetail(street) {
-			return placeDetail(hintFor(street, this.unidades), street.count)
-		},
-
 		onBlur() {
 			// Short timeout so mousedown can fire. Cleared by the next focus, or an
 			// early blur would hide the list a person has just come back to.
@@ -275,11 +211,7 @@ export default {
 
 		chooseResult(result) {
 			this.isFocused = false
-			if (result.kind === 'asset') {
-				this.$emit('selectAsset', result)
-			} else {
-				this.$emit('selectStreet', result)
-			}
+			this.$emit('selectAsset', result)
 		},
 	},
 }
@@ -404,20 +336,5 @@ export default {
 	border-radius: var(--border-radius-small);
 	font-size: 0.75rem;
 	font-weight: 500;
-}
-
-.territorio-omnibox__status {
-	margin: 0;
-	padding: 8px 16px;
-	font-size: var(--font-size-small);
-	color: var(--color-text-maxcontrast);
-}
-
-.territorio-omnibox__status:empty {
-	display: none;
-}
-
-.territorio-omnibox__street-hint {
-	font-style: italic;
 }
 </style>

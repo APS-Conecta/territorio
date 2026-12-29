@@ -57,15 +57,9 @@
 						<OmniboxControl
 							:modelValue="omniboxQuery"
 							:assets="searchable"
-							:streets="streets"
 							:subcategories="subcategories"
-							:unidades="unidadesVecinales"
-							:streetsLoading="streetsLoading"
-							:streetsFailed="streetsFailed"
-							:streetsLoaded="streetsLoaded"
 							@update:modelValue="onOmniboxInput"
-							@selectAsset="onSelectAsset"
-							@selectStreet="goToStreet">
+							@selectAsset="onSelectAsset">
 							<!-- On a phone the navigation opens from ☰ in the search box (#324). -->
 							<NcButton
 								v-if="phone"
@@ -380,7 +374,6 @@ import { emit } from '@nextcloud/event-bus'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
 import { useIsSmallMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { markRaw } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
@@ -423,7 +416,6 @@ import {
 	toggleSubcategory,
 } from './filters.js'
 import { drawingLine, measureLine, pointsNeeded } from './measure.js'
-import { prefetchStreets } from './streets.js'
 import { rowsFor } from './tabla.js'
 import {
 	boundsOfRecords,
@@ -538,14 +530,6 @@ export default {
 			// «Medir»'s or the drawing's GeoJSON, null before its first click (#322, #319).
 			measured: null,
 			drawTool: 'Line',
-			// Read-only and about five thousand rows: markRaw'd where it is set, so
-			// Vue does not wrap every one of them in a Proxy (SearchControl, the
-			// control this replaced, kept them in non-reactive handles for the same
-			// reason).
-			streets: [],
-			streetsLoading: false,
-			streetsFailed: false,
-			streetsLoaded: false,
 			// The Tabla's own View — which columns it draws and in what order
 			// (#105). Here and not in the component for the reason the filter is
 			// here: the View is personal (CONTEXT.md) and lives in this browser, and
@@ -707,15 +691,6 @@ export default {
 		 * `divisions`, matching taxonomy.js's `divisionsOf` vocabulary (L1-33) —
 		 * «boundary» names the /boundaries resource alone.
 		 */
-		/**
-		 * The comuna's Unidades Vecinales, UNFILTERED (`divisions`, not what Capas
-		 * or the search has left): which one a street is in is what tells the rows of
-		 * one name apart, and it has nothing to do with what is on screen.
-		 */
-		unidadesVecinales() {
-			return this.divisions.filter((feature) => this.isUnidadVecinal(feature))
-		},
-
 		divisions() {
 			const ids = new Set(divisionsOf(this.taxonomy).map((division) => division.id))
 
@@ -783,7 +758,6 @@ export default {
 
 	mounted() {
 		this.startPolling()
-		this.prefetchBoundaryStreets()
 		document.addEventListener('visibilitychange', this.onVisibilityChange)
 		document.addEventListener('keydown', this.leaveMapModeOnEscape)
 		// The topbar wraps onto a second row when the sidebar narrows the map, so the
@@ -858,7 +832,6 @@ export default {
 		onOmniboxInput(query) {
 			this.omniboxQuery = query
 			this.search(query)
-			this.loadStreets()
 		},
 
 		onSelectAsset(result) {
@@ -1046,14 +1019,6 @@ export default {
 			this.panToFeature(this.selectedId)
 		},
 
-		goToStreet(street) {
-			if (!street || !this.$refs.mapComponent) {
-				return
-			}
-			const bounds = [[street.south, street.west], [street.north, street.east]]
-			this.$refs.mapComponent.fitStreetBounds(bounds)
-		},
-
 		/**
 		 * «Agregar ▾» → «Línea» or «Área» (#319).
 		 *
@@ -1122,34 +1087,6 @@ export default {
 				this.closeDraft()
 			}
 			this.setMapMode(null)
-		},
-
-		prefetchBoundaryStreets() {
-			prefetchStreets(() => this.loadStreets())
-		},
-
-		/**
-		 * The streets, once. A failure leaves
-		 * `streetsLoaded` false, so the next keystroke in the search box asks again,
-		 * which is what the failure message tells the person to do; while one
-		 * request is out, nobody sends another.
-		 */
-		async loadStreets() {
-			if (this.streetsLoaded || this.streetsLoading) {
-				return
-			}
-			this.streetsLoading = true
-			this.streetsFailed = false
-			try {
-				const { data } = await axios.get(generateUrl('/apps/territorio/boundaries/names'))
-				this.streets = markRaw(data)
-				this.streetsLoaded = true
-			} catch (exception) {
-				this.streetsFailed = true
-				warnError('could not load the streets, will retry on the next keystroke', exception)
-			} finally {
-				this.streetsLoading = false
-			}
 		},
 
 		async loadHistory(id) {

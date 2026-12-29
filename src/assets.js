@@ -67,17 +67,16 @@ export function viewTargetOf(geometry) {
 }
 
 /**
- * Matches community assets and boundary streets for the Omnibox.
+ * Matches community assets for the Omnibox.
  *
  * @param {string|null} query
  * @param {object} data
  * @param data.assets
- * @param data.streets
  * @param data.subcategories
  * @param data.limit
- * @return {Array<object>} Unified results ranked by relevance.
+ * @return {Array<object>} Results ranked by relevance.
  */
-export function matchOmnibox(query, { assets = [], streets = [], subcategories = new Map(), limit = 8 } = {}) {
+export function matchOmnibox(query, { assets = [], subcategories = new Map(), limit = 8 } = {}) {
 	if (!query) {
 		return []
 	}
@@ -88,27 +87,6 @@ export function matchOmnibox(query, { assets = [], streets = [], subcategories =
 
 	const results = []
 
-	// Match streets
-	for (const street of streets) {
-		const foldedName = fold(street.name).trim()
-		if (foldedName.includes(needle)) {
-			const score = foldedName.startsWith(needle) ? 100 : 70
-			// The server's own row, `{ name, south, west, north, east, count }`
-			// (BoundaryService::names()): goToStreet fits the map to the four edges.
-			results.push({
-				kind: 'street',
-				name: street.name,
-				south: street.south,
-				west: street.west,
-				north: street.north,
-				east: street.east,
-				count: street.count,
-				score,
-			})
-		}
-	}
-
-	// Match assets
 	for (const asset of assets) {
 		const sub = subcategories.get(asset.subcategoryId)
 		const foldedName = fold(asset.name).trim()
@@ -131,7 +109,6 @@ export function matchOmnibox(query, { assets = [], streets = [], subcategories =
 
 		if (score > 0) {
 			results.push({
-				kind: 'asset',
 				id: asset.id,
 				name: asset.name,
 				address: asset.address,

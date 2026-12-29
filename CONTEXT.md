@@ -111,8 +111,8 @@ The people registered in a Sector and the date of that count. Only a Sector has 
 _Avoid_: headcount, inhabitants, census
 
 **Boundary feature**:
-A line from the Boundary dataset: a street, river, canal or railway. It only feeds the street
-search and snapping; a Limit names lines in words and points at none.
+A line from the Boundary dataset: a street, river, canal or railway. It only feeds
+snapping; a Limit names lines in words and points at none.
 _Avoid_: street, road, calle
 
 ### Origin and stewardship

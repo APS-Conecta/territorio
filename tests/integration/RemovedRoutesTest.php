@@ -10,7 +10,7 @@ namespace OCA\Territorio\Tests\Integration;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * A removed route answers Nextcloud's own 404 to a signed-in person, not one of the app's (#304, #305).
+ * A removed route answers Nextcloud's own 404 to a signed-in person, not one of the app's (#304, #305, #476).
  * Each request has a live Place to read, so a route that still exists has a record to answer with.
  */
 final class RemovedRoutesTest extends IntegrationTestCase {
@@ -20,6 +20,7 @@ final class RemovedRoutesTest extends IntegrationTestCase {
 			'duplicate queue' => ['GET', '/index.php/apps/territorio/duplicates'],
 			'merge' => ['POST', '/index.php/apps/territorio/duplicates/1/merge'],
 			'dismiss' => ['POST', '/index.php/apps/territorio/duplicates/1/dismiss'],
+			'street names' => ['GET', '/index.php/apps/territorio/boundaries/names'],
 			'OCS counts' => ['GET', '/ocs/v2.php/apps/territorio/api/v1/counts'],
 			'OCS record' => ['GET', '/ocs/v2.php/apps/territorio/api/v1/features/%d'],
 			'OCS Subcategory' => ['GET', '/ocs/v2.php/apps/territorio/api/v1/subcategories/division_territorial/sector/features'],

@@ -7,7 +7,6 @@ namespace OCA\Territorio\Tests\Integration;
 use OCA\Territorio\Db\DatasetMapper;
 use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Domain\Kind;
-use OCA\Territorio\Service\BoundaryService;
 use OCA\Territorio\Service\FeatureService;
 use OCA\Territorio\Service\ImportService;
 use OCP\IDBConnection;
@@ -203,56 +202,12 @@ final class BoundaryDatasetTest extends IntegrationTestCase {
 		self::assertNotContains($one, $this->idsIn(-33.54, -70.61, -33.51, -70.57));
 	}
 
-	/**
-	 * The street search's read against real Postgres: every live line of the
-	 * cadastre, by name, with its box — and no shape (issue #12). The fixture's
-	 * street runs along -33.52 from -70.60 to -70.59.
-	 *
-	 * Membership, not totals, like the box read above: the instance may
-	 * hold a comuna's streets beside the fixture.
-	 */
-	public function testTheStreetSearchNamesEveryLineWithItsBoxAndNoShape(): void {
-		$this->importBoundaries();
-
-		$calle = $this->searchRow('Calle de Prueba');
-		self::assertNotNull($calle, 'the imported street is not searchable');
-		self::assertSame(['name', 'south', 'west', 'north', 'east', 'count'], array_keys($calle));
-		self::assertSame(1, $calle['count']);
-		self::assertEqualsWithDelta(-33.52, $calle['south'], 1e-6);
-		self::assertEqualsWithDelta(-70.60, $calle['west'], 1e-6);
-		self::assertEqualsWithDelta(-70.59, $calle['east'], 1e-6);
-
-		self::assertNotNull($this->searchRow('Canal de Prueba'), 'a canal is a line somebody looks for too');
-	}
-
-	/** Retired is gone from the search as it is from the box (ADR-0005). */
-	public function testARetiredLineIsNotSearchable(): void {
-		$this->importBoundaries();
-		$one = (int)Server::get(FeatureMapper::class)->findByDataset($this->datasetId())['way/101']->getId();
-		self::assertNotNull($this->searchRow('Calle de Prueba'));
-
-		Server::get(FeatureService::class)->retire($one);
-
-		self::assertNull($this->searchRow('Calle de Prueba'));
-	}
-
-	/** @return ?array<string, mixed> the search's row for this name, if it offers one */
-	private function searchRow(string $name): ?array {
-		foreach (Server::get(BoundaryService::class)->names() as $row) {
-			if ($row['name'] === $name) {
-				return $row;
-			}
-		}
-
-		return null;
-	}
-
-	/** @return int[] */
+	/** @return int[] the ids `GET /boundaries` answers for the box */
 	private function idsIn(float $south, float $west, float $north, float $east): array {
-		return array_map(
-			static fn (array $feature): int => $feature['id'],
-			Server::get(BoundaryService::class)->inView($south, $west, $north, $east)['features'],
-		);
+		$box = http_build_query(['south' => $south, 'west' => $west, 'north' => $north, 'east' => $east]);
+		$answer = $this->request('GET', '/index.php/apps/territorio/boundaries?' . $box)->getBody();
+
+		return array_column(json_decode((string)$answer, true, flags: JSON_THROW_ON_ERROR)['features'], 'id');
 	}
 
 	/** Re-importing the same file changes nothing and spends no Revisions. */

@@ -39,7 +39,6 @@ final class RoutesTest extends TestCase {
 			'import#batches',
 			'import#revert',
 			'boundary#inView',
-			'boundary#names',
 			'export#plain',
 			'export#withContacts',
 			'export#history',

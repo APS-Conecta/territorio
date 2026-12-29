@@ -20,5 +20,5 @@ jobs:
         src/areaGeometry.js src/assets.js src/basemap.js src/boundaries.js src/components src/composables
         src/draft.js src/extent.js src/filters.js src/glyphs.js src/lightTheme.css
         src/lastExtent.js src/locate.js src/main.js src/mapdiff.js src/marks.js src/measure.js
-        src/odsReview.js src/pins.js src/streets.js src/tabla.js src/taxonomy.js src/tiles.js src/when.js
+        src/odsReview.js src/pins.js src/tabla.js src/taxonomy.js src/tiles.js src/when.js
         tools/boundary-features.php tools/comuna-cut.php

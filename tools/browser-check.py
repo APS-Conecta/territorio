@@ -134,7 +134,7 @@ MARKERS = ".leaflet-marker-icon"
 # One record's own pin; MARKERS matches the cluster bubbles too.
 PIN = ".territorio-pin__dot"
 # The one search box, floating at the top left of the map (#311). Typing there narrows
-# the Tabla alone (#303), and offers records and Boundary features to jump to.
+# the Tabla alone (#303), and offers records to jump to.
 SEARCH = ".territorio-omnibox__input"
 # Análisis's own search, which _only_on_the_map() fills and _whole_map() empties.
 ANALYSIS_SEARCH = ".territorio-analisis__search input"
@@ -1388,17 +1388,6 @@ def the_locate_control_can_ask_where_the_person_is(page, errors, failures):
     page.context.clear_permissions()
     _reload_map(page)
     page.wait_for_timeout(1000)
-
-
-def _holds(view, line):
-    """Whether a view VIEW_RECORDER saw has the whole of a line in it, given as
-    (latitude, west, east) — the fixture's lines run west to east."""
-    latitude, west, east = line
-    return (
-        view["south"] <= latitude <= view["north"]
-        and view["west"] <= west
-        and east <= view["east"]
-    )
 
 
 def _views(page):
@@ -11408,13 +11397,12 @@ def a_category_in_use_is_refused_and_says_where_to_look(page, errors, failures):
 OMNIBOX_ITEM = ".territorio-omnibox__item"
 
 
-def _omnibox_pick(page, typed, title, nth=0):
+def _omnibox_pick(page, typed, title):
     """Type into the search box the way a person does, and click the row titled `title`.
 
     Typed key by key, because the box must hand back what was typed: bound to a
     value that lags the keystroke, it re-rendered with the old text and ate
-    characters. `nth` picks among rows that share a title. Returns the rows it
-    offered, so the caller can say what was there.
+    characters. Returns the rows it offered, so the caller can say what was there.
     """
     box = page.locator(SEARCH)
     box.fill("")
@@ -11434,7 +11422,7 @@ def _omnibox_pick(page, typed, title, nth=0):
     if row.count() == 0:
         return titles, f"no row titled {title!r}"
     try:
-        row.nth(nth).click(timeout=5_000)
+        row.first.click(timeout=5_000)
     except PlaywrightTimeout:
         return titles, f"the row {title!r} is there but cannot be clicked"
     page.wait_for_timeout(1200)
@@ -11901,6 +11889,41 @@ def _nothing_cut_off_or_overlapping(page, width, height, failures):
             failures.append(f"{at} on {view}, the navigation cuts off {clipped}")
 
 
+def _an_area_sticks_to_the_boundary_feature(page, line, failures):
+    """#476: «Área» puts a point drawn 10 px off an imported Boundary feature on it.
+    `line` is that feature, west to east: (latitude, west, east)."""
+    latitude, west, east = line
+    name = f"Área {REDESIGN}"
+    dismiss(page)
+    if not page.evaluate(LEAFLET_MAP_FINDER):
+        failures.append("«Área»: the check could not reach the page's Leaflet map")
+        return
+    page.evaluate(
+        "(centre) => window.__territorioMap.setView(centre, 17, {animate: false})",
+        [latitude, (west + east) / 2],
+    )
+    start_drawing(page)
+    boundary = page.locator(".territorio-map__boundary")
+    if not settles(page, lambda: boundary.count() == 1):
+        failures.append(f"drawing showed {boundary.count()} Boundary features, not 1")
+    canvas = page.locator(".leaflet-container")
+    x, y = canvas.evaluate("(map) => [map.clientWidth / 2, map.clientHeight / 2]")
+    for dx, dy in ((-100, -10), (-100, -150), (100, -150)):
+        canvas.click(position={"x": x + dx, "y": y + dy})
+    draw_button(page, "Terminar").click()
+    if not _file_the_drawing(page, name, "Salud · CESFAM", failures):
+        return
+    ring = _geometry(page, name).get("coordinates", [[]])[0]
+    if len(ring) != 4 or abs(ring[0][1] - latitude) > 2e-6:
+        failures.append(
+            f"a point 10 px off a Boundary feature was not stored on it: {ring!r}"
+        )
+    sidebar_retire(page).click()
+    if not settles(page, lambda: retired(page, name) is True):
+        failures.append(f"{name!r} was left live for the later counts")
+    dismiss(page)
+
+
 def the_redesigned_controls_work(page, errors, failures):
     """The topbar of the Google-Maps layout, driven the way a person drives it.
 
@@ -11912,18 +11935,15 @@ def the_redesigned_controls_work(page, errors, failures):
     wired, does the thing.
 
     The records are seeded through occ, named for the run, and sited away from
-    anything else: a Place, a Polygon, and a street. Where the map went is read
-    off Leaflet (VIEW_RECORDER), not off the control.
+    anything else: a Place, a Polygon, and a Boundary feature, which the box never
+    offers and a drawing sticks to (#476). Where the map went is read off Leaflet
+    (VIEW_RECORDER), not off the control.
     """
-    place, polygon, street = (
-        f"Cesfam Rediseño {REDESIGN}",
-        f"Colegio Rediseño {REDESIGN}",
-        f"Calle Rediseño {REDESIGN}",
-    )
+    # The Boundary feature's whole name is in the other two, so typing it finds those alone.
+    street = f"Rediseño {REDESIGN}"
+    place, polygon = f"Cesfam {street}", f"Colegio {street}"
     point = (-33.70, -70.70)  # latitude, longitude
-    # One name, two kilometres apart, so the box must offer two rows and the map
-    # must land on the one chosen: La Florida's sixteen «Pasaje Dos», in miniature.
-    lines = [(-33.90, -70.60, -70.59), (-33.92, -70.60, -70.59)]
+    line = (-33.90, -70.60, -70.59)  # latitude, west, east
     square = _a_boundary_box(-33.80, -70.80)
     seeded = (
         _imported(
@@ -11941,15 +11961,14 @@ def the_redesigned_controls_work(page, errors, failures):
                         {
                             "type": "Feature",
                             "properties": {
-                                "id": f"rediseno-{REDESIGN}-{line[0]}",
+                                "id": f"rediseno-{REDESIGN}",
                                 "name": street,
                             },
                             "geometry": {
                                 "type": "LineString",
-                                "coordinates": [[-70.60, line[0]], [-70.59, line[0]]],
+                                "coordinates": [[line[1], line[0]], [line[2], line[0]]],
                             },
                         }
-                        for line in lines
                     ],
                 }
             ),
@@ -11959,7 +11978,7 @@ def the_redesigned_controls_work(page, errors, failures):
     )
     if not all(seeded):
         failures.append(
-            "the redesign check could not import its Place, Polygon and street through occ"
+            "the redesign check could not import its Place, Polygon and Boundary feature through occ"
         )
         return
 
@@ -11975,15 +11994,15 @@ def the_redesigned_controls_work(page, errors, failures):
     if page.locator(".territorio-taxonomy-drawer").count() != 0:
         failures.append("the taxonomy drawer is on the page before anyone opened it")
 
-    # --- the search box: an asset, a polygon and a street ---
+    # --- the search box: an asset and a polygon ---
     # First by the keyboard, because that is where #213 bit: the arrows move a
     # highlight that focus never follows — it stays in the input — so what a
     # screen reader hears about the rows is aria-activedescendant, and Enter was
-    # taking a street the person never heard named. Three arrows land on the
+    # taking a row the person never heard named. Three arrows land on the
     # second row, one comes back, and the pointer must follow and be named well.
     box = page.locator(SEARCH)
     box.click()
-    box.press_sequentially(f"Rediseño {REDESIGN}", delay=40)
+    box.press_sequentially(street, delay=40)
     page.wait_for_timeout(400)
     named = box.get_attribute("aria-activedescendant")
     if named is not None:
@@ -12016,12 +12035,12 @@ def the_redesigned_controls_work(page, errors, failures):
         failures.append(f"ArrowUp did not move aria-activedescendant, still {up!r}")
     box.press("Escape")
 
-    titles, problem = _omnibox_pick(page, f"Rediseño {REDESIGN}", place)
+    titles, problem = _omnibox_pick(page, street, place)
     if problem:
         failures.append(f"Omnibox, picking the Place: {problem} (rows: {titles})")
-    elif not {place, polygon, street} <= set(titles):
+    elif sorted(titles) != [place, polygon]:
         failures.append(
-            f"Omnibox offered {titles}, which lacks one of the Place, Polygon or street"
+            f"typing the Boundary feature's name offered {titles}, not the Place and the Polygon alone (#476)"
         )
     else:
         view = _last_view(page)
@@ -12040,7 +12059,7 @@ def the_redesigned_controls_work(page, errors, failures):
         if not settles(page, lambda: page.locator(SIDEBAR).count() == 0, timeout=5_000):
             failures.append("the sidebar's close button left the record open")
 
-    _, problem = _omnibox_pick(page, f"Colegio Rediseño {REDESIGN}", polygon)
+    _, problem = _omnibox_pick(page, polygon, polygon)
     view = _last_view(page)
     if problem:
         failures.append(f"Omnibox, picking the Polygon: {problem}")
@@ -12053,40 +12072,6 @@ def the_redesigned_controls_work(page, errors, failures):
         failures.append(
             f"picking the Polygon left the map on {view}, which does not hold {square['coordinates'][0]}"
         )
-
-    # Two rows of one name, told apart by how much of it there is, and the pick lands on
-    # the second one and not the first.
-    for index, line in enumerate(lines):
-        titles, problem = _omnibox_pick(
-            page, f"Calle Rediseño {REDESIGN}", street, nth=index
-        )
-        view = _last_view(page)
-        if problem:
-            failures.append(f"Omnibox, picking street row {index + 1}: {problem}")
-        elif titles.count(street) != 2:
-            failures.append(
-                f"Omnibox offered {titles.count(street)} rows for the street, not 2"
-            )
-        elif view is None or not _holds(view, line) or _holds(view, lines[1 - index]):
-            failures.append(
-                f"picking street row {index + 1} left the map on {view}, not on {line}"
-            )
-
-    # Choosing a Boundary feature narrows the Tabla alone (#303): on the same view, the
-    # list's rows and the map's pins stay what the empty box showed. The list holds the
-    # Features in view (#313): out from the Boundary feature until it lists this run's Place.
-    to_list(page)
-    page.locator(SEARCH).fill("")
-    if not bring_into_the_list(page, place):
-        failures.append(f"zooming out from {street!r} never listed {place!r}")
-    before = _list_and_pins(page)
-    _, problem = _omnibox_pick(page, street, street, nth=1)
-    if problem:
-        failures.append(f"Omnibox, picking the Boundary feature again: {problem}")
-    else:
-        # The pick flies back to the Boundary feature; the same zoom out lands on the same View.
-        bring_into_the_list(page, place)
-        _narrows_the_tabla_alone(page, failures, street, before)
 
     # Focus stays in the box while the arrows move the highlight, so a screen reader hears
     # the highlighted row only through the box's aria-activedescendant (#213). Down, Up,
@@ -12167,6 +12152,7 @@ def the_redesigned_controls_work(page, errors, failures):
                 f"the search box's aria-controls names no named listbox: {listbox}"
             )
 
+        chosen = highlighted.locator(".territorio-omnibox__item-title").inner_text()
         box.press("Enter")
         if not settles(
             page, lambda: page.locator(OMNIBOX_ITEM).count() == 0, timeout=5_000
@@ -12176,6 +12162,11 @@ def the_redesigned_controls_work(page, errors, failures):
             failures.append(
                 f"with the list closed the search box still names {announced()['id']!r} as active"
             )
+        opened = page.locator(SIDEBAR).get_by_text(chosen.strip()).first
+        if not settles(page, opened.is_visible, timeout=5_000):
+            failures.append(f"Enter on the row {chosen!r} did not open its record")
+
+    _an_area_sticks_to_the_boundary_feature(page, line, failures)
 
     # --- the navigation's views (#310) ---
     # Mapa · Tabla · Análisis from the navigation, and no Índice anywhere. The
@@ -13734,34 +13725,9 @@ def _is_busy_until_answered(page, path, button, label, failures):
 
 
 def waits_show_the_spinner(browser, failures):
-    """The wait for the streets is the shared spinner, an icon of 38 px for a ring of 32, named by what it
-    waits for, in the search box over a map that still moves; Guardar, Importar and Exportar are busy
-    buttons while they work (#453). After the_redesigned_controls_work, whose records Exportar carries."""
+    """Guardar, Importar and Exportar are busy buttons while they work (#453). After
+    the_redesigned_controls_work, whose records Exportar carries."""
     page = _own_page(browser)
-    status = page.locator(".territorio-omnibox__status")
-    spinner = status.get_by_role("img", name="Cargando las calles…", exact=True)
-    with hold(page, "**/apps/territorio/boundaries/names", "GET"):
-        page.reload(wait_until="domcontentloaded")
-        opened_on = _opening_view(page)
-        # Nothing on the map has this name: a record found would leave no wait to show.
-        page.locator(SEARCH).fill(f"Espera {RUN}")
-        if not settles(page, lambda: spinner.count() == 1 and spinner.is_visible()):
-            failures.append("the search shows no spinner while the streets load (#453)")
-        elif (size := spinner.locator("svg").get_attribute("width")) != "38":
-            failures.append(f"the streets' spinner is {size} px, not 38 (#453)")
-        if said := status.inner_text().strip():
-            failures.append(f"the wait for the streets shows the text {said!r} (#453)")
-        if _same_view(_move_the_map(page, "ArrowRight"), opened_on):
-            failures.append("the map does not move while the streets load (#453)")
-        page.screenshot(path=str(SHOTS / "wait-streets.png"))
-    if not settles(page, lambda: spinner.count() == 0):
-        failures.append("the spinner stays once the streets have loaded (#453)")
-    page.locator(SEARCH).fill("")
-    if not settles(page, status.is_hidden):
-        failures.append(
-            "the search's status line takes room with nothing to say (#453)"
-        )
-
     run(start_a_place, page)
     form_field(page, "Nombre").fill(f"Espera {RUN}")
     guardar = page.locator('.territorio-detail__actions button[type="submit"]')

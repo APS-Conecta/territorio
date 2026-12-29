@@ -1,53 +1,29 @@
 <template>
 	<form class="territorio-detail" @submit.prevent="$emit('save')">
 		<!--
-			Saving and retiring, in one group, first in the form and stuck there
-			(issue #35). Retiring used to be the last control of a form whose height
-			is the Limit's, so on a real Sector it was 721px below the fold and was
-			reported as not existing at all. Sticky rather than merely first, because
-			"first" is only above the fold until somebody scrolls.
+			Saving and cancelling, first in the form and stuck there (#35). Sticky rather
+			than merely first, because "first" is only above the fold until somebody scrolls.
 
 			Inside the form on purpose: Guardar stays a real `type="submit"`, which is
 			the thing that was broken for eight slices.
 		-->
-		<div v-if="!retired" class="territorio-detail__actions">
+		<div v-if="editing || draft.id === null" class="territorio-detail__actions">
 			<!-- `type`, not `native-type`. In @nextcloud/vue 9 `type` IS the native
 			     button type and `variant` carries the appearance; `nativeType` was the
 			     v8 prop and no longer exists, so it fell through as an inert attribute
 			     and left the button a type="button" that never submitted its form. -->
-			<template v-if="editing || draft.id === null">
-				<NcButton variant="primary" :disabled="saving" type="submit">
-					<template v-if="saving" #icon>
-						<Spinner inButton />
-					</template>
-					Guardar
-				</NcButton>
-				<NcButton
-					v-if="draft.id !== null"
-					variant="tertiary"
-					:disabled="saving"
-					@click="$emit('update:editing', false)">
-					Cancelar
-				</NcButton>
-			</template>
-			<template v-else>
-				<!-- None for a Unidad Vecinal: the clinic reads it from the cadastre and never reshapes it (#316). -->
-				<NcButton v-if="!isUnidadVecinal" variant="primary" @click="$emit('update:editing', true)">
-					Editar
-				</NcButton>
-				<NcButton variant="tertiary" @click="$emit('center')">
-					Centrar
-				</NcButton>
-			</template>
-
-			<!-- One click, no confirm step: «Deshacer» on the toast brings the record back (ADR-0005, #316).
-			     Nothing to retire until the record exists. -->
+			<NcButton variant="primary" :disabled="saving" type="submit">
+				<template v-if="saving" #icon>
+					<Spinner inButton />
+				</template>
+				Guardar
+			</NcButton>
 			<NcButton
 				v-if="draft.id !== null"
-				class="territorio-detail__retire"
 				variant="tertiary"
-				@click="$emit('retire')">
-				Retirar
+				:disabled="saving"
+				@click="$emit('update:editing', false)">
+				Cancelar
 			</NcButton>
 		</div>
 
@@ -57,12 +33,6 @@
 
 		<!-- Inspection Mode: Place Card -->
 		<div v-if="!editing && draft.id !== null" class="territorio-detail__inspection">
-			<div class="territorio-detail__place-badge">
-				{{ currentSubcategoryLabel }}
-			</div>
-			<h2 class="territorio-detail__place-title">
-				{{ draft.name }}
-			</h2>
 			<p v-if="size" class="territorio-detail__size">
 				{{ size }}
 			</p>
@@ -239,9 +209,7 @@ import { populationLine, sizeLine } from '../measure.js'
 import {
 	DEFAULT_SECTOR_COLOUR,
 	divisionsOf,
-	indexSubcategories,
 	isSectorSubcategory,
-	isUnidadVecinalSubcategory,
 	subcategoryOptions,
 	treeOf,
 	UNIDAD_VECINAL_SLUG,
@@ -260,12 +228,11 @@ export default {
 	components: { NcButton, NcIconSvgWrapper, NcNoteCard, NcSelect, NcTextArea, NcTextField, Spinner },
 
 	props: {
-		retired: { type: Boolean, default: false },
 		draft: { type: Object, required: true },
 		// App's, not this form's: whether the next map click places the record
 		// (#194) and whether the map lets its shape be reshaped (#195) depend on
-		// it. «Editar» and «Cancelar» ask for it through `update:editing`, and App
-		// alone clears it. A new record (id null) is editable without it.
+		// it. «Cancelar» asks for it through `update:editing`, and App alone clears
+		// it. A new record (id null) is editable without it.
 		editing: { type: Boolean, default: false },
 		taxonomy: { type: Array, required: true },
 		divisions: { type: Array, default: () => [] },
@@ -276,21 +243,13 @@ export default {
 		gpsNote: { type: String, default: '' },
 	},
 
-	emits: ['save', 'retire', 'center', 'update:editing'],
+	emits: ['save', 'update:editing'],
 
 	setup() {
 		return { mdiEmailOutline, mdiPhone }
 	},
 
 	computed: {
-		subcategories() {
-			return indexSubcategories(this.taxonomy)
-		},
-
-		currentSubcategoryLabel() {
-			return this.subcategories.get(this.draft.subcategoryId)?.label ?? 'Lugar'
-		},
-
 		/**
 		 * The tree only. A territorial division is not something a record is
 		 * reclassified INTO — filing a colegio as a Sector would put it behind the
@@ -343,10 +302,6 @@ export default {
 
 		people() {
 			return populationLine(this.draft.population, this.draft.populationDate)
-		},
-
-		isUnidadVecinal() {
-			return isUnidadVecinalSubcategory(this.taxonomy, this.draft.subcategoryId)
 		},
 
 		/** What the record's Sector is called, or that it is in none. */
@@ -509,28 +464,6 @@ export default {
 }
 
 /*
- * Destructive, and not the primary action: an outline in the error colour beside
- * the filled Guardar. `tertiary` is transparent with a transparent border, so
- * colouring the border is what draws the outline.
- *
- * `--color-error-text` (#8A0000), NOT `--color-error`. In this Nextcloud
- * `--color-error` is #FFE7E7 — the pale tint an error BANNER is filled with, a
- * background colour — so the button came out at 1.18:1 against the bar, which is
- * near-white text on white: measured in the browser, not read off a stylesheet.
- * `--color-error-text` is the theme's readable foreground red and flips with the
- * theme the same way. The browser gate asserts the contrast now.
- *
- * Selected through the group rather than on its own: NcButton's own
- * `.button-vue--tertiary[data-v-…]` has the same specificity as a bare scoped
- * class, so which one won would come down to the order style-loader happened to
- * inject them in — an outline that is there or not there depending on the build.
- */
-.territorio-detail__actions .territorio-detail__retire {
-	border-color: var(--color-error-text);
-	color: var(--color-error-text);
-}
-
-/*
  * What a refused save says stays readable wherever the form is scrolled to: stuck
  * below the action group, whose one row of buttons, padding and border it clears.
  */
@@ -550,24 +483,6 @@ export default {
 	padding: 12px 4px;
 	border-bottom: 1px solid var(--color-border);
 	margin-bottom: 12px;
-}
-
-.territorio-detail__place-badge {
-	display: inline-block;
-	background: var(--color-primary-element-light);
-	color: var(--color-primary-element-light-text);
-	padding: 2px 8px;
-	border-radius: var(--border-radius);
-	font-size: var(--font-size-small);
-	font-weight: 600;
-	margin-bottom: 6px;
-}
-
-.territorio-detail__place-title {
-	font-size: 1.4em;
-	font-weight: 700;
-	color: var(--color-main-text);
-	margin: 0 0 8px;
 }
 
 .territorio-detail__place-chips {

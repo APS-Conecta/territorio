@@ -1,5 +1,5 @@
 <template>
-	<NcAppContentList :style="tileInks">
+	<NcAppContentList>
 		<!-- Sort and Sector Filter Bar -->
 		<div class="territorio-list__sort-bar">
 			<NcSelect
@@ -61,9 +61,7 @@
 				:forceDisplayActions="false"
 				@click="$emit('select', entry.feature.id)">
 				<template #icon>
-					<span class="territorio-list__swatch" v-bind="markFor(entry.feature)">
-						<NcIconSvgWrapper :svg="glyphOf(entry.feature)" :size="12" />
-					</span>
+					<FeatureMark :feature="entry.feature" :subcategories="subcategories" />
 				</template>
 				<template #subname>
 					{{ subcategoryLabel(entry.feature) }}<span v-if="entry.feature.geometry === null"> · sin coordenada</span>
@@ -82,11 +80,10 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
+import FeatureMark from './FeatureMark.vue'
 import { intersectsArea } from '../areaGeometry.js'
 import { sortAssets } from '../assets.js'
-import { glyphFor } from '../glyphs.js'
-import { swatchFor, TILE_INKS } from '../marks.js'
-import { colourOf, indexSubcategories, isSectorSubcategory } from '../taxonomy.js'
+import { indexSubcategories, isSectorSubcategory } from '../taxonomy.js'
 
 // Entries drawn per page: more than any screen holds, so one page fills it.
 const PAGE = 100
@@ -101,7 +98,7 @@ const SORTS = [
 export default {
 	name: 'FeatureList',
 
-	components: { NcAppContentList, NcButton, NcEmptyContent, NcIconSvgWrapper, NcListItem, NcSelect },
+	components: { FeatureMark, NcAppContentList, NcButton, NcEmptyContent, NcIconSvgWrapper, NcListItem, NcSelect },
 
 	props: {
 		features: { type: Array, required: true },
@@ -126,8 +123,6 @@ export default {
 			folded: [],
 			// How many entries are drawn so far.
 			shown: PAGE,
-			// Bound on the root, so each swatch's glyph wears the pin's ink (marks.js).
-			tileInks: TILE_INKS,
 		}
 	},
 
@@ -196,21 +191,6 @@ export default {
 
 	methods: {
 		/**
-		 * The pictogram a record is drawn with: the mark its Category was given
-		 * (#46), or the one its slug ships with, or the neutral.
-		 *
-		 * One lookup rather than a method per field: the list draws a row per
-		 * record and both halves come out of the same index entry.
-		 *
-		 * @param feature
-		 */
-		glyphOf(feature) {
-			const category = this.subcategories.get(feature.subcategoryId)
-
-			return glyphFor(category?.categorySlug ?? null, category?.categoryGlyph ?? null)
-		},
-
-		/**
 		 * The fallback deliberately does NOT read "Sin clasificar": that is a real
 		 * seeded Category, and using its name here would make a broken reference
 		 * indistinguishable from a record someone correctly left unclassified.
@@ -223,24 +203,6 @@ export default {
 
 		fold(slug) {
 			this.folded = this.folded.includes(slug) ? this.folded.filter((folded) => folded !== slug) : [...this.folded, slug]
-		},
-
-		/**
-		 * The mark beside a record: a filled dot, or a ring for a territorial
-		 * division — dashed for a Unidad Vecinal, solid for a Sector — so the list
-		 * says what the map says (#29). Which it is, is marks.js's decision; what
-		 * that looks like is this component's, which is why the class name is
-		 * built here and not there.
-		 *
-		 * @param feature
-		 */
-		markFor(feature) {
-			const { mark, background } = swatchFor(
-				this.subcategories.get(feature.subcategoryId)?.slug ?? null,
-				colourOf(feature, this.subcategories),
-			)
-
-			return { class: `territorio-list__swatch--${mark}`, style: { background } }
 		},
 	},
 }
@@ -257,63 +219,6 @@ export default {
 
 .territorio-list__more {
 	min-height: 1px;
-}
-
-.territorio-list__swatch {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	/* The label sits beside it, so this only has to be recognisable as the
-	   same mark the pin uses. It stayed at 18/12 while #37 took the pin to
-	   26/19 — see `.territorio-pin__dot` in TerritorioMap for why the pin, and
-	   only the pin, had to grow: it is the one place a glyph has no label
-	   beside it. */
-	width: 18px;
-	height: 18px;
-	border-radius: 50%;
-	/* So a ring's border stays inside the 18px a dot occupies and the two line
-	   up down the column. */
-	box-sizing: border-box;
-	/* The map pin's glyph ink (TILE_INKS in marks.js), for the reason the pin
-	   wears it: the ramp was validated against white, and the dot underneath is
-	   a data colour that does not follow the theme.
-
-	   Set as `color`, not as `fill` on the svg, because NcIconSvgWrapper ships
-	   `.icon-vue[data-v-…] svg { fill: currentColor }` at specificity (0,2,1) and
-	   a scoped `:deep(svg) { fill: #fff }` compiles to exactly (0,2,1) too. The
-	   tie went to whichever stylesheet loaded last, which was the library's, so
-	   these glyphs rendered in the theme's dark text colour for as long as the
-	   rule existed (#37). Feeding `currentColor` is what the component is built
-	   for; out-specifying it would only move the same fight one bump away.
-
-	   Left on the base class rather than on the dot variant: a ring hides its
-	   svg outright below, and its border names its own colour. */
-	color: var(--territorio-pin-glyph);
-}
-
-/*
- * A territorial division draws a ring, not a dot (#29). It follows the THEME,
- * unlike every dot above it, and that is the point: a dot is filled with a data
- * colour, and the division's own `#334155` measured 1.73:1 against the dark
- * background. A ring has no data colour to be illegible in.
- */
-.territorio-list__swatch--ring,
-.territorio-list__swatch--ring-dashed {
-	border: 1.5px solid var(--color-main-text);
-}
-
-/* Dashed for a Unidad Vecinal, echoing its dashed hairline on the map; solid
-   for a Sector, echoing its solid outline. */
-.territorio-list__swatch--ring-dashed {
-	border-style: dashed;
-}
-
-/* No pictogram inside a ring. A division has no glyph of its own, so it would
-   fall back to `circle-stroked` — an outlined circle inside an outlined circle,
-   which reads as a bullseye rather than as a boundary. The ring is the mark. */
-.territorio-list__swatch--ring :deep(svg),
-.territorio-list__swatch--ring-dashed :deep(svg) {
-	display: none;
 }
 
 .territorio-list__sort-bar {

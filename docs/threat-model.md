@@ -54,10 +54,10 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
   network access off; reject entity expansion and zip bombs. ODS also bounds expanded rows, cells
   and text, rejects formulas, and validates selected changes again under the revision lock before
   committing. Preview tokens belong to the authenticated session and expire after 30 minutes.
-- **Stored text is untrusted on output:** names and notes are shown in Leaflet popups, and Leaflet
-  writes string content with `innerHTML`. Popups get a DOM text node, which cannot be parsed as
-  markup (`TerritorioMap.vue`, the `bindTooltip(document.createTextNode(…))` calls, #62). The map's credit is markup the app owns, a constant in
-  `src/basemap.js`, never stored text.
+- **Stored text is untrusted on output:** names are shown in Leaflet tooltips, and Leaflet writes
+  string content with `innerHTML`. Tooltips get a DOM text node, which cannot be parsed as markup
+  (`TerritorioMap.vue`, the `bindTooltip(document.createTextNode(…))` calls, #62). The map's credit
+  is markup the app owns, a constant in `src/basemap.js`, never stored text.
 - **The basemap is OpenStreetMap's tile service, loaded by every user's browser** (ADR-0021). No
   setting names it, so an administrator cannot point browsers at a host of their choosing: there is
   no tile-injection or server-side-request surface from configuration, and the page's

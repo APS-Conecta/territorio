@@ -1,8 +1,5 @@
 <template>
-	<div
-		class="territorio-map"
-		:class="{ 'territorio-map--sheet': phone && cardFeature !== null }"
-		:style="tileInks">
+	<div class="territorio-map" :style="tileInks">
 		<NcNoteCard
 			v-if="basemapUnreachable && !basemapNoticeDismissed"
 			type="warning"
@@ -36,37 +33,16 @@
 		-->
 		<LocateControl v-if="mapReady" :map="map" @notice="onLocateNotice" />
 		<slot v-if="mapReady" :map="map" />
-
-		<!-- On a phone the pin card is a bottom sheet over the map (#324): openCard() moves its content here. -->
-		<div v-show="phone && cardFeature !== null" ref="cardSheet" class="territorio-card-sheet">
-			<NcButton
-				class="territorio-card-sheet__close"
-				variant="tertiary"
-				aria-label="Cerrar"
-				@click="closeCard">
-				<template #icon>
-					<NcIconSvgWrapper :path="mdiClose" />
-				</template>
-			</NcButton>
-		</div>
-
-		<!-- The pin card (#316): Leaflet anchors it to the clicked Feature, the parent fills it. -->
-		<Teleport v-if="cardFeature !== null" :to="cardContent">
-			<slot name="card" :feature="cardFeature" :close="closeCard" />
-		</Teleport>
 	</div>
 </template>
 
 <script>
-import { mdiClose } from '@mdi/js'
 import axios from '@nextcloud/axios'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
-import { useIsSmallMobile } from '@nextcloud/vue/composables/useIsMobile'
 import L from 'leaflet'
 import { MarkerClusterGroup } from 'leaflet.markercluster'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import LocateControl from './LocateControl.vue'
 import { makeOperable } from '../a11y.js'
@@ -96,7 +72,7 @@ const MEASURE = 'Measure'
 export default {
 	name: 'TerritorioMap',
 
-	components: { LocateControl, NcButton, NcIconSvgWrapper, NcNoteCard },
+	components: { LocateControl, NcButton, NcNoteCard },
 
 	props: {
 		features: { type: Array, required: true },
@@ -129,7 +105,7 @@ export default {
 		draftName: { type: String, default: '' },
 		// App's one map mode: 'placing', 'drawing', 'measuring', 'moving' or null. In a
 		// mode a click belongs to the map — including on top of a Sector or a Unidad
-		// Vecinal, which otherwise swallow the click to open their pin card.
+		// Vecinal, which otherwise swallow the click to open their record.
 		mode: { type: String, default: null },
 		// The Geoman tool 'drawing' arms: 'Line' draws a Route, 'Polygon' a Zone (#319).
 		drawTool: { type: String, default: 'Line' },
@@ -137,12 +113,7 @@ export default {
 		movingId: { type: Number, default: null },
 	},
 
-	emits: ['mapClick', 'draw', 'reshape', 'measure', 'extent', 'move'],
-
-	setup() {
-		// A phone (#324): below Nextcloud's small-mobile breakpoint.
-		return { mdiClose, phone: useIsSmallMobile() }
-	},
+	emits: ['mapClick', 'select', 'draw', 'reshape', 'measure', 'extent', 'move'],
 
 	data() {
 		return {
@@ -179,19 +150,12 @@ export default {
 			// Flipped at the END of mounted(), once `map` exists: gates
 			// <LocateControl v-if="mapReady"> — see the template.
 			mapReady: false,
-			// The id of the Feature whose pin card is open, or null.
-			cardId: null,
 			// Whether «Medir»'s ring is closed, which ends Geoman's listening while the mode stays.
 			ringClosed: false,
 		}
 	},
 
 	computed: {
-		/** The Feature the pin card shows, while the map still draws it. */
-		cardFeature() {
-			return this.features.find((feature) => feature.id === this.cardId) ?? null
-		},
-
 		/** Shared with the list, so a marker can never disagree with its legend. */
 		subcategories() {
 			return indexSubcategories(this.taxonomy)
@@ -249,11 +213,6 @@ export default {
 			this.map.doubleClickZoom[takesPoints ? 'disable' : 'enable']()
 		},
 
-		// Across the breakpoint the card's content would stay where the old width shows it.
-		phone() {
-			this.closeCard()
-		},
-
 		// Measuring arms the MEASURE draw; leaving it takes its drawing off the map.
 		// Placing wears leaflet.css's crosshair, over every Feature too (#315).
 		mode(now, before) {
@@ -295,13 +254,12 @@ export default {
 				previous.options.draggable = false
 				previous.dragging?.disable()
 			}
-			this.pointLayers.get(now)?.layer.dragging?.enable()
-		},
-
-		// A Feature that leaves the map (retired, or hidden by Capas) takes its pin card along.
-		cardFeature(feature) {
-			if (feature === null) {
-				this.closeCard()
+			const layer = this.pointLayers.get(now)?.layer
+			if (layer) {
+				layer.options.draggable = true
+				layer.dragging?.enable()
+				// Its card may be open with the pin panned away or in a cluster bubble: bring it back.
+				this.markers.zoomToShowLayer(layer)
 			}
 		},
 
@@ -372,11 +330,6 @@ export default {
 		this.boundaryReads = 0
 		this.resizeObserver = null
 		this.basemap = null
-		// The pin card's popup and the element the template teleports its content into.
-		this.cardContent = document.createElement('div')
-		this.card = L.popup({ className: 'territorio-card', minWidth: 220 })
-			.setContent(this.cardContent)
-			.on('remove', () => { this.cardId = null })
 	},
 
 	mounted() {
@@ -464,8 +417,6 @@ export default {
 		this.drawDraft()
 
 		this.map.on('click', (event) => this.emitMapClick({ lat: event.latlng.lat, lon: event.latlng.lng }))
-		// A click on the map closes the card: the sheet (#324) as Leaflet closes the popup.
-		this.map.on('preclick', () => this.closeCard())
 
 		this.map.on('zoomend', () => this.updateGroundLabels())
 		// Every pan and zoom after the opening is this user's last extent.
@@ -514,33 +465,6 @@ export default {
 	},
 
 	methods: {
-		/**
-		 * Open the pin card (#316) of a Feature at `latLng`.
-		 *
-		 * @param {number} id the Feature's id
-		 * @param {L.LatLngExpression} latLng where the card points
-		 */
-		async openCard(id, latLng) {
-			this.cardId = id
-			if (this.phone) {
-				this.$refs.cardSheet.append(this.cardContent)
-				return
-			}
-			// Leaflet puts the content back into the popup each time it opens it.
-			// Panned clear of App's topbar, which floats over the map's top edge; Leaflet's own 5px on the left.
-			const topbar = parseFloat(getComputedStyle(this.$el).getPropertyValue('--territorio-topbar-clearance'))
-			this.card.options.autoPanPaddingTopLeft = [5, topbar]
-			this.card.setLatLng(latLng).openOn(this.map)
-			// Measured and panned into view again once its content has rendered.
-			await this.$nextTick()
-			this.card.update()
-		},
-
-		closeCard() {
-			this.card.close()
-			this.cardId = null
-		},
-
 		/**
 		 * Fit the map to the printed sheet around the view's centre (#323). A browser's
 		 * print layout runs no ResizeObserver, so `layOutSheet(true)` lays the sheet out
@@ -674,7 +598,12 @@ export default {
 						this.emitMapClick({ lat, lon })
 						return
 					}
-					this.openCard(feature.id, [lat, lon])
+					this.$emit('select', feature.id)
+				}).on('keydown', ({ originalEvent }) => {
+					// Leaflet makes a pin focusable but answers no key with a click.
+					if (originalEvent.key === 'Enter' && this.mode === null) {
+						this.$emit('select', feature.id)
+					}
 				}).on('dragend', (event) => {
 					// Only a pin «Mover» lets drag is ever dropped (#317).
 					const dropped = event.target.getLatLng()
@@ -745,7 +674,7 @@ export default {
 				// falls through to a real area-weighted centroid for `direction:
 				// 'center'`, so this costs no plugin and no geometry of our own.
 				layer.bindTooltip(document.createTextNode(feature.name), labelOptions(slug))
-				// One function for both ways in. A keydown that opened the card
+				// One function for both ways in. A keydown that opened the record
 				// itself would go round the map-mode guard below, which is exactly
 				// the guard that keeps a click belonging to the map while the map is
 				// in a mode (placing or drawing) — and with it whatever draft is open.
@@ -762,11 +691,10 @@ export default {
 					}
 
 					// Otherwise a path click reaches the map too, and the map click is
-					// "put the open draft here" — so opening a Sector's card would also move
+					// "put the open draft here" — so opening a Sector would also move
 					// whatever record was open.
 					L.DomEvent.stopPropagation(event)
-					// Enter on a focused Zone has no click position: its card opens at the Zone's centre.
-					this.openCard(feature.id, event.latlng ?? layer.getBounds().getCenter())
+					this.$emit('select', feature.id)
 				}
 
 				layer.on('click', select)
@@ -1159,42 +1087,10 @@ export default {
 		min-height: 0;
 	}
 }
-
-// Over Leaflet's controls (z-index 1000), along the map's foot.
-.territorio-card-sheet {
-	position: absolute;
-	inset: auto 0 0;
-	z-index: 1001;
-	padding: calc(2 * var(--default-grid-baseline));
-	padding-inline-end: calc(var(--default-clickable-area) + 2 * var(--default-grid-baseline));
-	background: var(--color-main-background);
-	color: var(--color-main-text);
-	border-radius: var(--border-radius-large) var(--border-radius-large) 0 0;
-	box-shadow: 0 -2px 6px var(--color-box-shadow);
-
-	&__close {
-		position: absolute;
-		top: var(--default-grid-baseline);
-		inset-inline-end: var(--default-grid-baseline);
-	}
-}
 </style>
 
 <style lang="scss">
 /* Not scoped: Leaflet builds these elements itself, outside Vue's tree. */
-
-/* The pin card (#316) in the theme's colours: Leaflet paints its popups white. */
-.leaflet-popup.territorio-card {
-	.leaflet-popup-content-wrapper,
-	.leaflet-popup-tip {
-		background: var(--color-main-background);
-		color: var(--color-main-text);
-	}
-
-	a.leaflet-popup-close-button {
-		color: var(--color-text-maxcontrast);
-	}
-}
 
 /*
  * The basemap recedes, so that what the clinic drew reads as figure over it

@@ -1,6 +1,7 @@
 <template>
 	<div class="territorio-tabla" data-testid="tabla">
 		<div class="territorio-tabla__head">
+			<MenuButton />
 			<NcButton
 				class="territorio-tabla__back-btn"
 				variant="tertiary"
@@ -50,7 +51,7 @@
 			v-if="rows.length === 0"
 			:name="filtered ? 'Nada coincide con los filtros' : 'Todavía no hay registros'"
 			:description="filtered
-				? 'Ningún registro coincide con las capas activas ni con la búsqueda.'
+				? 'Ningún registro coincide con las capas activas ni con el sector.'
 				: 'Agrega el primer lugar del territorio desde la lista de Datos.'">
 			<template #icon>
 				<svg
@@ -140,13 +141,14 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
+import MenuButton from './MenuButton.vue'
 import { COLUMNS, rowsFor, sortRows } from '../tabla.js'
 import { indexSubcategories } from '../taxonomy.js'
 
 export default {
 	name: 'TablaView',
 
-	components: { NcButton, NcCheckboxRadioSwitch, NcEmptyContent },
+	components: { MenuButton, NcButton, NcCheckboxRadioSwitch, NcEmptyContent },
 
 	props: {
 		features: { type: Array, required: true },

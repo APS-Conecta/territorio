@@ -18,19 +18,8 @@
 				</NcAppNavigationItem>
 			</NcAppNavigationList>
 
-			<!-- The list of the Features in view and its actions. -->
-			<div class="territorio-navigation__list">
-				<!--
-					A refusal with no draft open has nowhere else to go: the sidebar
-					that normally shows `error` only exists while one is open.
-				-->
-				<NcNoteCard
-					v-if="draft === null && error !== ''"
-					type="error"
-					class="territorio-main__error">
-					{{ error }}
-				</NcNoteCard>
-
+			<!-- The list of the Features in view and its actions, on Mapa alone. -->
+			<div v-show="pane === 'mapa'" class="territorio-navigation__list">
 				<div v-if="mapAnalysisFilter" class="territorio-analysis-selection">
 					<span>Resultados de Análisis</span>
 					<NcButton variant="tertiary" @click="clearAnalysisSelection">
@@ -38,7 +27,7 @@
 					</NcButton>
 				</div>
 				<FeatureList
-					:features="searchable"
+					:features="liveFiltered"
 					:taxonomy="taxonomy"
 					:divisions="divisions"
 					:selectedId="selectedId"
@@ -49,28 +38,28 @@
 			</div>
 		</NcAppNavigation>
 
-		<NcAppContent>
+		<NcAppContent class="territorio-content">
+			<!--
+				A refusal with no draft open has nowhere else to go: the sidebar
+				that normally shows `error` only exists while one is open.
+			-->
+			<NcNoteCard
+				v-if="draft === null && error !== ''"
+				type="error"
+				class="territorio-main__error">
+				{{ error }}
+			</NcNoteCard>
 			<ErrorBoundary>
 				<div class="territorio-app-viewport" :style="{ '--territorio-topbar-clearance': topbarClearance }">
 					<!-- Top floating Omnibox bar and action controls (Google Maps command strip) -->
-					<div ref="topbar" class="territorio-topbar">
+					<div v-show="pane === 'mapa'" ref="topbar" class="territorio-topbar">
 						<OmniboxControl
 							:modelValue="omniboxQuery"
-							:assets="searchable"
+							:assets="liveFiltered"
 							:subcategories="subcategories"
 							@update:modelValue="onOmniboxInput"
 							@selectAsset="onSelectAsset">
-							<!-- On a phone the navigation opens from ☰ in the search box (#324). -->
-							<NcButton
-								v-if="phone"
-								class="territorio-omnibox__menu"
-								variant="tertiary"
-								aria-label="Abrir navegación"
-								@click="toggleNavigation(true)">
-								<template #icon>
-									<NcIconSvgWrapper :path="mdiMenu" />
-								</template>
-							</NcButton>
+							<MenuButton />
 						</OmniboxControl>
 
 						<!-- Rare actions, out of the way (#311). -->
@@ -87,7 +76,7 @@
 								</template>
 								Exportar
 							</NcActionButton>
-							<NcActionButton @click="openPrint">
+							<NcActionButton @click="printing = true">
 								<template #icon>
 									<NcIconSvgWrapper :path="mdiPrinter" />
 								</template>
@@ -95,7 +84,7 @@
 							</NcActionButton>
 						</NcActions>
 
-						<div v-show="pane === 'mapa'" class="territorio-topbar__actions">
+						<div class="territorio-topbar__actions">
 							<!-- «Agregar ▾»: «Lugar» places a new Place (#315), «Línea» and «Área» draw a Route or a Zone (#319).
 							     «Lugar aquí» is a phone's alone (#325): it drops the Place at the device's
 							     own position, so the map under a thumb is the thing being read. -->
@@ -177,7 +166,7 @@
 						<TerritorioMap
 							ref="mapComponent"
 							:class="{ 'territorio-map--sheet': phone && draft !== null }"
-							:features="searchable"
+							:features="liveFiltered"
 							:taxonomy="taxonomy"
 							:selectedId="selectedId"
 							:draftGeometry="draftGeometry"
@@ -268,8 +257,8 @@
 						name field and a column switch as the same thing. What survives the
 						rebuild is `tabla` below, which is where it belongs anyway.
 
-						The LIVE Registry, through Capas and the search box: a table of retired
-						records would disagree with both the map and what Exportar would carry.
+						The LIVE Registry, through Capas: a table of retired records would
+						disagree with both the map and what Exportar would carry.
 					-->
 					<div v-if="pane === 'tabla'" class="territorio-fullscreen-view">
 						<TablaView
@@ -367,7 +356,7 @@
 </template>
 
 <script>
-import { mdiChartBar, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiMenu, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, mdiTable } from '@mdi/js'
+import { mdiChartBar, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMapOutline, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, mdiTable } from '@mdi/js'
 import axios from '@nextcloud/axios'
 import { showError, showUndo } from '@nextcloud/dialogs/toast'
 import { emit } from '@nextcloud/event-bus'
@@ -394,6 +383,7 @@ import FeatureDetail from './components/FeatureDetail.vue'
 import FeatureHistory from './components/FeatureHistory.vue'
 import FeatureList from './components/FeatureList.vue'
 import ImportDialog from './components/ImportDialog.vue'
+import MenuButton from './components/MenuButton.vue'
 import OmniboxControl from './components/OmniboxControl.vue'
 import PrintForm from './components/PrintForm.vue'
 import TablaView from './components/TablaView.vue'
@@ -467,6 +457,7 @@ export default {
 		FeatureHistory,
 		FeatureList,
 		ImportDialog,
+		MenuButton,
 		PrintForm,
 		TablaView,
 		NcActionButton,
@@ -488,7 +479,7 @@ export default {
 
 	setup() {
 		// A phone (#324): below Nextcloud's small-mobile breakpoint.
-		return { PANES, drawingLine, measureLine, pointsNeeded, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiMenu, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, phone: useIsSmallMobile() }
+		return { PANES, drawingLine, measureLine, pointsNeeded, mdiExport, mdiHistory, mdiImport, mdiInformationOutline, mdiNavigation, mdiPlus, mdiPrinter, mdiRuler, phone: useIsSmallMobile() }
 	},
 
 	data() {
@@ -510,8 +501,7 @@ export default {
 			// View is the glossary's word for the whole personal on-screen state —
 			// of which this is one part, alongside the filter above.
 			pane: 'mapa',
-			// What the search box shows, at once. Typing there offers matches, and
-			// search() narrows the Tabla alone to it after a pause (#303).
+			// What the search box shows. Typing there offers matches and narrows nothing.
 			omniboxQuery: '',
 			showTaxonomyDrawer: false,
 			// The map's one mode: 'placing', 'drawing', 'measuring', 'moving' or null for none (#309).
@@ -557,7 +547,7 @@ export default {
 			// The one line a GPS-dropped Place's form shows (#325): the accuracy and
 			// the Exactitud it earned. Cleared wherever `error` is, the same lifetime.
 			gpsNote: '',
-			// Separate from `error`: that one renders in the navigation's list and only
+			// Separate from `error`: that one renders above the views and only
 			// while no record is open, and the Capas panel — where a rename or an
 			// add is refused — is the taxonomy drawer, open on its own terms.
 			taxonomyError: '',
@@ -570,7 +560,6 @@ export default {
 			// an empty list (L1-28), so the surface says it could not load and offers
 			// Reintentar, rather than claiming nothing is there.
 			historyFailed: false,
-			searchTimer: null,
 		}
 	},
 
@@ -604,30 +593,17 @@ export default {
 			return this.mapAnalysisFilter ? analysisMapFeatures(this.inventory, this.mapAnalysisFilter) : this.features
 		},
 
+		/**
+		 * What the map, the list and the Tabla draw, the search box looks through and
+		 * Exportar carries. What is typed in the search box narrows none of them.
+		 */
 		liveFiltered() {
-			return filterFeatures(this.mapFeatures, this.filter, this.subcategories)
+			return filterFeatures(this.mapFeatures, this.filter)
 		},
 
 		/**
-		 * The Capas toggles without the search box's query: what the list draws.
-		 */
-		layersFilter() {
-			return { ...this.filter, query: '' }
-		},
-
-		/**
-		 * What the map draws and the search box looks through: the Capas toggles
-		 * apply, the typed query does not, so a half-typed search never hides a
-		 * place from either. Only the Tabla takes the query (#303).
-		 */
-		searchable() {
-			return filterFeatures(this.mapFeatures, this.layersFilter, this.subcategories)
-		},
-
-		/**
-		 * The Subcategory index the filtering needs: search matches against
-		 * "Category · Subcategory", and `filters.js` stays pure by being handed the
-		 * index rather than importing the taxonomy itself.
+		 * The Subcategory index the search box needs: it matches against
+		 * "Category · Subcategory".
 		 *
 		 * The components that draw labels and swatches derive their own from the
 		 * same `taxonomy` prop. That is not a second source of truth — the taxonomy
@@ -666,9 +642,6 @@ export default {
 			if (this.filter.sectorId) {
 				const sector = this.divisions.find((division) => division.id === Number(this.filter.sectorId))
 				said.push(`sector: ${sector?.name ?? this.filter.sectorId}`)
-			}
-			if (this.filter.query !== '') {
-				said.push(`búsqueda: "${this.filter.query}"`)
 			}
 			if (this.filter.hidden.size > 0) {
 				said.push('con capas filtradas')
@@ -770,7 +743,6 @@ export default {
 	},
 
 	beforeUnmount() {
-		clearTimeout(this.searchTimer)
 		this.topbarObserver.disconnect()
 		this.stopPolling()
 		document.removeEventListener('visibilitychange', this.onVisibilityChange)
@@ -780,19 +752,14 @@ export default {
 	methods: {
 		isFiltered,
 
-		// NcAppNavigation keeps its open state to itself and listens on the event bus.
-		toggleNavigation(open) {
-			emit('toggle-navigation', { open })
-		},
-
 		// Where a pick leaves the navigation: open beside the map, or closed on a phone,
-		// where it lies over the map and the views (#324).
+		// where it lies over the map and the views (#324). NcAppNavigation keeps its open
+		// state to itself and listens on the event bus.
 		settleNavigation() {
-			this.toggleNavigation(!this.phone)
+			emit('toggle-navigation', { open: !this.phone })
 		},
 
 		resetFilter() {
-			clearTimeout(this.searchTimer)
 			this.filter = emptyFilter()
 			this.omniboxQuery = ''
 			this.mapAnalysisFilter = null
@@ -831,29 +798,10 @@ export default {
 
 		onOmniboxInput(query) {
 			this.omniboxQuery = query
-			this.search(query)
 		},
 
 		onSelectAsset(result) {
 			this.selectAndPan(result.id)
-		},
-
-		/**
-		 * Typing narrows the Tabla alone (#303). A new object rather than
-		 * a mutation, like every other filter change, so nothing downstream has to
-		 * wonder who else might be holding it.
-		 *
-		 * Debounced (~150ms, L1-36): a burst of keystrokes collapses to one Tabla
-		 * redraw. Toggles stay immediate: they are discrete clicks, and the same
-		 * timer would only add latency to them.
-		 *
-		 * @param query
-		 */
-		search(query) {
-			clearTimeout(this.searchTimer)
-			this.searchTimer = setTimeout(() => {
-				this.filter = { ...this.filter, query }
-			}, 150)
 		},
 
 		startPolling() {
@@ -1552,12 +1500,6 @@ export default {
 			this.draft.lon = lon.toFixed(7)
 		},
 
-		/** «Más ⋯» › «Imprimir»: the form, over the map it prints. */
-		openPrint() {
-			this.pane = 'mapa'
-			this.printing = true
-		},
-
 		/**
 		 * The form's «Imprimir»: fit the map to the sheet, then ask the browser to print.
 		 * The sheet's layout is this component's (`territorio-app--sheet`).
@@ -1639,8 +1581,7 @@ export default {
 
 .territorio-app-viewport {
 	// How far the topbar reaches over the map: 12px offset + 48px box + 12px of air,
-	// until App measures it (mounted). The full-screen views start below it and the
-	// pin card pans clear of it.
+	// until App measures it (mounted). The pin card pans clear of it.
 	--territorio-topbar-clearance: 72px;
 	position: relative;
 	width: 100%;
@@ -1664,8 +1605,6 @@ export default {
 	// Clear of the navigation's toggle, which sits in the map's top-left corner.
 	left: calc(var(--default-clickable-area) + 2 * var(--app-navigation-padding));
 	right: 12px;
-	// Above the full-screen views (1100), so the search box's results are not
-	// hidden behind the Tabla it is typed over.
 	z-index: 1200;
 	display: flex;
 	flex-wrap: wrap;
@@ -1742,13 +1681,21 @@ $credit-strip: 28px;
 .territorio-phone {
 	--default-clickable-area: 44px;
 
-	// Closed, the navigation opens from ☰ in the search box instead of its own toggle.
+	// Closed, the navigation opens from ☰ (MenuButton) instead of its own toggle.
 	.territorio-navigation.app-navigation--closed :deep(.app-navigation-toggle-wrapper) {
 		display: none;
 	}
 
 	.territorio-topbar {
 		left: 12px;
+	}
+
+	.territorio-content .territorio-main__error {
+		margin-left: 12px;
+	}
+
+	.territorio-fullscreen-view {
+		left: 0;
 	}
 
 	// The strip's controls wrap beside «Más ⋯» instead of below it: the row this saves
@@ -1804,9 +1751,16 @@ $credit-strip: 28px;
 	border-inline-end: none;
 }
 
-.territorio-main__error {
-	margin: 12px 12px 0;
-	flex: 0 0 auto;
+// The refusal takes its own height above whichever view shows.
+.territorio-content {
+	display: flex;
+	flex-direction: column;
+
+	.territorio-main__error {
+		// Clear of the navigation's toggle, as the topbar is.
+		margin: 12px 12px 12px calc(var(--default-clickable-area) + 2 * var(--app-navigation-padding));
+		flex: 0 0 auto;
+	}
 }
 
 .territorio-analysis-selection {
@@ -1819,13 +1773,10 @@ $credit-strip: 28px;
 	font-size: var(--font-size-small);
 }
 
-// Starts below the topbar, which on these views holds the search box and «Más ⋯».
 .territorio-fullscreen-view {
 	position: absolute;
-	top: var(--territorio-topbar-clearance);
-	left: 0;
-	width: 100%;
-	height: calc(100% - var(--territorio-topbar-clearance));
+	// Clear of the navigation's toggle, as the topbar is.
+	inset: 0 0 0 calc(var(--default-clickable-area) + 2 * var(--app-navigation-padding));
 	z-index: 1100;
 	background: var(--color-main-background, #ffffff);
 	overflow-y: auto;

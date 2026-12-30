@@ -12,8 +12,8 @@
 				</p>
 			</div>
 			<div class="territorio-analisis__actions">
-				<NcButton :disabled="summary.total === 0" @click="$emit('export')">
-					Exportar
+				<NcButton :disabled="summary.total === 0" @click="$emit('showTabla')">
+					Ver en la tabla
 				</NcButton>
 				<NcButton variant="primary" :disabled="summary.total === 0" @click="$emit('showMap')">
 					Ver en el mapa
@@ -281,7 +281,7 @@ export default {
 		filter: { type: Object, required: true },
 	},
 
-	emits: ['update:filter', 'showMap', 'editSector', 'export'],
+	emits: ['update:filter', 'showMap', 'showTabla', 'editSector'],
 
 	setup() {
 		return { mdiClose, numberText }

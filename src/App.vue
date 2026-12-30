@@ -170,7 +170,7 @@
 						<TerritorioMap
 							ref="mapComponent"
 							:class="{ 'territorio-map--sheet': phone && draft !== null }"
-							:features="liveFiltered"
+							:features="drawnFeatures"
 							:taxonomy="taxonomy"
 							:selectedId="selectedId"
 							:draftGeometry="draftGeometry"
@@ -247,12 +247,13 @@
 						rebuild is `tabla` below, which is where it belongs anyway.
 
 						Every live record, and none of Mapa's narrowings: the Tabla keeps
-						its own search and Sector list.
+						its own search, Sector list and selection from Análisis.
 					-->
 					<div v-if="pane === 'tabla'" class="territorio-fullscreen-view">
 						<TablaView
 							v-model:view="tabla"
 							:features="features"
+							:selection="tablaSelection"
 							:taxonomy="taxonomy"
 							:divisions="divisions"
 							:selectedId="selectedId"
@@ -265,8 +266,8 @@
 							:inventory="inventory"
 							:summary="analysisCounts"
 							@showMap="showAnalysisOnMap"
-							@editSector="editFromCard"
-							@export="exporting = true" />
+							@showTabla="showAnalysisInTabla"
+							@editSector="editFromCard" />
 					</div>
 				</div>
 			</ErrorBoundary>
@@ -543,12 +544,13 @@ export default {
 			measured: null,
 			drawTool: 'Line',
 			// The Tabla's own View — which columns it draws, in what order (#105), and
-			// its own search and Sector (#469). Here and not in the component for the
+			// its own search and Sector (#469), and the Análisis filter whose places it was
+			// handed, null for none (#475). Here and not in the component for the
 			// reason the filter is here: the View is personal (CONTEXT.md) and lives in
 			// this browser, and the pane itself is rebuilt on every switch. HIDDEN
 			// columns rather than shown ones, filters.js's rule: a column added to
 			// COLUMNS is absent from the set, so it appears on its own.
-			tabla: { hidden: new Set(), key: 'name', ascending: true, query: '', sectorId: '' },
+			tabla: { hidden: new Set(), key: 'name', ascending: true, query: '', sectorId: '', analysisFilter: null },
 			exporting: false,
 			importing: false,
 			printing: false,
@@ -615,12 +617,27 @@ export default {
 			return this.mapAnalysisFilter ? analysisMapFeatures(this.inventory, this.mapAnalysisFilter) : this.features
 		},
 
+		/** What «Ver en la tabla» brought, without the «Dentro de» Zone Mapa draws; null for none. */
+		tablaSelection() {
+			return this.tabla.analysisFilter && filterInventory(this.inventory, this.tabla.analysisFilter)
+		},
+
 		/**
 		 * What the map and the list draw, the search box looks through and
 		 * Exportar carries. What is typed in the search box narrows none of them.
 		 */
 		liveFiltered() {
 			return filterFeatures(this.mapFeatures, this.filter)
+		},
+
+		/**
+		 * What the map draws: `liveFiltered`, and the open record when Mapa hides it, since
+		 * the Tabla opens those too. A Place in «Mover» stays, its card closed on a phone (#475).
+		 */
+		drawnFeatures() {
+			const kept = [this.selectedId, this.mapMode === 'moving' ? this.movingId : null]
+			const shown = new Set(this.liveFiltered.map((feature) => feature.id))
+			return [...this.liveFiltered, ...this.features.filter(({ id }) => kept.includes(id) && !shown.has(id))]
 		},
 
 		/**
@@ -636,8 +653,8 @@ export default {
 		},
 
 		/**
-		 * What an export would carry: the live filtered set — the same set Mapa
-		 * draws.
+		 * What an export would carry: the live filtered set, without a hidden record
+		 * the map draws while it is open.
 		 *
 		 * No retired filter is needed: `liveFiltered` derives from `features`,
 		 * and `mergeInto` moves a record out of `features` the moment it is
@@ -645,7 +662,7 @@ export default {
 		 * anyway (`FeatureMapper::findByIds`, ADR-0005).
 		 */
 		exportableIds() {
-			return (this.pane === 'analisis' ? this.analysisFiltered : this.liveFiltered).map((feature) => feature.id)
+			return this.liveFiltered.map((feature) => feature.id)
 		},
 
 		/**
@@ -656,10 +673,6 @@ export default {
 		 * know what left the building, not to reconstruct a filter object.
 		 */
 		exportScope() {
-			if (this.pane === 'analisis') {
-				const chips = analysisChips(this.inventory, this.analysisFilter)
-				return chips.length ? `Análisis: ${chips.map((chip) => chip.label).join(', ')}` : 'Análisis: todos los activos registrados'
-			}
 			const said = this.mapAnalysisFilter ? ['selección de Análisis', ...analysisChips(this.inventory, this.mapAnalysisFilter).map((chip) => chip.label)] : []
 			if (this.filter.sectorId) {
 				const sector = this.divisions.find((division) => division.id === Number(this.filter.sectorId))
@@ -682,7 +695,7 @@ export default {
 
 		/** Whether the open record is a Place the map draws: «Mover» drags its pin. */
 		movable() {
-			return this.liveFiltered.some((feature) => feature.id === this.selectedId && feature.geometry?.type === 'Point')
+			return this.drawnFeatures.some((feature) => feature.id === this.selectedId && feature.geometry?.type === 'Point')
 		},
 
 		/**
@@ -802,6 +815,11 @@ export default {
 			this.pane = 'mapa'
 			await this.$nextTick()
 			this.$refs.mapComponent?.fitStreetBounds(boundsOfRecords(this.liveFiltered))
+		},
+
+		showAnalysisInTabla() {
+			this.tabla = { ...this.tabla, query: '', sectorId: '', analysisFilter: { ...this.analysisFilter } }
+			this.pane = 'tabla'
 		},
 
 		clearAnalysisSelection() {

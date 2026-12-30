@@ -1,5 +1,5 @@
 import { intersectsArea } from './areaGeometry.js'
-import { countsFor, matches } from './filters.js'
+import { matches } from './filters.js'
 import { colourOf, DIVISIONS_SLUG, indexSubcategories, treeOf } from './taxonomy.js'
 
 /** Analytics is a personal View of the complete Registry, never the map viewport. */
@@ -18,7 +18,8 @@ export function inventoryFor(features, taxonomy) {
 	const boundaries = live.filter((feature) => subcategories.get(feature.subcategoryId)?.categorySlug === DIVISIONS_SLUG)
 	return {
 		assets: live.filter((feature) => subcategories.get(feature.subcategoryId)?.categorySlug !== DIVISIONS_SLUG),
-		categories: treeOf(taxonomy),
+		// Nothing can be filed under a Category with no Subcategory, so no filter or bar names one.
+		categories: treeOf(taxonomy).filter((category) => category.subcategories.length > 0),
 		subcategories,
 		sectors: boundaries.filter((feature) => subcategories.get(feature.subcategoryId)?.slug === 'sector'),
 		// «Dentro de» offers every live Zone, whatever its Subcategory (ADR-0023).
@@ -68,28 +69,6 @@ export function filterInventory(inventory, filter) {
 }
 
 /**
- *
- * @param inventory
- * @param features
- */
-export function analysisSummary(inventory, features) {
-	const locations = { located: 0, missing: 0, outside: 0, unassessed: 0 }
-	for (const feature of features) {
-		const status = locationOf(feature, inventory)
-		if (status !== 'missing') {
-			locations.located++
-		}
-		if (status in locations) {
-			locations[status]++
-		}
-	}
-	return {
-		...countsFor(features, inventory.categories),
-		locations,
-	}
-}
-
-/**
  * A row of the table of Sectores, with its places per 1,000 people.
  *
  * @param {number|null} people the registered people, or null while unknown
@@ -132,35 +111,71 @@ export function sectorComparison(inventory, filter) {
 
 export const ANALYSIS_KINDS = [
 	{ id: 'place', label: 'Lugar' },
-	{ id: 'zone', label: 'Zona' },
+	{ id: 'route', label: 'Línea' },
+	{ id: 'zone', label: 'Área' },
 ]
 
+/** `limits`: whether the choice needs a Sector with a boundary (true) or none at all (false). */
 export const ANALYSIS_LOCATIONS = [
 	{ id: 'located', label: 'Con ubicación' },
+	{ id: 'inside', label: 'En un sector', limits: true },
+	{ id: 'outside', label: 'Fuera de los sectores', limits: true },
 	{ id: 'missing', label: 'Sin ubicación' },
-	{ id: 'outside', label: 'Fuera de sectores conocidos' },
-	{ id: 'unassessed', label: 'Sin límites para comparar' },
+	{ id: 'unassessed', label: 'Sin límites para comparar', limits: false },
 ]
+
+/**
+ * The choices of «Ubicación» that can match.
+ *
+ * @param {object} inventory what inventoryFor() returns
+ */
+export function analysisLocations(inventory) {
+	const limits = boundedSectors(inventory).length > 0
+	return ANALYSIS_LOCATIONS.filter((choice) => (choice.limits ?? limits) === limits)
+}
+
+/**
+ * «Por revisar»: the Features with no location and those outside the Sectors, under
+ * every filter but «Ubicación», which a click on one of them sets.
+ *
+ * @param {object} inventory what inventoryFor() returns
+ * @param {object} filter the Análisis filter
+ */
+export function placesToReview(inventory, filter) {
+	const found = filterInventory(inventory, { ...filter, location: '' }).map((feature) => locationOf(feature, inventory))
+	return ['missing', 'outside']
+		.flatMap((id) => analysisLocations(inventory).filter((choice) => choice.id === id))
+		.map(({ id, label }) => ({ id, label, total: found.filter((location) => location === id).length }))
+}
+
+/**
+ * One chip per filter in use. A Category and its Subcategory are one filter, «Categoría».
+ *
+ * @param {object} inventory what inventoryFor() returns
+ * @param {object} filter the Análisis filter
+ */
+export function analysisChips(inventory, filter) {
+	const chosen = (choices, id) => choices.find((choice) => String(choice.id) === String(id))
+	const category = filter.subcategoryId
+		? inventory.subcategories.get(Number(filter.subcategoryId))
+		: chosen(inventory.categories, filter.categoryId)
+	const chips = [
+		['categoryId', 'Categoría', category?.label],
+		['areaId', 'Dentro de', analysisArea(inventory, filter)?.name],
+		['query', 'Buscar', `«${filter.query.trim()}»`],
+		['kind', 'Tipo', chosen(ANALYSIS_KINDS, filter.kind)?.label],
+		['location', 'Ubicación', chosen(ANALYSIS_LOCATIONS, filter.location)?.label],
+	]
+	return chips.filter(([key]) => String(filter[key]).trim() !== '')
+		.map(([key, name, label]) => ({ key, label: label ?? `${name}: No disponible` }))
+}
 
 /**
  *
  * @param inventory
- * @param filter
  */
-export function analysisChips(inventory, filter) {
-	const options = [
-		['query', 'Búsqueda', null],
-		['categoryId', 'Categoría', inventory.categories],
-		['subcategoryId', 'Subcategoría', inventory.categories.flatMap((category) => category.subcategories)],
-		['areaId', 'Dentro de', inventory.zones],
-		['kind', 'Tipo', ANALYSIS_KINDS],
-		['location', 'Ubicación', ANALYSIS_LOCATIONS],
-	]
-	return options.filter(([key]) => String(filter[key] ?? '').trim() !== '').map(([key, label, choices]) => {
-		const choice = choices?.find((choice) => String(choice.id) === String(filter[key]))
-		const value = choices === null ? filter[key] : (choice?.label ?? choice?.name ?? 'No disponible')
-		return { key, label: `${label}: ${value}` }
-	})
+function boundedSectors(inventory) {
+	return inventory.sectors.filter((sector) => sector.geometry !== null && sector.geometry !== undefined)
 }
 
 /**
@@ -172,7 +187,7 @@ function locationOf(feature, inventory) {
 	if (feature.geometry === null || feature.geometry === undefined) {
 		return 'missing'
 	}
-	const sectors = inventory.sectors.filter((sector) => sector.geometry !== null && sector.geometry !== undefined)
+	const sectors = boundedSectors(inventory)
 	if (sectors.length === 0) {
 		return 'unassessed'
 	}

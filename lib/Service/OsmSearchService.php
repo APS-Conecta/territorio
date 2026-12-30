@@ -15,6 +15,7 @@ use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Domain\BoundingBox;
 use OCA\Territorio\Domain\ComunaExtent;
 use OCA\Territorio\Domain\OsmResult;
+use OCA\Territorio\Domain\RegionExtent;
 use OCA\Territorio\Exception\ServerFaultException;
 use OCA\Territorio\Migration\EnsureSeedData;
 use OCP\App\IAppManager;
@@ -35,6 +36,8 @@ class OsmSearchService {
 	public const KEY_URL = 'osm_search_url';
 	public const PUBLIC_SERVICE = 'https://nominatim.openstreetmap.org';
 	public const MAX_TEXT = 200;
+	/** The most results the service gives to one request, and so the most ids it is told to leave out. */
+	public const MAX_RESULTS = 40;
 	private const MAX_ROWS = 10;
 	private const MAX_SECONDS = 10;
 	private const MAX_BYTES = 2 * 1024 * 1024;
@@ -57,19 +60,55 @@ class OsmSearchService {
 	/**
 	 * The streets and places found in the Comuna extent, or in the area on screen when there is none.
 	 *
-	 * @return list<array<string, mixed>> as {@see OsmResult::toClient()} builds them
+	 * `ids` is all the service returned, for {@see searchRegion()} to leave out; null when there is
+	 * no region to ask next.
+	 *
+	 * @return array{rows: list<array<string, mixed>>, ids: ?list<string>} rows as {@see OsmResult::toClient()} builds them
 	 * @throws ServerFaultException when the service gives no usable answer
 	 */
 	public function search(string $text, BoundingBox $onScreen): array {
-		$box = ComunaExtent::forCut($this->comuna->get()->cut)?->box() ?? $onScreen;
-		$results = array_filter(array_map(OsmResult::read(...), $this->ask($text, $box)));
-		$results = $this->withoutRecorded($results);
+		$cut = $this->comuna->get()->cut;
+		$results = array_filter(array_map(OsmResult::read(...), $this->ask($text, ComunaExtent::forCut($cut)?->box() ?? $onScreen)));
+
+		return ['rows' => $this->rows(OsmResult::joinStreets($this->withoutRecorded($results))), 'ids' => RegionExtent::forCut($cut) === null ? null : array_column($results, 'id')];
+	}
+
+	/**
+	 * Those found in the Region extent, each with its city; none when there is no region.
+	 *
+	 * @param list<string> $without the OpenStreetMap ids to leave out
+	 * @return array{rows: list<array<string, mixed>>, ids: null}
+	 * @throws ServerFaultException when the service gives no usable answer
+	 */
+	public function searchRegion(string $text, array $without): array {
+		$region = RegionExtent::forCut($this->comuna->get()->cut);
+		if ($region === null) {
+			return ['rows' => [], 'ids' => null];
+		}
+		$results = array_filter(array_map(OsmResult::read(...), $this->ask($text, $region->box(), $without)));
+		$results = array_filter($results, static fn (OsmResult $result): bool => $region->holds($result->lon(), $result->lat()));
+		$results = OsmResult::joinStreets($this->withoutRecorded($results), byCity: true);
+		$rows = $this->rows($results);
+		foreach ($rows as $index => $row) {
+			$rows[$index]['city'] = $results[$index]->city;
+		}
+
+		return ['rows' => $rows, 'ids' => null];
+	}
+
+	/**
+	 * The first of the results, as the browser receives them.
+	 *
+	 * @param list<OsmResult> $results
+	 * @return list<array<string, mixed>>
+	 */
+	private function rows(array $results): array {
 		$ids = $this->taxonomy->subcategoryIds();
 		$unclassified = $ids[implode('/', EnsureSeedData::FALLBACK)] ?? null;
 
 		return array_map(
 			static fn (OsmResult $result): array => $result->toClient($result->street ? null : $ids[$result->subcategory ?? ''] ?? $unclassified),
-			array_slice(OsmResult::joinStreets($results), 0, self::MAX_ROWS),
+			array_slice($results, 0, self::MAX_ROWS),
 		);
 	}
 
@@ -96,10 +135,11 @@ class OsmSearchService {
 	/**
 	 * One request, with the parameters of spec #467 and no others, unless a good answer was kept.
 	 *
+	 * @param list<string> $without the OpenStreetMap ids to leave out
 	 * @return array<mixed> the answer's features
 	 * @throws ServerFaultException
 	 */
-	private function ask(string $text, BoundingBox $box): array {
+	private function ask(string $text, BoundingBox $box, array $without = []): array {
 		try {
 			$url = OsmSearchAddress::check($this->address->get());
 
@@ -122,8 +162,8 @@ class OsmSearchService {
 					'accept-language' => 'es',
 					'viewbox' => implode(',', [$box->minLon(), $box->minLat(), $box->maxLon(), $box->maxLat()]),
 					'bounded' => 1,
-					'limit' => 40,
-				],
+					'limit' => self::MAX_RESULTS,
+				] + ($without === [] ? [] : ['exclude_place_ids' => implode(',', $without)]),
 				// The policy asks for the application's own name; the centre's never leaves.
 				'headers' => ['User-Agent' => sprintf(
 					'Territorio/%s (+https://github.com/APS-Conecta/territorio)',

@@ -39,12 +39,17 @@ final class OsmResult {
 		'highway=bus_stop' => 'movilidad_transporte/paradero',
 	];
 
+	private const ID_LETTERS = ['node' => 'N', 'way' => 'W', 'relation' => 'R'];
+
 	private function __construct(
+		/** Its OpenStreetMap id, as the service takes it back: N, W or R and digits. */
+		public readonly string $id,
 		public readonly bool $street,
 		/** A place's `category/subcategory`; null for a tag the table does not have. */
 		public readonly ?string $subcategory,
 		public readonly string $name,
 		private readonly string $address,
+		public readonly string $city,
 		public readonly BoundingBox $box,
 		/** @var list<list<array{float, float}>> a street's, in one or more parts, each position as [longitude, latitude] */
 		private readonly array $lines,
@@ -53,17 +58,20 @@ final class OsmResult {
 
 	/** Null for a result with no OpenStreetMap object behind it, such as a postcode, or with no position. */
 	public static function read(mixed $feature): ?self {
-		$said = $feature['properties']['geocoding'] ?? null;
+		$said = (array)($feature['properties']['geocoding'] ?? null);
+		$letter = self::ID_LETTERS[self::text($said, 'osm_type')] ?? null;
 		$lines = self::lines([$feature['geometry']['coordinates'] ?? null]);
-		if (!isset($said['osm_type'], $said['osm_id']) || $lines === []) {
+		if ($letter === null || !is_int($said['osm_id'] ?? null) || $lines === []) {
 			return null;
 		}
 
 		return new self(
+			$letter . $said['osm_id'],
 			($said['type'] ?? null) === 'street',
 			self::SUBCATEGORIES[self::text($said, 'osm_key') . '=' . self::text($said, 'osm_value')] ?? null,
 			self::text($said, 'name'),
 			trim(self::text($said, 'street') . ' ' . self::text($said, 'housenumber')),
+			self::text($said, 'city'),
 			BoundingBox::around(array_merge(...$lines)),
 			$lines,
 		);
@@ -73,16 +81,17 @@ final class OsmResult {
 	 * One result per street, whose pieces OpenStreetMap keeps apart: those of one name, ignoring case and accents.
 	 *
 	 * @param array<self> $results
+	 * @param bool $byCity joins only within one city, for an area where a name is another street in each
 	 * @return list<self> each street in its first piece's place, with one box and one line
 	 */
-	public static function joinStreets(array $results): array {
+	public static function joinStreets(array $results, bool $byCity = false): array {
 		$joined = [];
 		foreach ($results as $result) {
 			if (!$result->street) {
 				$joined[] = $result;
 				continue;
 			}
-			$key = 'street ' . Text::fold($result->name);
+			$key = 'street ' . Text::fold($result->name) . ($byCity ? "\n" . Text::fold($result->city) : '');
 			$first = $joined[$key] ?? null;
 			$joined[$key] = $first === null ? $result : $first->extendedBy($result);
 		}
@@ -94,13 +103,25 @@ final class OsmResult {
 		$lines = [...$this->lines, ...$piece->lines];
 
 		return new self(
+			$this->id,
 			$this->street,
 			$this->subcategory,
 			$this->name,
 			$this->address,
+			$this->city,
 			BoundingBox::around(array_merge(...$lines)),
 			$lines,
 		);
+	}
+
+	/** The point itself, or the middle of an outline. */
+	public function lat(): float {
+		return ($this->box->minLat() + $this->box->maxLat()) / 2;
+	}
+
+	/** See {@see lat()}. */
+	public function lon(): float {
+		return ($this->box->minLon() + $this->box->maxLon()) / 2;
 	}
 
 	/**
@@ -115,9 +136,8 @@ final class OsmResult {
 			'name' => $this->name,
 			'address' => $this->address,
 			'subcategoryId' => $subcategoryId,
-			// The point itself, or the middle of an outline.
-			'lat' => ($this->box->minLat() + $this->box->maxLat()) / 2,
-			'lon' => ($this->box->minLon() + $this->box->maxLon()) / 2,
+			'lat' => $this->lat(),
+			'lon' => $this->lon(),
 			'bounds' => $this->box->corners(),
 			// Latitude first, as Leaflet draws it. A place is shown by its point alone.
 			'line' => $this->street

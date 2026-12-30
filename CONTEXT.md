@@ -24,6 +24,12 @@ map reopens on a person's last extent (View); the first time, on the bounds of t
 while they are empty or zero-size and there is no Comuna extent, on Chile.
 _Avoid_: coverage area, map bounds, viewport, pan limit
 
+**Region extent**:
+The Comuna extents whose CUT code shares its first two digits with the Comuna's, and the box around
+them. A search in OpenStreetMap asks that box when the Comuna gives few results, and keeps only what
+falls in one of the extents.
+_Avoid_: regional area, provincia
+
 **Territorio**:
 The part of the Comuna one CESFAM is responsible for. Always a portion of it, never the whole of
 it, and never reaching into a second Comuna.

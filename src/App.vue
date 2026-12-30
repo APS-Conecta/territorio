@@ -59,9 +59,11 @@
 							:subcategories="subcategories"
 							:osm="osm"
 							:canAskOsm="osmSearch"
+							:osmRegion="osmRegion"
 							@update:modelValue="onOmniboxInput"
 							@selectAsset="onSelectAsset"
 							@searchOsm="searchOsm"
+							@searchOsmRegion="searchOsmRegion"
 							@selectOsm="goToOsmResult">
 							<MenuButton />
 						</OmniboxControl>
@@ -444,6 +446,9 @@ import {
  */
 const POLL_INTERVAL_MS = 5000
 
+/** The most results a search lists for the Comuna: with fewer, the region is asked too. */
+const OSM_GROUP_ROWS = 10
+
 /** The views the navigation switches between: `pane`'s values, in the order shown. */
 const PANES = [
 	{ id: 'mapa', name: 'Mapa', icon: mdiMapOutline },
@@ -525,6 +530,8 @@ export default {
 			omniboxQuery: '',
 			// What asking OpenStreetMap for it came to, for the search box to show; null until asked.
 			osm: null,
+			// The same for the rest of the region, asked when the Comuna gave few results.
+			osmRegion: null,
 			// The OpenStreetMap result gone to, which is in no Registry; null for none.
 			found: null,
 			showTaxonomyDrawer: false,
@@ -755,6 +762,7 @@ export default {
 		// Another text is another question: the answer shown, and one still on its way, are dropped.
 		omniboxQuery(query) {
 			this.osm = null
+			this.osmRegion = null
 			if (query.trim() === '') {
 				this.found = null
 			}
@@ -848,33 +856,56 @@ export default {
 			this.selectAndPan(result.id)
 		},
 
-		/** Ask OpenStreetMap for what the search box holds, through the server (ADR-0004). Only a person's Enter or click gets here. */
+		/** Ask OpenStreetMap for what the search box holds, first in the Comuna. Only a person's Enter or click gets here. */
 		async searchOsm() {
-			if (this.osm?.state === 'waiting') {
+			if (this.osm?.state === 'waiting' || this.osmRegion?.state === 'waiting') {
 				return
 			}
 			this.found = null
-			this.osm = { state: 'waiting', rows: [] }
-			const asked = this.osm
+			this.osmRegion = null
+			const answer = await this.askOsm('osm')
+			// No ids: there is no Comuna, and so no region.
+			if (answer?.ids && answer.rows.length < OSM_GROUP_ROWS) {
+				this.searchOsmRegion()
+			}
+		},
+
+		/** Ask for the rest of the region, leaving out what the Comuna's search returned. */
+		searchOsmRegion() {
+			this.askOsm('osmRegion', { reach: 'region', exclude: this.osm.ids })
+		},
+
+		/**
+		 * One request through the server (ADR-0004). What it came to is dropped when a newer one, or none, took its place.
+		 *
+		 * @param {string} group where to keep it: 'osm' or 'osmRegion'
+		 * @param {object} more what the request says beyond the text and the area on screen
+		 * @return {Promise<object|undefined>} what is kept, or undefined when it was dropped
+		 */
+		async askOsm(group, more = {}) {
+			this[group] = { state: 'waiting', rows: [] }
+			const asked = this[group]
 			let answer = { state: 'failed', rows: [] }
 			try {
 				const { data } = await axios.post(
 					generateUrl('/apps/territorio/osm-search'),
-					{ text: this.omniboxQuery.trim(), ...this.extent },
+					{ text: this.omniboxQuery.trim(), ...this.extent, ...more },
 				)
-				answer = { state: 'answered', rows: data.rows.map((row) => osmResult(row, this.subcategories)) }
+				answer = { state: 'answered', rows: data.rows.map((row) => osmResult(row, this.subcategories)), ids: data.ids }
 			} catch (exception) {
 				warnError('asking OpenStreetMap failed', exception)
 			}
-			if (this.osm === asked) {
-				this.osm = answer
+			if (this[group] !== asked) {
+				return undefined
 			}
+			this[group] = answer
+			return answer
 		},
 
 		/**
 		 * Show an OpenStreetMap result: a street marked in full, a place under a pin and a card of its own.
 		 *
-		 * @param {object} result one of `osm.rows`
+		 * @param {object} result one of `osm.rows` or `osmRegion.rows`
 		 */
 		goToOsmResult(result) {
 			this.found = result
@@ -1627,6 +1658,7 @@ export default {
 				if (isNew) {
 					// OpenStreetMap's answer may still offer the place just recorded: the next search leaves it out.
 					this.osm = null
+					this.osmRegion = null
 					showUndo('Guardado', () => this.retire(data.id))
 				}
 				// The cursor is deliberately NOT advanced here. Jumping it to our

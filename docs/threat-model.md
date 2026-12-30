@@ -43,7 +43,7 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
 | ODS review: `POST /ods/preview`, `POST /ods/revise`, `POST /ods/commit` (`OdsController`) | every logged-in user | `#[NoAdminRequired]`; CSRF; `preview` takes a file sent in the request or one the caller can open in their own Nextcloud Files, shared ones included, up to 8 MiB (`ImportFiles`); `revise` and `commit` read the spreadsheet only from the preview kept in the caller's session and refuse without its current token; from the request, `revise` takes `row` and `subcategoryId`, and `commit` takes `decisions`; `commit` refuses when the Registry or the taxonomy changed since the preview (`OdsImportService::commit`) |
 | Export: `POST /export`, **`POST /export/contacts`** (`ExportController`) | every logged-in user | contact export: `#[PasswordConfirmationRequired(strict: true)]` plus a log row (ADR-0006, ADR-0012) |
 | Export log: `GET /export/history` (`ExportController::history`) | **admins only** | no `#[NoAdminRequired]`, deliberately (`lib/Controller/ExportController.php:64-68`) |
-| OpenStreetMap search: `POST /osm-search` (`OsmSearchController`) | every logged-in user | `#[NoAdminRequired]`; CSRF; a text of 1 to 200 characters and four degrees in range, and nothing else of the request is used; the limits of the fetch are under «Trust boundaries» |
+| OpenStreetMap search: `POST /osm-search` (`OsmSearchController`) | every logged-in user | `#[NoAdminRequired]`; CSRF; a text of 1 to 200 characters, four degrees in range, a reach (Comuna or region) and at most 40 OpenStreetMap ids, each `N`, `W` or `R` and up to 19 digits, and nothing else of the request is used; the limits of the fetch are under «Trust boundaries» |
 | Boundaries: `GET /boundaries`; changes: `GET /changes` | every logged-in user | `#[NoAdminRequired]` |
 | Admin settings: `PUT /settings/comuna`, `PUT /settings/osm-search` (`AdminSettingsController`) | **admins only** | no `#[NoAdminRequired]` and no `#[NoCSRFRequired]`, on purpose (see the `AdminSettingsController` class docblock) |
 | CLI `occ territorio:import` (`lib/Command/Import.php`) | server operators | shell access |
@@ -79,10 +79,11 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
   fragment, checked when it is saved and again when it is asked; no redirect is followed; and the request
   ends at 10 seconds or 2 MB. At most one request per second leaves, whoever asks
   (`lib/Service/OsmSearchPace.php`): a search whose turn is more than 5 seconds off fails at once, so that
-  waiting searches do not hold the PHP workers. The answer is untrusted: only a name, an address, a
-  Subcategory and coordinates reach the browser, as text and numbers.
+  waiting searches do not hold the PHP workers. The answer is untrusted: only a name, an address, a city, a
+  Subcategory, coordinates and OpenStreetMap ids reach the browser, as text and numbers.
 - **Search privacy:** the typed text and one box leave the centre: the Comuna extent, or the area on
-  screen when no Comuna is set. A person may type a neighbour's name or address. The request comes from
+  screen when no Comuna is set. When the Comuna gives few results the text leaves once more, with the
+  box of the Region extent and the OpenStreetMap ids already returned. A person may type a neighbour's name or address. The request comes from
   the server's address, under a User-Agent that names the app and its version and not the centre. The
   text is in neither the web server's log, since the route is a `POST`, nor in the app's: a failure logs
   the kind of error alone. A good answer stays a day in Nextcloud's distributed cache, under a hash of

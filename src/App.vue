@@ -523,7 +523,7 @@ export default {
 			omniboxQuery: '',
 			// What asking OpenStreetMap for it came to, for the search box to show; null until asked.
 			osm: null,
-			// The OpenStreetMap place gone to, which is in no Registry; null for none.
+			// The OpenStreetMap result gone to, which is in no Registry; null for none.
 			found: null,
 			showTaxonomyDrawer: false,
 			// The map's one mode: 'placing', 'drawing', 'measuring', 'moving' or null for none (#309).
@@ -853,12 +853,12 @@ export default {
 		},
 
 		/**
-		 * Show an OpenStreetMap result: a street in full, a place under a pin and a card of its own.
+		 * Show an OpenStreetMap result: a street marked in full, a place under a pin and a card of its own.
 		 *
 		 * @param {object} result one of `osm.rows`
 		 */
 		goToOsmResult(result) {
-			this.found = result.street ? null : result
+			this.found = result
 			if (result.street) {
 				this.$refs.mapComponent.fitStreetBounds(result.bounds)
 			} else {

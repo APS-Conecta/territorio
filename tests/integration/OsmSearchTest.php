@@ -141,6 +141,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 				'lat' => -39.8128443,
 				'lon' => -73.2469367,
 				'bounds' => [[-39.8128443, -73.2469367], [-39.8128443, -73.2469367]],
+				'line' => [],
 			],
 			[
 				// An outline: its middle. `building=commercial` is a tag the table does not have.
@@ -151,6 +152,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 				'lat' => -39.66491615,
 				'lon' => -72.95080795,
 				'bounds' => [[-39.6649752, -72.9509019], [-39.6648571, -72.950714]],
+				'line' => [],
 			],
 			[
 				'street' => true,
@@ -160,6 +162,17 @@ final class OsmSearchTest extends IntegrationTestCase {
 				'lat' => -39.83675600,
 				'lon' => -73.2115971,
 				'bounds' => [[-39.8381007, -73.213264], [-39.8354113, -73.2099302]],
+				'line' => [[
+					[-39.8354113, -73.213264],
+					[-39.8365077, -73.2119018],
+					[-39.8365604, -73.2118362],
+					[-39.8370134, -73.2112698],
+					[-39.8370932, -73.2111637],
+					[-39.8375645, -73.2105951],
+					[-39.8379276, -73.2101452],
+					[-39.8380133, -73.210039],
+					[-39.8381007, -73.2099302],
+				]],
 			],
 			[
 				// A house number with no name is known by its address.
@@ -170,8 +183,38 @@ final class OsmSearchTest extends IntegrationTestCase {
 				'lat' => -39.8209719,
 				'lon' => -73.2494498,
 				'bounds' => [[-39.8209719, -73.2494498], [-39.8209719, -73.2494498]],
+				'line' => [],
 			],
 		], $answer->getData()['rows'], 1e-9);
+	}
+
+	/** «Picarte»: 17 pieces of one avenue, and the other street, the 13th result, still within the ten rows. */
+	public function testThePiecesOfAStreetBecomeOneRowWithOneBoxAndOneLine(): void {
+		$rows = $this->search('Picarte', self::answer(self::picarte()))->getData()['rows'];
+
+		self::assertSame(['Avenida Ramón Picarte', 'Ramón Picarte'], array_column($rows, 'name'));
+		self::assertEqualsWithDelta([[-39.8443151, -73.2402639], [-39.8148883, -73.2023845]], $rows[0]['bounds'], 1e-9);
+		self::assertEqualsWithDelta([-39.8296017, -73.2213242], [$rows[0]['lat'], $rows[0]['lon']], 1e-9);
+		self::assertCount(17, $rows[0]['line']);
+		self::assertEqualsWithDelta([[[-39.8373014, -73.2098076], [-39.8375773, -73.2095039]]], $rows[1]['line'], 1e-9);
+	}
+
+	/** Neither case nor accents tell two streets apart, and a place is no piece of the street it is called after. */
+	public function testOnlyStreetsAreJoinedAndByTheirNameAlone(): void {
+		[$street, $piece, $other] = self::picarte();
+		$piece['properties']['geocoding']['name'] = 'AVENIDA RAMON PICARTE';
+		$other['properties']['geocoding']['name'] = 'Arturo Prat';
+		$other['geometry'] = [
+			'type' => 'MultiLineString',
+			'coordinates' => [$other['geometry']['coordinates'], $piece['geometry']['coordinates']],
+		];
+		$place = self::saying(['name' => 'Avenida Ramón Picarte']);
+
+		$rows = $this->search('Picarte', self::answer([$street, $place, $piece, $other]))->getData()['rows'];
+
+		self::assertSame(['Avenida Ramón Picarte', 'Avenida Ramón Picarte', 'Arturo Prat'], array_column($rows, 'name'));
+		self::assertSame([true, false, true], array_column($rows, 'street'));
+		self::assertSame([2, 0, 2], array_map(count(...), array_column($rows, 'line')));
 	}
 
 	/** Spec #467's table from OpenStreetMap tags to Subcategories. */
@@ -560,6 +603,11 @@ final class OsmSearchTest extends IntegrationTestCase {
 		return $features === null
 			? $saved
 			: json_encode(['features' => $features] + json_decode($saved, true), JSON_THROW_ON_ERROR);
+	}
+
+	/** @return list<array<string, mixed>> the results saved of a search for «Picarte» */
+	private static function picarte(): array {
+		return json_decode((string)file_get_contents(__DIR__ . '/../fixtures/osm-picarte.json'), true)['features'];
 	}
 
 	/** The saved answer's first result, a pharmacy, saying $said instead. */

@@ -13142,6 +13142,7 @@ def _osm_rows(page):
             "lat": lat,
             "lon": lon,
             "bounds": [[lat, lon], [lat, lon]],
+            "line": [],
         }
 
     return [
@@ -13154,6 +13155,7 @@ def _osm_rows(page):
             "lat": -39.836756,
             "lon": -73.2115971,
             "bounds": [[-39.8381007, -73.213264], [-39.8354113, -73.2099302]],
+            "line": [[[-39.8354113, -73.213264], [-39.8381007, -73.2099302]]],
         },
         place("", "General Lagos 1107", other, -39.8209719, -73.2494498),
     ]
@@ -13484,6 +13486,117 @@ def a_found_place_is_added_with_its_form_filled_in(page, failures):
         # They stand far from the run's other records, whose bounds later checks read.
         for name in (pharmacy["name"], named):
             retire_in_the_registry(page, name)
+
+
+def a_street_is_marked_until_the_next_thing_is_shown(page, failures):
+    """#478: choosing a street of OpenStreetMap's marks its whole length, each piece a line of
+    its own. A drawing doesn't stick to the mark and paper leaves it out. The next search, the
+    next record opened, the search cleared and a place chosen each take it off the map."""
+    url = "**/apps/territorio/osm-search"
+    typed = f"Rediseño {REDESIGN}"
+    # The ends of two of the avenue's pieces, a kilometre apart, from tests/fixtures/osm-picarte.json
+    # (© OpenStreetMap contributors, ODbL).
+    pieces = [
+        [[-39.8354113, -73.213264], [-39.8381007, -73.2099302]],
+        [[-39.8168651, -73.2347836], [-39.8184123, -73.232114]],
+    ]
+    place, avenue, _ = _osm_rows(page)
+    avenue["bounds"] = [[-39.8381007, -73.2347836], [-39.8168651, -73.2099302]]
+    avenue["line"] = pieces
+    box = page.locator(SEARCH)
+    osm = page.locator(".territorio-omnibox__osm")
+    street = osm.get_by_role("option", name=avenue["name"])
+    mark = page.locator(".territorio-found-street")
+    on_the_map = "(at) => { const p = window.__territorioMap.latLngToContainerPoint(at); return [p.x, p.y] }"
+
+    def choose_the_street():
+        box.fill("")
+        box.fill(typed)
+        box.press("Enter")
+        street.click()
+        if settles(page, lambda: mark.count() == 1, timeout=5_000):
+            return True
+        failures.append(f"choosing a street put {mark.count()} marks on the map, not 1")
+        return False
+
+    def open_a_record():
+        box.press("ArrowDown")
+        page.locator(".territorio-omnibox__own").locator(OMNIBOX_ITEM).first.click()
+
+    def choose_a_place():
+        box.press("ArrowDown")
+        osm.get_by_role("option", name=place["name"]).click()
+
+    page.route(url, lambda route: route.fulfill(json={"rows": [place, avenue]}))
+    try:
+        if not page.evaluate(LEAFLET_MAP_FINDER):
+            failures.append("the check could not reach the page's Leaflet map")
+            return
+        if not choose_the_street():
+            return
+        canvas = page.locator(".leaflet-container")
+        frame = canvas.bounding_box()
+
+        def is_whole():
+            """The mark reaches from corner to corner of the street's box, all of it on screen."""
+            (south, west), (north, east) = avenue["bounds"]
+            left, top = page.evaluate(on_the_map, [north, west])
+            right, bottom = page.evaluate(on_the_map, [south, east])
+            drawn = mark.bounding_box()
+            x, y = drawn["x"] - frame["x"], drawn["y"] - frame["y"]
+            sides = (x, y, x + drawn["width"], y + drawn["height"])
+            return (
+                left > 0
+                and top > 0
+                and right < frame["width"]
+                and bottom < frame["height"]
+                and all(
+                    abs(a - b) <= 10 for a, b in zip(sides, (left, top, right, bottom))
+                )
+            )
+
+        if not settles(page, is_whole, timeout=5_000):
+            failures.append(
+                f"the mark is at {mark.bounding_box()}, not the street's whole length"
+            )
+        if mark.get_attribute("d").count("M") != len(pieces):
+            failures.append(
+                "the mark joins the street's pieces across what lies between"
+            )
+        page.screenshot(path=str(SHOTS / "osm-street.png"), full_page=False)
+        page.emulate_media(media="print")
+        if mark.is_visible():
+            failures.append("the street's mark is on paper, which is the Registry's")
+        page.emulate_media(media="screen")
+
+        start_drawing(page, "Línea")
+        x, y = page.evaluate(on_the_map, pieces[0][0])
+        canvas.click(position={"x": x + 10, "y": y - 10})
+        points = "() => window.__territorioMap.pm.Draw.Line._layer.getLatLngs()"
+        if not settles(page, lambda: len(page.evaluate(points)) == 1, timeout=5_000):
+            failures.append("a click beside the street's mark added no point")
+        elif math.dist(page.evaluate(on_the_map, page.evaluate(points)[0]), (x, y)) < 5:
+            failures.append("a line drawn beside the street's mark stuck to it")
+        draw_button(page, "Cancelar").click()
+
+        for way, leave in (
+            ("the next search", lambda: box.press("Enter")),
+            ("the next record opened", open_a_record),
+            (
+                "the search cleared",
+                page.get_by_role("button", name="Limpiar búsqueda", exact=True).click,
+            ),
+            ("a place chosen", choose_a_place),
+        ):
+            if mark.count() == 0 and not choose_the_street():
+                return
+            leave()
+            if not settles(page, lambda: mark.count() == 0, timeout=5_000):
+                failures.append(f"{way} left the street marked")
+        dismiss(page)
+    finally:
+        page.unroute(url)
+        box.fill("")
 
 
 def _save_search_address(page, address):
@@ -15294,6 +15407,7 @@ def main():
         run(typing_on_the_map_narrows_nothing, page, failures)
         run(openstreetmap_is_asked_only_when_told, page, errors, failures)
         run(a_found_place_is_added_with_its_form_filled_in, page, failures)
+        run(a_street_is_marked_until_the_next_thing_is_shown, page, failures)
         run(the_search_in_openstreetmap_can_be_switched_off, page, errors, failures)
         run(the_map_controls_wear_the_theme, page, failures)
         run(the_panels_and_views_wear_the_theme, page, errors, failures)

@@ -65,7 +65,7 @@ class OsmSearchService {
 
 		return array_map(
 			static fn (OsmResult $result): array => $result->toClient($result->street ? null : $ids[$result->subcategory ?? ''] ?? $unclassified),
-			array_slice($results, 0, self::MAX_ROWS),
+			array_slice(OsmResult::joinStreets($results), 0, self::MAX_ROWS),
 		);
 	}
 

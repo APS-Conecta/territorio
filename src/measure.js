@@ -34,13 +34,22 @@ const surface = (geojson) => quantity(area(geojson), 10000, 'm²', 'ha')
 
 /**
  * @param {{type: string}} geometry a Feature's GeoJSON geometry
- * @return {string} a Route's length or a Zone's surface; '' for anything else
+ * @return {{label: string, text: string}|null} a Route's length or a Zone's surface; null for anything else
+ */
+export function sizeOf(geometry) {
+	if (geometry.type.endsWith('LineString')) {
+		return { label: 'Longitud', text: distance(geometry) }
+	}
+	return geometry.type.endsWith('Polygon') ? { label: 'Superficie', text: surface(geometry) } : null
+}
+
+/**
+ * @param {{type: string}} geometry a Feature's GeoJSON geometry
+ * @return {string} its size as one line, «Longitud: 1,25 km»; '' for anything without one
  */
 export function sizeLine(geometry) {
-	if (geometry.type.endsWith('LineString')) {
-		return `Longitud: ${distance(geometry)}`
-	}
-	return geometry.type.endsWith('Polygon') ? `Superficie: ${surface(geometry)}` : ''
+	const size = sizeOf(geometry)
+	return size === null ? '' : `${size.label}: ${size.text}`
 }
 
 /**

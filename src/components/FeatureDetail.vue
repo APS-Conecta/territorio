@@ -33,67 +33,25 @@
 
 		<!-- Inspection Mode: Place Card -->
 		<div v-if="!editing && draft.id !== null" class="territorio-detail__inspection">
-			<p v-if="size" class="territorio-detail__size">
-				{{ size }}
-			</p>
+			<ul v-if="lines.length > 0" class="territorio-detail__place-fields">
+				<li v-for="line in lines" :key="line.label" class="territorio-detail__place-row">
+					<NcIconSvgWrapper inline :name="line.label" :path="line.icon" />
+					<a v-if="line.href" :href="line.href">{{ line.text }}</a>
+					<span v-else>
+						{{ line.text }}
+						<span v-if="line.detail" class="territorio-detail__place-detail">{{ line.detail }}</span>
+					</span>
+				</li>
+			</ul>
 
 			<div v-if="!isDivision" class="territorio-detail__place-chips">
 				<span v-if="sectorName" class="territorio-detail__place-chip">Sector: {{ sectorName }}</span>
 				<span v-if="unidadVecinalName" class="territorio-detail__place-chip">UV: {{ unidadVecinalName }}</span>
 			</div>
 
-			<div v-if="draft.phone || draft.email" class="territorio-detail__place-links">
-				<NcButton
-					v-if="draft.phone"
-					class="territorio-detail__link-btn"
-					:href="'tel:' + draft.phone"
-					size="small">
-					<template #icon>
-						<NcIconSvgWrapper :path="mdiPhone" />
-					</template>
-					{{ draft.phone }}
-				</NcButton>
-				<NcButton
-					v-if="draft.email"
-					class="territorio-detail__link-btn"
-					:href="'mailto:' + draft.email"
-					size="small">
-					<template #icon>
-						<NcIconSvgWrapper :path="mdiEmailOutline" />
-					</template>
-					{{ draft.email }}
-				</NcButton>
-			</div>
-
-			<div class="territorio-detail__place-fields">
-				<div v-if="draft.address" class="territorio-detail__place-row">
-					<span class="territorio-detail__place-label">Dirección:</span>
-					<span>{{ draft.address }}</span>
-				</div>
-				<div v-if="draft.openingHours" class="territorio-detail__place-row">
-					<span class="territorio-detail__place-label">Horario:</span>
-					<span>{{ draft.openingHours }}</span>
-				</div>
-				<div v-if="draft.contactPerson" class="territorio-detail__place-row">
-					<span class="territorio-detail__place-label">Contacto:</span>
-					<span>{{ draft.contactPerson }} <template v-if="draft.contactRole">({{ draft.contactRole }})</template></span>
-				</div>
-				<div v-if="draft.notes" class="territorio-detail__place-row">
-					<span class="territorio-detail__place-label">Notas:</span>
-					<span>{{ draft.notes }}</span>
-				</div>
-				<div v-if="draft.sourceRef" class="territorio-detail__place-row">
-					<span class="territorio-detail__place-label">Fuente:</span>
-					<span>{{ draft.sourceRef }}</span>
-				</div>
-				<div v-if="draft.limit" class="territorio-detail__place-row">
-					<span class="territorio-detail__place-label">Límite:</span>
-					<span>{{ draft.limit }}</span>
-				</div>
-				<div v-if="isSector && people" class="territorio-detail__place-row">
-					<span>{{ people }}</span>
-				</div>
-			</div>
+			<p v-if="lastChange" class="territorio-detail__last-change">
+				Último cambio: {{ byWhom(lastChange) }}
+			</p>
 		</div>
 
 		<!-- Edit Mode Fields -->
@@ -196,7 +154,18 @@
 </template>
 
 <script>
-import { mdiEmailOutline, mdiPhone } from '@mdi/js'
+import {
+	mdiAccountGroupOutline,
+	mdiAccountOutline,
+	mdiBookOpenVariantOutline,
+	mdiClockOutline,
+	mdiEmailOutline,
+	mdiMapMarkerOutline,
+	mdiNoteTextOutline,
+	mdiPhoneOutline,
+	mdiRuler,
+	mdiVectorPolygon,
+} from '@mdi/js'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
@@ -205,7 +174,7 @@ import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { Spinner } from '../aps/spinner.js'
 import { nameOf as boundaryName } from '../boundaries.js'
-import { populationLine, sizeLine } from '../measure.js'
+import { populationLine, sizeLine, sizeOf } from '../measure.js'
 import {
 	DEFAULT_SECTOR_COLOUR,
 	divisionsOf,
@@ -214,6 +183,7 @@ import {
 	treeOf,
 	UNIDAD_VECINAL_SLUG,
 } from '../taxonomy.js'
+import { byWhom } from '../when.js'
 
 // Mirrors LocationQuality in PHP. "Absent" is missing on purpose: it is derived
 // from having no geometry, and these options only appear when there is one.
@@ -221,6 +191,26 @@ const QUALITIES = [
 	{ id: 'exacta', label: 'Exacta' },
 	{ id: 'aproximada', label: 'Aproximada' },
 ]
+
+/**
+ * @param {string} phone as stored
+ * @return {string} the link that calls it, or '' for a text that is not one phone number:
+ *   a Chilean one has at most ten digits after its 56, so more are a second number or an
+ *   extension; only another country's «+» allows 15
+ */
+function telHref(phone) {
+	const digits = phone.replace(/[\s().-]/g, '')
+	return /^(?:(?:\+?56)?\d{3,10}|\+(?!56)\d{3,15})$/.test(digits) ? `tel:${digits}` : ''
+}
+
+/**
+ * @param {string} email as stored
+ * @return {string} the link that writes to it, or '' for a text that is not one plain address:
+ *   what follows a «?» would fill in the message
+ */
+function mailHref(email) {
+	return /^[\w.+-]+@[\w.-]+$/.test(email) ? `mailto:${email}` : ''
+}
 
 export default {
 	name: 'FeatureDetail',
@@ -241,13 +231,11 @@ export default {
 		// The one line a GPS-dropped Place's form shows (#325): the accuracy and the
 		// Exactitud it earned. App owns it, with the place's own lifetime.
 		gpsNote: { type: String, default: '' },
+		// The newest entry of the history App reads for Historial; none until it is read.
+		lastChange: { type: Object, default: null },
 	},
 
 	emits: ['save', 'update:editing'],
-
-	setup() {
-		return { mdiEmailOutline, mdiPhone }
-	},
 
 	computed: {
 		/**
@@ -300,8 +288,22 @@ export default {
 			return isSectorSubcategory(this.taxonomy, this.draft.subcategoryId)
 		},
 
-		people() {
-			return populationLine(this.draft.population, this.draft.populationDate)
+		/** What is recorded, in the card's order; a field without a value has no line. */
+		lines() {
+			const { draft } = this
+			const size = draft.geometry === null ? null : sizeOf(draft.geometry)
+			return [
+				{ label: 'Dirección', icon: mdiMapMarkerOutline, text: draft.address },
+				{ label: 'Horario', icon: mdiClockOutline, text: draft.openingHours },
+				{ label: 'Teléfono', icon: mdiPhoneOutline, text: draft.phone, href: telHref(draft.phone) },
+				{ label: 'Correo', icon: mdiEmailOutline, text: draft.email, href: mailHref(draft.email) },
+				{ label: 'Persona de contacto', icon: mdiAccountOutline, text: draft.contactPerson, detail: draft.contactRole },
+				{ label: 'Notas', icon: mdiNoteTextOutline, text: draft.notes },
+				{ label: 'Fuente', icon: mdiBookOpenVariantOutline, text: draft.sourceRef },
+				{ icon: mdiRuler, ...size },
+				{ label: 'Límite', icon: mdiVectorPolygon, text: draft.limit },
+				{ label: 'Población inscrita', icon: mdiAccountGroupOutline, text: this.isSector ? populationLine(draft.population, draft.populationDate) : '' },
+			].filter((line) => line.text || line.detail)
 		},
 
 		/** What the record's Sector is called, or that it is in none. */
@@ -377,6 +379,8 @@ export default {
 	},
 
 	methods: {
+		byWhom,
+
 		/**
 		 * The shared resolver (boundaries.js), so this and the Tabla say one thing.
 		 *
@@ -481,12 +485,11 @@ export default {
 
 .territorio-detail__inspection {
 	padding: 12px 4px;
-	border-bottom: 1px solid var(--color-border);
-	margin-bottom: 12px;
 }
 
 .territorio-detail__place-chips {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 6px;
 	margin-bottom: 12px;
 }
@@ -500,29 +503,36 @@ export default {
 	font-weight: 500;
 }
 
-.territorio-detail__place-links {
-	display: flex;
-	gap: 8px;
-	margin-bottom: 14px;
-}
-
 .territorio-detail__place-fields {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: 14px;
+	margin-bottom: 14px;
+	padding-bottom: 14px;
+	border-bottom: 1px solid var(--color-border);
+	list-style: none;
 	font-size: var(--default-font-size);
 	color: var(--color-main-text);
 }
 
 .territorio-detail__place-row {
 	display: flex;
-	align-items: baseline;
-	gap: 8px;
+	align-items: flex-start;
+	gap: 12px;
+	overflow-wrap: anywhere;
 }
 
-.territorio-detail__place-label {
-	font-weight: 600;
+.territorio-detail__place-row a {
+	text-decoration: underline;
+}
+
+.territorio-detail__place-detail {
+	display: block;
+}
+
+.territorio-detail__place-detail,
+.territorio-detail__last-change {
+	font-size: var(--font-size-small);
 	color: var(--color-text-maxcontrast);
-	min-width: 75px;
 }
 </style>

@@ -332,6 +332,7 @@
 						:divisions="divisions"
 						:saving="saving"
 						:error="error"
+						:lastChange="historyFailed ? null : history[0]"
 						@update:editing="setEditing"
 						@save="save" />
 				</NcAppSidebarTab>
@@ -1102,7 +1103,9 @@ export default {
 				}
 			} catch (exception) {
 				warnError('could not load the history', exception)
-				this.historyFailed = true
+				if (this.selectedId === id) {
+					this.historyFailed = true
+				}
 			}
 		},
 

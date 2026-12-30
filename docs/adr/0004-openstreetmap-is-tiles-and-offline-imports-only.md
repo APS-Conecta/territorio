@@ -4,7 +4,8 @@
 
 The brief cited OSM's API v0.6 and taginfo alongside the tile service, which invites the
 assumption that Territorio talks to OSM at runtime — so it is worth stating when it does: only when
-a person searches. The server then asks Nominatim, OSM's place search, once, under its
+a person searches. The server then asks Nominatim, OSM's place search, once for the Comuna and once more for the
+region when the Comuna gives few results, under its
 [usage policy](https://operations.osmfoundation.org/policies/nominatim/); typing asks nothing, and an
 answer enters the Registry only if a person adds it. OSM provides the background tiles, and
 OSM-derived features arrive as ordinary GeoJSON Datasets produced by a hand-run Overpass query, which is how the existing 309

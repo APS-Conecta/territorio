@@ -127,7 +127,7 @@ export function matchOmnibox(query, { assets = [], subcategories = new Map(), li
 
 /**
  * An OpenStreetMap result as the search box and its card name it: by its name, or by its
- * address while it has none.
+ * address while it has none. A result of the region says its city too.
  *
  * @param {object} row One row of the server's answer (OsmResult::toClient()).
  * @param {Map<number, object>} subcategories indexSubcategories()'s index.
@@ -140,7 +140,7 @@ export function osmResult(row, subcategories) {
 		...row,
 		title: row.name || row.address || kind,
 		kind,
-		address: row.name ? row.address : '',
+		address: [row.name ? row.address : '', row.city].filter(Boolean).join(', '),
 		wholeAddress: row.address,
 	}
 }

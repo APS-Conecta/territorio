@@ -239,19 +239,17 @@
 						name field and a column switch as the same thing. What survives the
 						rebuild is `tabla` below, which is where it belongs anyway.
 
-						The LIVE Registry, through Capas: a table of retired records would
-						disagree with both the map and what Exportar would carry.
+						Every live record, and none of Mapa's narrowings: the Tabla keeps
+						its own search and Sector list.
 					-->
 					<div v-if="pane === 'tabla'" class="territorio-fullscreen-view">
 						<TablaView
 							v-model:view="tabla"
-							:features="liveFiltered"
+							:features="features"
 							:taxonomy="taxonomy"
 							:divisions="divisions"
 							:selectedId="selectedId"
-							:filtered="isFiltered(filter)"
-							@select="selectAndPan"
-							@back="pane = 'mapa'" />
+							@select="selectAndPan" />
 					</div>
 
 					<div v-if="pane === 'analisis'" class="territorio-fullscreen-view territorio-fullscreen-view--analysis">
@@ -413,7 +411,6 @@ import {
 	filterFeatures,
 	forgetRemoved,
 	isCategoryVisible,
-	isFiltered,
 	isSubcategoryVisible,
 	toggleCategory,
 	toggleSubcategory,
@@ -531,13 +528,13 @@ export default {
 			// «Medir»'s or the drawing's GeoJSON, null before its first click (#322, #319).
 			measured: null,
 			drawTool: 'Line',
-			// The Tabla's own View — which columns it draws and in what order
-			// (#105). Here and not in the component for the reason the filter is
-			// here: the View is personal (CONTEXT.md) and lives in this browser, and
-			// the pane itself is rebuilt on every switch. HIDDEN columns rather than
-			// shown ones, filters.js's rule: a column added to COLUMNS is absent
-			// from the set, so it appears on its own.
-			tabla: { hidden: new Set(), key: 'name', ascending: true },
+			// The Tabla's own View — which columns it draws, in what order (#105), and
+			// its own search and Sector (#469). Here and not in the component for the
+			// reason the filter is here: the View is personal (CONTEXT.md) and lives in
+			// this browser, and the pane itself is rebuilt on every switch. HIDDEN
+			// columns rather than shown ones, filters.js's rule: a column added to
+			// COLUMNS is absent from the set, so it appears on its own.
+			tabla: { hidden: new Set(), key: 'name', ascending: true, query: '', sectorId: '' },
 			exporting: false,
 			importing: false,
 			printing: false,
@@ -605,7 +602,7 @@ export default {
 		},
 
 		/**
-		 * What the map, the list and the Tabla draw, the search box looks through and
+		 * What the map and the list draw, the search box looks through and
 		 * Exportar carries. What is typed in the search box narrows none of them.
 		 */
 		liveFiltered() {
@@ -625,8 +622,8 @@ export default {
 		},
 
 		/**
-		 * What an export would carry: the live filtered set — the same set the
-		 * Tabla draws.
+		 * What an export would carry: the live filtered set — the same set Mapa
+		 * draws.
 		 *
 		 * No retired filter is needed: `liveFiltered` derives from `features`,
 		 * and `mergeInto` moves a record out of `features` the moment it is
@@ -758,8 +755,6 @@ export default {
 	},
 
 	methods: {
-		isFiltered,
-
 		// Where a pick leaves the navigation: open beside the map, or closed on a phone,
 		// where it lies over the map and the views (#324). NcAppNavigation keeps its open
 		// state to itself and listens on the event bus.
@@ -1233,7 +1228,7 @@ export default {
 		 * `forgetRemoved()` is the part a swap alone does not do. The filter is
 		 * this browser's own and records what is HIDDEN, so a Subcategory that
 		 * was ticked off and then removed leaves an id naming nothing: the
-		 * filter still counts as narrowing, so `isFiltered()` stays true for it.
+		 * filter still counts as narrowing with nothing hidden.
 		 *
 		 * The records are not refetched, and they do not need to be: a removal
 		 * only gets this far when nothing is filed under the row, so no Feature

@@ -52,13 +52,13 @@ export function matches(feature, query, subcategories) {
 }
 
 /**
- * Whether anything is being narrowed at all — what marks the list as filtered and
- * tells Análisis its numbers describe a slice rather than the Registry.
+ * Whether the Registry stored this Sector on a record (ADR-0008). With none chosen, every record passes.
  *
- * @param filter
+ * @param {object} feature a Registry record
+ * @param {string|number} [sectorId] the Sector's id, empty for all of them
  */
-export function isFiltered(filter) {
-	return filter.hidden.size > 0 || (filter.sectorId ?? '') !== ''
+export function inSector(feature, sectorId) {
+	return !sectorId || String(feature.sectorId) === String(sectorId)
 }
 
 /**
@@ -104,8 +104,8 @@ export function toggleSubcategory(filter, subcategoryId) {
  * The filter records what is HIDDEN, which is what makes a row ADDED to the
  * taxonomy appear on its own — and the same choice means a row REMOVED from it
  * leaves an id behind that names nothing. Invisible, and not harmless: the
- * filter still counts as narrowing, so `isFiltered()` keeps the list marked as
- * filtered and Análisis keeps calling its numbers a slice of the Registry.
+ * filter still counts as narrowing, so the Export log is told «con capas
+ * filtradas» of an export that carries everything.
  *
  * Called where the tree is swapped in, not from a watcher. The taxonomy also
  * changes on a rename and on an add, where there is nothing to forget, and a
@@ -200,7 +200,7 @@ export function featureById(features, retiredFeatures, id) {
  */
 export function filterFeatures(features, filter) {
 	return features.filter((feature) => isSubcategoryVisible(filter, feature.subcategoryId)
-		&& (!filter.sectorId || String(feature.sectorId) === String(filter.sectorId)))
+		&& inSector(feature, filter.sectorId))
 }
 
 /**

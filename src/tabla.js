@@ -6,11 +6,9 @@
  * catastro down a column, which is what checking a municipal list against this
  * one actually looks like.
  *
- * It narrows NOTHING. `filters.js` holds the one filtered set and explains why a
- * second narrowing path is a mistake — the table would show one number while
- * Exportar exported another — so the already-filtered array arrives as a prop and
- * everything here only reorders it. Sorting is safe precisely because it changes
- * the order and never the membership.
+ * It is handed every live record and narrows them by its own search and Sector
+ * list alone (`narrow()`), never by what Mapa hides, picks or types. The two
+ * rules are `filters.js`'s, so a Sector picked on either screen is the same one.
  *
  * Pure, and a module rather than component methods, for the reason a11y.js is a
  * module: vitest runs in node and loads no component, so logic left inside a
@@ -19,6 +17,7 @@
 
 import { compareText } from './aps/filters.js'
 import { nameOf } from './boundaries.js'
+import { inSector, matches } from './filters.js'
 
 /**
  * What the stored `locationQuality` is called on screen (`LocationQuality` in
@@ -70,7 +69,18 @@ export const COLUMNS = [
 const text = (value) => (value === null || value === undefined ? '' : String(value))
 
 /**
- * The filtered Features as rows of text, ready to draw and ready to sort.
+ * What the Tabla's own search and Sector list leave, in Registry order.
+ *
+ * @param {Array} features every live record
+ * @param {{ query: string, sectorId: string }} view what was typed and chosen on the Tabla
+ * @param {Map} subcategories the index from `indexSubcategories()`
+ */
+export function narrow(features, { query, sectorId }, subcategories) {
+	return features.filter((feature) => inSector(feature, sectorId) && matches(feature, query, subcategories))
+}
+
+/**
+ * The Features as rows of text, ready to draw and ready to sort.
  *
  * Text, because the criterion is that Sector, Unidad Vecinal, Categoría and
  * Subcategoría render as names and never as ids — and because sorting the
@@ -78,7 +88,7 @@ const text = (value) => (value === null || value === undefined ? '' : String(val
  * Sector column by the stored id would order it by which boundary happened to be
  * imported first: invisible, and wrong in a way nobody on screen could catch.
  *
- * @param {Array} features the already-filtered set, in Registry order
+ * @param {Array} features what `narrow()` left, in Registry order
  * @param {Map} subcategories the index from `indexSubcategories()`
  * @param {Array} boundaries the Sectores and Unidades Vecinales the app holds
  * @return {Array} one `{ id, cells }` per Feature
@@ -119,7 +129,7 @@ export function rowsFor(features, subcategories, boundaries) {
  * The rows in the order a clicked header asks for.
  *
  * Pure and returning a new array: the component re-derives this from the
- * filtered prop on every change, and sorting the prop's own array in place would
+ * `features` prop on every change, and sorting the prop's own array in place would
  * reorder the set the map and Análisis read.
  *
  * aps-common's `compareText` rather than `<`: «Ñuñoa» sorts after «Norte»,

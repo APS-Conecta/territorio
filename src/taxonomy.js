@@ -152,6 +152,19 @@ export function isSectorSubcategory(taxonomy, subcategoryId) {
 }
 
 /**
+ * What a Sector list offers: «Todos», then each Sector; nothing while there is none.
+ *
+ * @param {Array} taxonomy the Category tree from initial state
+ * @param {Array} divisions the territorial divisions the app holds
+ * @return {Array} `{ id, label }`, the ids as text
+ */
+export function sectorOptions(taxonomy, divisions) {
+	const sectors = divisions.filter((division) => isSectorSubcategory(taxonomy, division.subcategoryId))
+		.map((sector) => ({ id: String(sector.id), label: sector.name }))
+	return sectors.length > 0 ? [{ id: '', label: 'Todos' }, ...sectors] : []
+}
+
+/**
  * Whether a record filed under this Subcategory is a Unidad Vecinal: the clinic
  * reads it from the cadastre and never edits it, so it gets no «Editar» (#316).
  *

@@ -10,7 +10,7 @@
 				:reduce="(option) => option.id"
 				:clearable="false" />
 			<NcSelect
-				v-if="sectors.length > 0"
+				v-if="sectorOptions.length > 0"
 				class="territorio-list__select"
 				inputLabel="Sector"
 				:options="sectorOptions"
@@ -83,7 +83,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import FeatureMark from './FeatureMark.vue'
 import { intersectsArea } from '../areaGeometry.js'
 import { sortAssets } from '../assets.js'
-import { indexSubcategories, isSectorSubcategory } from '../taxonomy.js'
+import { indexSubcategories, sectorOptions } from '../taxonomy.js'
 
 // Entries drawn per page: more than any screen holds, so one page fills it.
 const PAGE = 100
@@ -131,12 +131,8 @@ export default {
 			return indexSubcategories(this.taxonomy)
 		},
 
-		sectors() {
-			return this.divisions.filter((d) => isSectorSubcategory(this.taxonomy, d.subcategoryId))
-		},
-
 		sectorOptions() {
-			return [{ id: '', label: 'Todos' }, ...this.sectors.map((sector) => ({ id: String(sector.id), label: sector.name }))]
+			return sectorOptions(this.taxonomy, this.divisions)
 		},
 
 		displayFeatures() {

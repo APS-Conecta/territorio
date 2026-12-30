@@ -2,17 +2,25 @@
 	<div class="territorio-tabla" data-testid="tabla">
 		<div class="territorio-tabla__head">
 			<MenuButton />
-			<NcButton
-				class="territorio-tabla__back-btn"
-				variant="tertiary"
-				title="Volver al mapa"
-				@click="$emit('back')">
-				← Volver al mapa
-			</NcButton>
-			<h2>
-				{{ rows.length }} {{ rows.length === 1 ? 'registro' : 'registros' }}
-				<span v-if="filtered" class="territorio-tabla__note">con los filtros aplicados</span>
-			</h2>
+			<h2>Tabla</h2>
+
+			<div class="territorio-tabla__filters">
+				<NcTextField
+					class="territorio-tabla__search"
+					type="search"
+					label="Buscar en la tabla"
+					placeholder="Nombre, dirección o contacto"
+					:modelValue="view.query"
+					@update:modelValue="$emit('update:view', { ...view, query: $event })" />
+				<NcSelect
+					v-if="sectorOptions.length > 0"
+					inputLabel="Sector"
+					:options="sectorOptions"
+					:modelValue="view.sectorId"
+					:reduce="(option) => option.id"
+					:clearable="false"
+					@update:modelValue="$emit('update:view', { ...view, sectorId: $event })" />
+			</div>
 
 			<!--
 				Which columns to draw, as one checkbox each — folded behind a native
@@ -40,6 +48,10 @@
 					</NcCheckboxRadioSwitch>
 				</div>
 			</details>
+
+			<p class="territorio-tabla__count" role="status">
+				{{ rows.length }} {{ rows.length === 1 ? 'registro' : 'registros' }}{{ narrowed ? ` de ${features.length}` : '' }}
+			</p>
 		</div>
 
 		<!--
@@ -49,10 +61,7 @@
 		-->
 		<NcEmptyContent
 			v-if="rows.length === 0"
-			:name="filtered ? 'Nada coincide con los filtros' : 'Todavía no hay registros'"
-			:description="filtered
-				? 'Ningún registro coincide con las capas activas ni con el sector.'
-				: 'Agrega el primer lugar del territorio desde la lista de Datos.'">
+			:name="narrowed ? 'Nada coincide.' : 'Todavía no hay registros'">
 			<template #icon>
 				<svg
 					viewBox="0 0 24 24"
@@ -61,6 +70,11 @@
 					aria-hidden="true">
 					<path fill="currentColor" d="M3 5h18v2H3V5Zm0 6h18v2H3v-2Zm0 6h18v2H3v-2Z" />
 				</svg>
+			</template>
+			<template v-if="narrowed" #action>
+				<NcButton @click="$emit('update:view', { ...view, query: '', sectorId: '' })">
+					Ver todos
+				</NcButton>
 			</template>
 		</NcEmptyContent>
 
@@ -141,14 +155,16 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
+import NcTextField from '@nextcloud/vue/components/NcTextField'
 import MenuButton from './MenuButton.vue'
-import { COLUMNS, rowsFor, sortRows } from '../tabla.js'
-import { indexSubcategories } from '../taxonomy.js'
+import { COLUMNS, narrow, rowsFor, sortRows } from '../tabla.js'
+import { indexSubcategories, sectorOptions } from '../taxonomy.js'
 
 export default {
 	name: 'TablaView',
 
-	components: { MenuButton, NcButton, NcCheckboxRadioSwitch, NcEmptyContent },
+	components: { MenuButton, NcButton, NcCheckboxRadioSwitch, NcEmptyContent, NcSelect, NcTextField },
 
 	props: {
 		features: { type: Array, required: true },
@@ -156,10 +172,9 @@ export default {
 		divisions: { type: Array, default: () => [] },
 		selectedId: { type: Number, default: null },
 		view: { type: Object, required: true },
-		filtered: { type: Boolean, default: false },
 	},
 
-	emits: ['select', 'update:view', 'back'],
+	emits: ['select', 'update:view'],
 
 	data() {
 		return { COLUMNS }
@@ -174,9 +189,17 @@ export default {
 			return indexSubcategories(this.taxonomy)
 		},
 
+		sectorOptions() {
+			return sectorOptions(this.taxonomy, this.divisions)
+		},
+
+		narrowed() {
+			return this.view.query.trim() !== '' || this.view.sectorId !== ''
+		},
+
 		rows() {
 			return sortRows(
-				rowsFor(this.features, this.subcategories, this.divisions),
+				rowsFor(narrow(this.features, this.view, this.subcategories), this.subcategories, this.divisions),
 				this.view.key,
 				this.view.ascending,
 			)
@@ -230,21 +253,35 @@ export default {
 	background: var(--color-main-background);
 }
 
-.territorio-tabla__back-btn {
-	margin-bottom: 12px;
-}
-
 .territorio-tabla__head h2 {
 	font-size: 1.3em;
 	margin-bottom: 12px;
 	color: var(--color-main-text);
 }
 
-.territorio-tabla__note {
-	color: var(--color-text-maxcontrast);
-	font-size: 0.85em;
-	font-weight: normal;
-	margin-inline-start: 6px;
+.territorio-tabla__filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 12px;
+	margin-bottom: 12px;
+}
+
+.territorio-tabla__search {
+	flex: 1 1 260px;
+	max-width: 420px;
+}
+
+/* NcSelect's own margin would lift it off the search box's line. */
+.territorio-tabla__filters :deep(.v-select) {
+	margin-bottom: 0;
+}
+
+.territorio-tabla__count {
+	font-size: var(--default-font-size);
+	font-weight: 600;
+	margin-bottom: 12px;
+	color: var(--color-main-text);
 }
 
 .territorio-tabla__columns-details {

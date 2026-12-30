@@ -171,7 +171,7 @@ def main():
         page.reload(wait_until="domcontentloaded")
         page.wait_for_selector('[data-testid="map-canvas"]')
         gate._pane(page, "Análisis")
-        page.get_by_label("Buscar activos", exact=True).fill(name)
+        gate._search_analysis(page, name)
         page.locator(".territorio-analisis").get_by_role(
             "button", name="Exportar", exact=True
         ).click()

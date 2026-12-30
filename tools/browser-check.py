@@ -136,8 +136,11 @@ PIN = ".territorio-pin__dot"
 # The one search box, floating at the top left of the map (#311). Typing there narrows
 # nothing (#468); it offers records to jump to.
 SEARCH = ".territorio-omnibox__input"
-# Análisis's own search, which _only_on_the_map() fills and _whole_map() empties.
+# Análisis's own search, behind «Más filtros»: _search_analysis() types there.
 ANALYSIS_SEARCH = ".territorio-analisis__search input"
+# The button of «Más filtros», and one bar of Análisis (#474).
+MORE = ".territorio-analisis__more"
+BARS = ".territorio-analisis__bar"
 # The topbar covers the map's top ~60px and the navigation's toggle its top-left
 # corner, so a click placed there lands on them. Canvas positions below start clear of both.
 MAP_CLEAR = {"x": 480, "y": 160}
@@ -191,6 +194,8 @@ DRAWING_BAR = ".territorio-drawing"
 MAP_PANE = ".territorio-map-container"
 # The read of the Boundary features in view, as page.route and page.unroute match it.
 BOUNDARIES_READ = re.compile(r"/apps/territorio/boundaries\?")
+# The read of what changed since the page's Revision, every few seconds.
+CHANGES_READ = "**/apps/territorio/changes**"
 
 # The Capas panel's own rename affordance (#41): the pencil per row, and the
 # field it turns the label into.
@@ -2291,7 +2296,7 @@ def a_save_that_lands_after_leaving_the_record_still_lists_it(page, failures):
     page.get_by_label("Longitud").fill(f"-70.5{800 + NUDGE}")
 
     with (
-        hold(page, "**/apps/territorio/changes**", "GET"),
+        hold(page, CHANGES_READ, "GET"),
         hold(page, "**/apps/territorio/features", "POST") as (posts, release),
     ):
         page.get_by_role("button", name="Guardar").click()
@@ -7697,11 +7702,24 @@ def _a_clustered_place(page, name, subcategory, offset, failures, quality=None):
     page.wait_for_timeout(400)
 
 
+def _more_filters(page):
+    """Open «Más filtros», where Buscar, Tipo and Ubicación are (#474), unless it is open."""
+    more = page.locator(MORE)
+    if more.get_attribute("aria-expanded") == "false":
+        more.click()
+
+
+def _search_analysis(page, query):
+    """Type `query` in Análisis's own search."""
+    _more_filters(page)
+    page.locator(ANALYSIS_SEARCH).fill(query)
+
+
 def _only_on_the_map(page, query):
     """Narrow the map to the assets holding `query`: Análisis's own search, then «Ver en
     el mapa». The search box narrows nothing (#468); _whole_map() undoes this."""
     _pane(page, "Análisis")
-    page.locator(ANALYSIS_SEARCH).fill(query)
+    _search_analysis(page, query)
     show = page.get_by_role("button", name="Ver en el mapa", exact=True)
     if settles(page, lambda: show.is_enabled(), timeout=3_000):
         show.click()
@@ -7717,7 +7735,7 @@ def _whole_map(page):
     if back.count() > 0:
         back.click()
     _pane(page, "Análisis")
-    page.locator(ANALYSIS_SEARCH).fill("")
+    _search_analysis(page, "")
     _pane(page, "Mapa")
 
 
@@ -9511,11 +9529,10 @@ def _ground_stays_ground_while_it_is_open(page, uv, failures):
 def _the_chart_excludes_territorial_divisions(page, failures):
     """Territorial boundaries describe geography, not community asset counts."""
     _pane(page, "Análisis")
-    page.wait_for_timeout(600)
-    section = page.locator(".territorio-analisis__category").filter(
-        has_text="División territorial",
-    )
-    if section.count():
+    bars = page.locator(BARS)
+    if not settles(page, lambda: bars.count() > 0, timeout=5_000):
+        failures.append(f"Análisis draws no {BARS}, so no Category was checked")
+    if bars.filter(has_text="División territorial").count():
         failures.append("Análisis counted territorial divisions as community assets")
     _pane(page, "Mapa")
     page.wait_for_timeout(400)
@@ -10607,7 +10624,7 @@ def a_category_can_be_renamed_without_a_reload(page, errors, failures):
     it with it (#40), and no screen shows a slug.
 
     Renames «Salud» and its «CESFAM», because this run's clustered records are
-    filed there, and Análisis draws no section for a Category holding nothing.
+    filed there, and Análisis names no Subcategory of a Category holding nothing.
     This instance is shared and several checks here pick "Salud · CESFAM" out of
     the picker by name, so the names are put back by
     `_the_seeded_names_are_put_back` — from a `finally`, because a rename that
@@ -10623,7 +10640,7 @@ def a_category_can_be_renamed_without_a_reload(page, errors, failures):
     # rename left it called something else, and only this puts it back.
     _the_seeded_names_are_put_back(page, failures)
 
-    # Análisis draws a section only for a Category holding something, and the
+    # Análisis names the Subcategories only of a Category holding something, and the
     # cluster check immediately above retires the three records it filed under
     # «Salud» on its way out — so by the time this runs, «Salud» holds nothing
     # live and Análisis has nothing to name. This check therefore files its own
@@ -10699,7 +10716,7 @@ def a_category_can_be_renamed_without_a_reload(page, errors, failures):
         # can land and the panel still not settle. So the restore runs on all of
         # them, and reports if a name would not go back.
         _the_seeded_names_are_put_back(page, failures)
-        # And the record this check filed so Análisis had a section to draw:
+        # And the record this check filed so Análisis had a Subcategory to name:
         # left behind it is one more live Place under «Salud» per run, on an
         # instance the integration suite counts.
         retire_the_runs_record(page, filed_here)
@@ -11580,26 +11597,31 @@ def _the_picker_offers_the_new_name(page, expected, failures):
 def _analisis_reads_the_new_name(page, category, subcategory, failures, shot=None):
     """Análisis: the report somebody is about to show a colleague (#40, story 9).
 
-    `shot` names a screenshot to save of the section, for a criterion whose
+    `shot` names a screenshot to save of the bars, for a criterion whose
     wording is about what a person sees; the assertions do not depend on it.
     """
     _pane(page, "Análisis")
-    page.wait_for_timeout(700)
+    analysis = page.locator(".territorio-analisis")
 
-    section = page.locator(".territorio-analisis__category").filter(has_text=category)
-    if section.count() == 0:
-        failures.append(
-            f"Análisis has no «{category}» section: either it is still drawing the old name, or "
-            f"this run's records are not filed under it",
-        )
-    elif subcategory not in section.first.text_content():
-        failures.append(
-            f"Análisis draws «{category}» but still calls its Subcategory by the old name — the "
-            f"chart reads the Subcategory rows through a separate binding",
-        )
+    def bar(label):
+        return analysis.get_by_role("button", name=re.compile(f"^{re.escape(label)}: "))
 
-    if shot is not None and section.count() > 0:
-        section.first.screenshot(path=str(SHOTS / shot))
+    if not settles(page, lambda: bar(category).count() == 1, timeout=5_000):
+        failures.append(
+            f"Análisis has no bar «{category}»: it is still drawing the old name"
+        )
+    else:
+        bar(category).click()
+        if not settles(page, lambda: bar(subcategory).count() == 1, timeout=5_000):
+            failures.append(
+                f"Análisis draws «{category}» but not its Subcategory «{subcategory}»: either it is "
+                f"still drawing the old name, or this run's records are not filed under it",
+            )
+        if shot is not None:
+            analysis.locator(".territorio-analisis__charts").screenshot(
+                path=str(SHOTS / shot)
+            )
+        analysis.get_by_role("button", name="Limpiar", exact=True).click()
 
     _pane(page, "Mapa")
 
@@ -11855,13 +11877,8 @@ def a_category_can_be_removed_without_a_reload(page, errors, failures):
     `served_taxonomy()`, because a row that merely left the
     screen looks identical to one that was never written.
 
-    **Análisis is deliberately not asserted here, and the criterion naming it is
-    only half covered.** Análisis draws a section per Category that HOLDS
-    RECORDS, and a Category that can be removed at all is by definition holding
-    none — so "it is gone from Análisis" is true before the removal too, and an
-    assertion on it would pass against an implementation that did nothing. The
-    honest statement is that Análisis reads the same `taxonomy` prop the panel
-    and the picker do, and those two are proved here.
+    **Análisis is deliberately not asserted here:** it reads the same `taxonomy`
+    prop the panel and the picker do, and those two are proved here.
     """
     added = f"Efímera {RUN}"
     slug = f"efimera_{RUN}"
@@ -12151,7 +12168,7 @@ LAYOUT_PARTS = {
 }
 
 # The controls inside a view's own part, which fit beside each other too (#326):
-# Análisis's search box and filters, «Más filtros» closed, then opened.
+# Análisis's two filters in sight and «Más filtros», then the three behind it (#474).
 FILTER_GRID = ".territorio-analisis__filter-grid"
 ANALYSIS_FILTERS = tuple(f"{FILTER_GRID} > :nth-child({n})" for n in (1, 2, 3))
 MORE_FILTERS = tuple(f"{FILTER_GRID}--more > :nth-child({n})" for n in (1, 2, 3))
@@ -14094,24 +14111,25 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
     page.screenshot(path=str(SHOTS / "panels-tabla.png"), full_page=False)
     dismiss(page)
 
-    # Análisis: a bar filters, a chip and «Limpiar filtros» clear it, the navigation's Mapa leaves.
+    # Análisis: a bar filters, a chip and «Limpiar» clear it, the navigation's Mapa leaves.
     _pane(page, "Análisis")
     analysis = page.locator(".territorio-analisis")
     analysis.wait_for(timeout=5_000)
-    analysis.get_by_label("Buscar activos", exact=True).fill(name)
+    _search_analysis(page, name)
     _wears(
         page,
         {
             ".territorio-analisis__actions > :first-child": (True, None, None, font),
             ".territorio-analisis__metric": (True, None, None, font),
-            ".territorio-analisis__bar": (True, None, None, font),
-            ".territorio-analisis__more > summary": (None, None, None, small),
+            BARS: (True, None, None, font),
+            MORE: (True, None, None, font),
             ".territorio-analisis h2": (None, surface, ink, None),
         },
         failures,
     )
     page.screenshot(path=str(SHOTS / "panels-analisis.png"), full_page=False)
-    bar = analysis.locator(".territorio-analisis__bar").first
+    analysis.get_by_role("button", name="Salud: 1", exact=True).click()
+    bar = analysis.get_by_role("button", name="CESFAM: 1", exact=True)
     bar.click()
     chips = analysis.locator(".territorio-analisis__chip")
     if not settles(
@@ -14120,7 +14138,7 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
         timeout=2_000,
     ):
         failures.append(
-            f"under the stand-in theme a category bar left {chips.count()} chips, not the search's and its own"
+            f"under the stand-in theme a Subcategory's bar left {chips.count()} chips, not the search's and its own"
         )
     else:
         _wears(page, {".territorio-analisis__chip": (True, None, None, font)}, failures)
@@ -14129,9 +14147,9 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
             failures.append(
                 "under the stand-in theme a chip's «Quitar» did not take its filter off"
             )
-    analysis.get_by_role("button", name="Limpiar filtros", exact=True).first.click()
+    analysis.get_by_role("button", name="Limpiar", exact=True).click()
     if not settles(page, lambda: chips.count() == 0, timeout=2_000):
-        failures.append("under the stand-in theme «Limpiar filtros» left filters on")
+        failures.append("under the stand-in theme «Limpiar» left filters on")
     _pane(page, "Mapa")
     if not settles(
         page, lambda: page.locator(".territorio-analisis").count() == 0, timeout=5_000
@@ -14409,6 +14427,23 @@ def _retire_fixtures(page, stored, failures):
             )
 
 
+def _dropdown_rows(page, field):
+    """[text, whether it only names a group] of each row the NcSelect `field` offers."""
+    field.click()
+    menu = page.locator(".vs__dropdown-menu").first
+    if not settles(page, menu.is_visible, timeout=5_000):
+        return []
+    # An indent is part of the text: only the template's own spaces and line ends go.
+    rows = menu.locator(".vs__dropdown-option").evaluate_all(
+        """(rows) => rows.map((row) => [
+            row.textContent.replace(/^[ \\n\\t]+|[ \\n\\t]+$/g, ''),
+            row.classList.contains('vs__dropdown-option--disabled'),
+        ])"""
+    )
+    field.press("Escape")
+    return rows
+
+
 def analytics_has_its_own_filters(page, failures):
     """#250: exercise real Registry records, independent filters and explicit transfer."""
     token = f"Analitica-{uuid.uuid4().hex[:8]}"
@@ -14522,7 +14557,7 @@ def analytics_has_its_own_filters(page, failures):
                     f"in the Tabla, not {len(wanted)} rows as «{said}» (#475)"
                 )
 
-        analysis.get_by_label("Buscar activos", exact=True).fill(token)
+        _search_analysis(page, token)
         if total() != 3:
             failures.append(
                 f"Analytics query counted {total()}, expected three assets and no boundaries"
@@ -14535,25 +14570,12 @@ def analytics_has_its_own_filters(page, failures):
             NcSelect has no option groups: a group's name is a row that cannot be
             picked, and the rows after it, up to the next such row, are its options.
             """
-            within.click()
-            menu = page.locator(".vs__dropdown-menu").first
-            if not settles(page, menu.is_visible, timeout=5_000):
-                return []
-            held = menu.evaluate(
-                """(menu, name) => {
-                    let group = null
-                    return [...menu.querySelectorAll('.vs__dropdown-option')].flatMap((row, index) => {
-                        const said = row.textContent.trim()
-                        if (row.classList.contains('vs__dropdown-option--disabled')) {
-                            group = [index, said]
-                            return []
-                        }
-                        return group && said === name ? [group] : []
-                    })
-                }""",
-                zone["name"],
-            )
-            within.press("Escape")
+            held, group = [], None
+            for index, (said, is_group) in enumerate(_dropdown_rows(page, within)):
+                if is_group:
+                    group = [index, said]
+                elif group and said == zone["name"]:
+                    held.append(group)
             return held
 
         # #321: one option group per Subcategory, named as the served taxonomy names it.
@@ -14588,17 +14610,13 @@ def analytics_has_its_own_filters(page, failures):
                 "Sector filtering omitted the polygon asset or kept the location-less record"
             )
         analysis.get_by_role(
-            "button", name=f"Quitar Dentro de: {token} Sector A", exact=True
+            "button", name=f"Quitar filtro {token} Sector A", exact=True
         ).click()
         # #321: an ordinary drawn Zone is a «Dentro de» area too. Of the fixtures, only
         # the Farmacia lies inside the Zona, which is not counted inside itself.
         zone, inside = _fixture(stored, token, "Zona"), [f"{token} Farmacia"]
         _pick(page, "Dentro de", zone["name"], failures, "the «Dentro de» filter")
-        salud = analysis.get_by_role(
-            "button",
-            name=f"Salud: {len(inside)} activos. Filtrar categoría",
-            exact=True,
-        )
+        salud = analysis.get_by_role("button", name=f"Salud: {len(inside)}", exact=True)
         if not settles(
             page, lambda: total() == len(inside) and salud.count() == 1, timeout=5_000
         ):
@@ -14624,16 +14642,12 @@ def analytics_has_its_own_filters(page, failures):
         lists(f"«Ver en la tabla» inside {zone['name']}", inside)
         _pane(page, "Análisis")
         analysis.get_by_role(
-            "button", name=f"Quitar Dentro de: {zone['name']}", exact=True
+            "button", name=f"Quitar filtro {zone['name']}", exact=True
         ).click()
-        analysis.get_by_role(
-            "button", name="Salud: 2 activos. Filtrar categoría", exact=True
-        ).click()
+        analysis.get_by_role("button", name="Salud: 2", exact=True).click()
         if total() != 2:
             failures.append("clicking a category bar did not filter Analytics")
-        analysis.get_by_role(
-            "button", name="Quitar Categoría: Salud", exact=True
-        ).click()
+        analysis.get_by_role("button", name="Quitar filtro Salud", exact=True).click()
         # #475: the three, the one with no location included, whatever the Tabla was
         # narrowed to before.
         counted = [f"{token} {name}" for name in ("Farmacia", "Sin ubicación", "Zona")]
@@ -14695,11 +14709,11 @@ def analytics_has_its_own_filters(page, failures):
         names = [feature["properties"]["name"] for feature in written]
         if names != [f"{token} Sin ubicación"]:
             failures.append(f"Mapa exported another selection than Análisis's: {names}")
-        said = f"selección de Análisis, Búsqueda: {token}, Ubicación: Sin ubicación"
+        said = f"selección de Análisis, «{token}», Sin ubicación"
         if scope != said:
             failures.append(f"the Export log is told {scope!r}, not {said!r} (#475)")
         _pane(page, "Análisis")
-        analysis.get_by_label("Buscar activos", exact=True).fill("nada-de-esto")
+        _search_analysis(page, "nada-de-esto")
         if not settles(
             page,
             lambda: (
@@ -14710,14 +14724,14 @@ def analytics_has_its_own_filters(page, failures):
             failures.append(
                 f"with {total()} places counted «Ver en la tabla» or «Ver en el mapa» is on"
             )
-        analysis.get_by_label("Buscar activos", exact=True).fill(token)
-        analysis.get_by_role("button", name="Limpiar filtros", exact=True).click()
-        analysis.get_by_label("Buscar activos", exact=True).fill(token)
+        _search_analysis(page, token)
+        analysis.get_by_role("button", name="Limpiar", exact=True).click()
+        _search_analysis(page, token)
         page.screenshot(path=str(SHOTS / "analytics-desktop.png"), full_page=False)
         original_size = page.viewport_size
         page.set_viewport_size({"width": 390, "height": 844})
         page.wait_for_timeout(400)
-        analysis.locator(".territorio-analisis__more > summary").click()
+        _more_filters(page)
         if analysis.evaluate("node => node.scrollWidth > node.clientWidth + 1"):
             failures.append("Analytics overflows horizontally on a 390px screen")
         _parts_fit(
@@ -14736,7 +14750,7 @@ def analytics_has_its_own_filters(page, failures):
             )
         page.screenshot(path=str(SHOTS / "analytics-mobile.png"), full_page=False)
         page.set_viewport_size(original_size)
-        analysis.get_by_role("button", name="Limpiar filtros", exact=True).click()
+        analysis.get_by_role("button", name="Limpiar", exact=True).click()
         _pane(page, "Mapa")
         page.get_by_role("button", name="Ver todo el mapa", exact=True).click()
         # #321: a Zone whose Subcategory the taxonomy lacks is still offered, under an
@@ -14766,6 +14780,9 @@ def analytics_has_its_own_filters(page, failures):
             return all(len(groups) == 1 for groups in offered.values())
 
         settles(page, orphans_offered, timeout=5_000)
+        unclassified = f"{len(orphans)} sin clasificación reconocible."
+        if analysis.get_by_text(unclassified, exact=True).count() != 1:
+            failures.append(f"Análisis does not say «{unclassified}» (#474)")
         if [label for _, label in offered["Zona"]] != [""]:
             failures.append(
                 f"«Dentro de» offered {zones['Zona']['name']}, filed under a Subcategory "
@@ -14796,6 +14813,71 @@ def _compared_sectors(page):
     )
 
 
+def _square(west, east):
+    ring = [[west, -33.8], [east, -33.8], [east, -33.7], [west, -33.7]]
+    return {"type": "Polygon", "coordinates": [[*ring, ring[0]]]}
+
+
+def _point(east):
+    return {"type": "Point", "coordinates": [east, -33.75]}
+
+
+def _store_fixtures(page, token, definitions, stored, failures):
+    """Write each (name, (Category, Subcategory) slugs, geometry, fields) through the web,
+    adding its record to `stored`; whether the Registry took every one."""
+    subcategories = {
+        (category["slug"], subcategory["slug"]): subcategory["id"]
+        for category in served_taxonomy(page)
+        for subcategory in category["subcategories"]
+    }
+    for name, slugs, geometry, fields in definitions:
+        answer = _web_write(
+            page,
+            "POST",
+            "/index.php/apps/territorio/features",
+            {
+                "name": f"{token} {name}",
+                "subcategoryId": subcategories[slugs],
+                "geometry": geometry,
+                **fields,
+            },
+        )
+        if not answer.ok:
+            failures.append(f"the Registry refused {name!r} with HTTP {answer.status}")
+            return False
+        stored.append(answer.json())
+    return True
+
+
+def _analysis_of(page, records):
+    """Open Análisis on a page served only the given records, until CHANGES_READ is unrouted.
+
+    The change feed is cut to them too: a Sector drawn or retired reassigns the records
+    other checks left inside it, and the feed would add those to the page.
+    """
+    ids = {record["id"] for record in records}
+
+    def serve_changes(route):
+        response = route.fetch()
+        data = response.json()
+        data["features"] = [
+            record for record in data["features"] if record["id"] in ids
+        ]
+        route.fulfill(response=response, json=data)
+
+    page.route(CHANGES_READ, serve_changes)
+    page.route(
+        "**/apps/territorio/",
+        lambda route: _serve_records(
+            route,
+            lambda served: [record for record in served if record["id"] in ids],
+        ),
+        times=1,
+    )
+    _reload_map(page)
+    _pane(page, "Análisis")
+
+
 def analytics_compares_the_sectors(page, failures):
     """#473: people, places and places per 1,000 people, Sector beside Sector.
 
@@ -14804,63 +14886,34 @@ def analytics_compares_the_sectors(page, failures):
     places for 1.200 people (2,5), Sur 2 for 3.000 (0,7), and «Ambos» lies in both.
     """
     token = f"Compara-{uuid.uuid4().hex[:8]}"
-
-    def square(west, east):
-        ring = [[west, -33.8], [east, -33.8], [east, -33.7], [west, -33.7]]
-        return {"type": "Polygon", "coordinates": [[*ring, ring[0]]]}
-
-    def point(east):
-        return {"type": "Point", "coordinates": [east, -33.75]}
-
-    subcategories = {
-        (category["slug"], subcategory["slug"]): subcategory["id"]
-        for category in served_taxonomy(page)
-        for subcategory in category["subcategories"]
-    }
-    sector = subcategories["division_territorial", "sector"]
-    farmacia = subcategories["salud", "farmacia"]
-    colegio = subcategories["educacion", "colegio"]
+    sector = "division_territorial", "sector"
+    farmacia = "salud", "farmacia"
+    colegio = "educacion", "colegio"
     definitions = [
-        ("Norte", sector, square(-70.8, -70.7), {"population": 1200}),
-        ("Sur", sector, square(-70.75, -70.65), {"population": 3000}),
-        ("Cero", sector, square(-70.6, -70.55), {"population": 0}),
-        ("Nuevo", sector, square(-70.5, -70.45), {}),
+        ("Norte", sector, _square(-70.8, -70.7), {"population": 1200}),
+        ("Sur", sector, _square(-70.75, -70.65), {"population": 3000}),
+        ("Cero", sector, _square(-70.6, -70.55), {"population": 0}),
+        ("Nuevo", sector, _square(-70.5, -70.45), {}),
         (
             "Oeste",
-            subcategories["division_territorial", "custom_area"],
-            square(-70.79, -70.76),
+            ("division_territorial", "custom_area"),
+            _square(-70.79, -70.76),
             {},
         ),
-        ("Uno", farmacia, point(-70.78), {}),
-        ("Dos", farmacia, point(-70.77), {}),
-        ("Ambos", colegio, point(-70.72), {}),
-        ("Tres", colegio, point(-70.67), {}),
-        ("Cuatro", farmacia, point(-70.57), {}),
-        ("Cinco", colegio, point(-70.47), {}),
-        ("Fuera", colegio, point(-70.3), {}),
+        ("Uno", farmacia, _point(-70.78), {}),
+        ("Dos", farmacia, _point(-70.77), {}),
+        ("Ambos", colegio, _point(-70.72), {}),
+        ("Tres", colegio, _point(-70.67), {}),
+        ("Cuatro", farmacia, _point(-70.57), {}),
+        ("Cinco", colegio, _point(-70.47), {}),
+        ("Fuera", colegio, _point(-70.3), {}),
     ]
     stored = []
     try:
-        for name, subcategory_id, geometry, fields in definitions:
-            answer = _web_write(
-                page,
-                "POST",
-                "/index.php/apps/territorio/features",
-                {
-                    "name": f"{token} {name}",
-                    "subcategoryId": subcategory_id,
-                    "geometry": geometry,
-                    **fields,
-                },
-            )
-            if not answer.ok:
-                failures.append(
-                    f"the Registry refused {name!r} with HTTP {answer.status} (#473)"
-                )
-                return
-            stored.append(answer.json())
-        _the_sectors_are_compared(page, token, stored, failures)
+        if _store_fixtures(page, token, definitions, stored, failures):
+            _the_sectors_are_compared(page, token, stored, failures)
     finally:
+        page.unroute(CHANGES_READ)
         _retire_fixtures(page, stored, failures)
         _reload_map(page)
 
@@ -14872,21 +14925,11 @@ def _the_sectors_are_compared(page, token, stored, failures):
     )
     total = "Todos los sectores"
     analysis = page.locator(".territorio-analisis")
-    search = analysis.get_by_label("Buscar activos", exact=True)
+    search = page.locator(ANALYSIS_SEARCH)
 
     def opens_with(names):
         """Open Análisis on a page served only the named records."""
-        ids = {_fixture(stored, token, name)["id"] for name in names}
-        page.route(
-            "**/apps/territorio/",
-            lambda route: _serve_records(
-                route,
-                lambda records: [r for r in records if r["id"] in ids],
-            ),
-            times=1,
-        )
-        _reload_map(page)
-        _pane(page, "Análisis")
+        _analysis_of(page, [_fixture(stored, token, name) for name in names])
 
     def shows(expected, when):
         if not settles(
@@ -14983,9 +15026,10 @@ def _the_sectors_are_compared(page, token, stored, failures):
     counted(3, "after a second click on Norte")
     analysis.get_by_role("cell", name="3.000", exact=True).click()
     marks([sur], "after a click on Sur's people")
-    analysis.get_by_role("button", name="Limpiar filtros", exact=True).first.click()
+    analysis.get_by_role("button", name="Limpiar", exact=True).click()
     marks([], "with the filters cleared")
 
+    _more_filters(page)
     search.fill("ambos")
     shows(
         {
@@ -15021,7 +15065,7 @@ def _the_sectors_are_compared(page, token, stored, failures):
         "inside a Custom area",
     )
     marks([], "with a Custom area chosen")
-    analysis.get_by_role("button", name="Limpiar filtros", exact=True).first.click()
+    analysis.get_by_role("button", name="Limpiar", exact=True).click()
 
     shown = page.viewport_size
     page.set_viewport_size({"width": 390, "height": 844})
@@ -15081,6 +15125,321 @@ def _the_sectors_are_compared(page, token, stored, failures):
         timeout=5_000,
     ):
         failures.append("Análisis does not say «Sin sectores.» without one (#473)")
+
+
+def analytics_narrows_by_every_filter(page, failures):
+    """#474: each filter of Análisis changes the count, the Sectores table and the bars.
+
+    The page is served this check's own records alone. By the definitions below, Norte
+    holds the Farmacia, the Cesfam and the Ciclovía; the Colegio and the Plaza lie outside
+    it; the Taller has no location.
+    """
+    token = f"Filtra-{uuid.uuid4().hex[:8]}"
+    route = {"type": "LineString", "coordinates": [[-70.75, -33.75], [-70.72, -33.75]]}
+    colegio = "educacion", "colegio"
+    definitions = [
+        (
+            "Norte",
+            ("division_territorial", "sector"),
+            _square(-70.8, -70.7),
+            {"population": 1000},
+        ),
+        ("Farmacia", ("salud", "farmacia"), _point(-70.78), {}),
+        ("Cesfam", ("salud", "cesfam"), _point(-70.77), {}),
+        ("Ciclovía", ("movilidad_transporte", "ciclovia"), route, {}),
+        ("Colegio", colegio, _point(-70.3), {}),
+        ("Plaza", ("deporte_recreacion", "plaza"), _square(-70.4, -70.35), {}),
+        ("Taller", colegio, None, {}),
+    ]
+    stored, shown = [], page.viewport_size
+    try:
+        if _store_fixtures(page, token, definitions, stored, failures):
+            _the_filters_narrow(page, token, stored, failures)
+    finally:
+        page.unroute(CHANGES_READ)
+        page.set_viewport_size(shown)
+        _retire_fixtures(page, stored, failures)
+        _reload_map(page)
+
+
+def _the_filters_narrow(page, token, stored, failures):
+    """The steps of analytics_narrows_by_every_filter(), on the records it stored."""
+    norte = f"{token} Norte"
+    analysis = page.locator(".territorio-analisis")
+    more, search = page.locator(MORE), page.locator(ANALYSIS_SEARCH)
+    location = analysis.get_by_label("Ubicación", exact=True)
+    taxonomy = [
+        category
+        for category in served_taxonomy(page)
+        if category["slug"] != "division_territorial"
+    ]
+    # What the Registry calls each Category and Subcategory filed here, by slug.
+    called = {
+        entry["slug"]: entry["label"]
+        for category in taxonomy
+        for entry in (*category["subcategories"], category)
+    }
+    salud, educacion = called["salud"], called["educacion"]
+    farmacia, cesfam = called["farmacia"], called["cesfam"]
+
+    def press(name):
+        analysis.get_by_role("button", name=name, exact=True).click()
+
+    def reads():
+        """The count, the chips, Norte's places, the bars that hold a place, and what is to review."""
+        return analysis.evaluate(
+            """(analysis, norte) => {
+                const text = (element) => element.innerText.trim().replace(/\\s+/g, ' ')
+                const all = (selector) => [...analysis.querySelectorAll(selector)]
+                const counts = (selector, name) => Object.fromEntries(all(selector)
+                    .map((button) => [text(button.querySelector(name)), Number(text(button.querySelector('strong')))]))
+                const row = all('.territorio-analisis__sectors tbody tr').find((row) => text(row).startsWith(norte))
+                return {
+                    count: all('.territorio-analisis__result-count').map(text)[0],
+                    chips: all('.territorio-analisis__chip').map(text),
+                    norte: row && text(row.cells[2]),
+                    heading: all('#analysis-categories').map(text)[0],
+                    bars: Object.fromEntries(Object.entries(
+                        counts('.territorio-analisis__bar', '.territorio-analisis__bar-label')
+                    ).filter(([, total]) => total > 0)),
+                    review: counts('.territorio-analisis__metric', '.territorio-analisis__metric-label'),
+                }
+            }""",
+            norte,
+        )
+
+    def shows(when, **expected):
+        def differs():
+            got = reads()
+            return {key: got[key] for key in expected if got[key] != expected[key]}
+
+        if not settles(page, lambda: not differs(), timeout=5_000):
+            failures.append(
+                f"{when}, Análisis shows {differs()}, not {expected} (#474)"
+            )
+
+    def says(text, when):
+        if not settles(page, lambda: more.inner_text().strip() == text, timeout=5_000):
+            failures.append(
+                f"{when}, the button says {more.inner_text()!r}, not {text!r} (#474)"
+            )
+
+    def picks(label, option):
+        _pick(page, label, option, failures, f"the «{label}» filter", analysis)
+
+    def offers(expected, when):
+        rows = [said for said, _ in _dropdown_rows(page, location)]
+        if rows != expected:
+            failures.append(f"{when}, «Ubicación» offers {rows}, not {expected} (#474)")
+
+    _analysis_of(page, stored)
+    everything = {
+        "count": "6 de 6 lugares",
+        "chips": [],
+        "norte": "3",
+        "heading": "Categorías",
+        "bars": {
+            salud: 2,
+            educacion: 2,
+            called["deporte_recreacion"]: 1,
+            called["movilidad_transporte"]: 1,
+        },
+        "review": {"Sin ubicación": 1, "Fuera de los sectores": 2},
+    }
+    shows("with no filter", **everything)
+    drawn = analysis.locator(".territorio-analisis__bar-label").all_inner_texts()
+    if drawn != [category["label"] for category in taxonomy]:
+        failures.append(f"«Categorías» draws {drawn}, not a bar per Category (#474)")
+    for gone in (
+        "Explore los activos",
+        "Selecciona una barra",
+        "Inventario del centro",
+    ):
+        if analysis.get_by_text(gone).count() > 0:
+            failures.append(f"Análisis still says «{gone}» (#474)")
+
+    # «Categoría»: every Category, its Subcategories indented under it.
+    rows = _dropdown_rows(page, analysis.get_by_label("Categoría", exact=True))
+    tree = [["Todas", False]]
+    for category in taxonomy:
+        tree.append([category["label"], False])
+        tree += [
+            ["\u00a0\u00a0\u00a0" + subcategory["label"], False]
+            for subcategory in category["subcategories"]
+        ]
+    if rows != tree:
+        failures.append(f"«Categoría» offers {rows}, not {tree} (#474)")
+    picks("Categoría", farmacia)
+    only_farmacia = {
+        "count": "1 de 6 lugares",
+        "chips": [f"{salud} · {farmacia}"],
+        "norte": "1",
+        "heading": "Subcategorías",
+        "bars": {farmacia: 1},
+    }
+    shows("under a Subcategory picked in «Categoría»", **only_farmacia)
+    press(f"{farmacia}: 1")
+    in_salud = {
+        "count": "2 de 6 lugares",
+        "chips": [salud],
+        "norte": "2",
+        "heading": "Subcategorías",
+        "bars": {farmacia: 1, cesfam: 1},
+    }
+    shows("after a second click on the Subcategory's bar", **in_salud)
+    press(f"Quitar filtro {salud}")
+    shows("with the Category's chip removed", **everything)
+    press(f"{salud}: 2")
+    shows("after a click on the Category's bar", **in_salud)
+    press(f"{farmacia}: 1")
+    shows("after a click on the Subcategory's bar", **only_farmacia)
+    press("Limpiar")
+    shows("after «Limpiar»", **everything)
+
+    # Tipo, Ubicación and Buscar, behind «Más filtros».
+    says("Más filtros", "with no filter")
+    if search.count() > 0:
+        failures.append("Buscar shows before «Más filtros» is opened (#474)")
+    more.click()
+    says("Menos filtros", "once opened")
+    for kind, count, inside in (("Lugar", 4, "2"), ("Línea", 1, "1"), ("Área", 1, "0")):
+        picks("Tipo", kind)
+        shows(
+            f"with Tipo «{kind}»",
+            count=f"{count} de 6 lugares",
+            chips=[kind],
+            norte=inside,
+        )
+    says("Menos filtros (1)", "with one filter behind it")
+    press("Quitar filtro Área")
+    bounded = [
+        "Con ubicación",
+        "En un sector",
+        "Fuera de los sectores",
+        "Sin ubicación",
+    ]
+    offers(["Todas", *bounded], "with a Sector drawn")
+    for where, count, inside in zip(bounded, (5, 3, 2, 1), ("3", "3", "0", "0")):
+        picks("Ubicación", where)
+        shows(
+            f"with Ubicación «{where}»",
+            count=f"{count} de 6 lugares",
+            chips=[where],
+            norte=inside,
+            review=everything["review"],
+        )
+
+    # One chip per filter, in the order of the filters, and each goes on its own.
+    picks("Categoría", farmacia)
+    picks("Dentro de", norte)
+    picks("Tipo", "Lugar")
+    picks("Ubicación", "En un sector")
+    search.fill(token)
+    chips = [
+        f"{salud} · {farmacia}",
+        norte,
+        f"«{token}»",
+        "Lugar",
+        "En un sector",
+    ]
+    shows("with the five filters", count="1 de 6 lugares", chips=chips)
+    says("Menos filtros (3)", "with the five filters")
+    more.click()
+    says("Más filtros (3)", "closed over three filters")
+    press(f"Quitar filtro {chips[0]}")
+    shows("without «Categoría»", count="2 de 6 lugares", chips=chips[1:])
+    press("Quitar filtro Lugar")
+    shows("without Tipo", count="3 de 6 lugares", chips=[*chips[1:3], chips[4]])
+    says("Más filtros (2)", "without Tipo")
+    press("Limpiar")
+    shows("after «Limpiar» over the rest", **everything)
+    says("Más filtros", "after «Limpiar» over the rest")
+
+    # «Por revisar» counts under the other filters, and a click sets Ubicación.
+    press("2 Fuera de los sectores")
+    outside = {"chips": ["Fuera de los sectores"], "review": everything["review"]}
+    shows("after a click on «Fuera de los sectores»", count="2 de 6 lugares", **outside)
+    says("Menos filtros (1)", "after a click in «Por revisar»")
+    press("2 Fuera de los sectores")
+    shows("after a second click on it", **everything)
+    press("1 Sin ubicación")
+    shows(
+        "after a click on «Sin ubicación»", count="1 de 6 lugares", bars={educacion: 1}
+    )
+    press("Limpiar")
+    press(f"{educacion}: 2")
+    one_each = {"Sin ubicación": 1, "Fuera de los sectores": 1}
+    shows("under the Category Educación", count="2 de 6 lugares", review=one_each)
+    press("Limpiar")
+
+    search.fill("nada-se-llama-asi")
+    shows("with no place that matches", count="0 de 6 lugares", norte="0", bars={})
+    if analysis.get_by_text("Nada coincide.", exact=True).count() != 1:
+        failures.append("Análisis does not say «Nada coincide.» (#474)")
+    if analysis.locator(BARS).count() > 0:
+        failures.append("the bars stay beside «Nada coincide.» (#474)")
+    press("Limpiar")
+    page.screenshot(path=str(SHOTS / "analytics-filters.png"), full_page=False)
+
+    # On a phone every filter, the table and the bars are used where they are.
+    page.set_viewport_size(PHONE)
+    if not settles(page, page.locator(MENU).is_visible, timeout=5_000):
+        failures.append(f"at 390x844 on Análisis, {MENU} is not on screen")
+    _parts_fit(
+        page, "at 390x844 on Análisis", (*ANALYSIS_FILTERS, *MORE_FILTERS), failures
+    )
+    page.screenshot(path=str(SHOTS / "analytics-filters-mobile.png"), full_page=False)
+    picks("Categoría", salud)
+    picks("Ubicación", "En un sector")
+    analysis.get_by_role("button", name=norte, exact=True).click()
+    press(f"{farmacia}: 1")
+    shows(
+        "on a phone",
+        count="1 de 6 lugares",
+        chips=[f"{salud} · {farmacia}", norte, "En un sector"],
+        bars={farmacia: 1},
+    )
+    cut = analysis.evaluate(
+        """(analysis) => [...analysis.querySelectorAll('*')].filter((element) => {
+            const box = element.getBoundingClientRect()
+            return box.width > 0 && (box.right > innerWidth || box.left < 0)
+        }).map((element) => element.className)"""
+    )
+    if cut:
+        failures.append(f"at 390x844 Análisis cuts off {cut} (#474)")
+    analysis.locator(".territorio-analisis__charts").screenshot(
+        path=str(SHOTS / "analytics-bars-mobile.png")
+    )
+
+    # The one Sector is retired by someone else while two filters rest on it.
+    retired = _fixture(stored, token, "Norte")
+    _retire_fixtures(page, [retired], failures)
+    stored.remove(retired)
+    press(f"Quitar filtro {salud} · {farmacia}")
+    if not settles(page, lambda: reads()["norte"] is None):
+        failures.append("the retired Sector stayed in Análisis (#474)")
+    shows(
+        "with its Sector retired",
+        count="0 de 6 lugares",
+        chips=["Dentro de: No disponible", "En un sector"],
+    )
+    chosen = analysis.locator(".vs__selected").all_text_contents()
+    if [said.strip() for said in chosen].count("No disponible") != 2:
+        failures.append(f"with its Sector retired, the filters read {chosen} (#474)")
+    press("Limpiar")
+    shows("with no Sector drawn", review={"Sin ubicación": 1})
+    limitless = "Sin límites para comparar"
+    offers(
+        ["Todas", "Con ubicación", "Sin ubicación", limitless], "with no Sector drawn"
+    )
+    picks("Ubicación", limitless)
+    shows("with no Sector drawn", count="5 de 6 lugares", chips=[limitless])
+
+    page.set_viewport_size({"width": 1400, "height": 900})
+    _analysis_of(page, [])
+    shows("with no place", count="0 de 0 lugares", review={"Sin ubicación": 0})
+    if analysis.get_by_text("Todavía no hay lugares.", exact=True).count() != 1:
+        failures.append("Análisis does not say «Todavía no hay lugares.» (#474)")
 
 
 def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
@@ -15535,6 +15894,7 @@ def main():
         if ONLY == "analytics":
             run(analytics_has_its_own_filters, page, failures)
             run(analytics_compares_the_sectors, page, failures)
+            run(analytics_narrows_by_every_filter, page, failures)
             browser.close()
             return _report(errors, failures)
 
@@ -15672,6 +16032,7 @@ def main():
         run(the_tabla_has_its_own_filters, page, failures)
         run(analytics_has_its_own_filters, page, failures)
         run(analytics_compares_the_sectors, page, failures)
+        run(analytics_narrows_by_every_filter, page, failures)
 
         # Three records a few metres apart, made once and read by both checks
         # below: one bubble to measure the ring on, and two pins to measure the
@@ -15711,7 +16072,7 @@ def main():
         run(a_cluster_says_what_is_under_it, page, failures)
 
         # After the cluster records above, because it renames the Category they
-        # are filed under and Análisis draws no section for a Category holding
+        # are filed under and Análisis names no Subcategory of a Category holding
         # nothing. It puts both names back when it is done.
         run_in_capas(a_category_can_be_renamed_without_a_reload, page, errors, failures)
         # After it, and not before: that check renames «Salud» and puts it back,
@@ -15723,7 +16084,7 @@ def main():
         # every check above that
         # addresses «Salud» by name would otherwise have one more branch in the
         # panel to scroll past. It files its own record, so Análisis has a
-        # section to read.
+        # Subcategory to name.
         run_in_capas(a_category_can_be_added_without_a_reload, page, errors, failures)
         # After it, and on the Category it just added: #46 watches that Category
         # go from the neutral fallback to a pictogram somebody chose, and reusing

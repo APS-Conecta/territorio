@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { analysisChips, analysisMapFeatures, analysisSummary, emptyAnalysisFilter, filterInventory, inventoryFor, sectorComparison } from '../../src/analytics.js'
+import { analysisChips, analysisLocations, analysisMapFeatures, emptyAnalysisFilter, filterInventory, inventoryFor, placesToReview, sectorComparison } from '../../src/analytics.js'
 
 const taxonomy = [
 	{ id: 1, slug: 'salud', label: 'Salud', color: '#b91c1c', subcategories: [{ id: 11, slug: 'farmacia', label: 'Farmacia' }] },
@@ -29,7 +29,6 @@ describe('community asset Analytics', () => {
 		const inventory = inventoryFor(records, taxonomy)
 		expect(inventory.assets.map((f) => f.id)).toEqual([1, 2, 3, 4])
 		expect(filterInventory(inventory, emptyAnalysisFilter()).map((f) => f.id)).toEqual([1, 2, 3, 4])
-		expect(analysisSummary(inventory, inventory.assets).total).toBe(4)
 	})
 	it('combines category, subcategory, accent-insensitive search and shape without mutating the filter', () => {
 		const inventory = inventoryFor(records, taxonomy)
@@ -47,7 +46,6 @@ describe('community asset Analytics', () => {
 		const comparison = sectorComparison(inventory, emptyAnalysisFilter())
 		expect(comparison.sectors.map((sector) => sector.places)).toEqual([2, 2])
 		expect(comparison.total.places).toBe(2)
-		expect(analysisSummary(inventory, inventory.assets).total).toBe(4)
 	})
 
 	describe('the Sectors by places per 1,000 people', () => {
@@ -88,24 +86,48 @@ describe('community asset Analytics', () => {
 		expect(analysisMapFeatures(inventory, emptyAnalysisFilter()).map((f) => f.id)).toEqual([1, 2, 3, 4, 6])
 	})
 
-	it('distinguishes missing locations, located assets outside sectors and an inventory with no sector limits', () => {
+	it('offers the locations that can match, with and without a Sector limit', () => {
 		const inventory = inventoryFor(records, taxonomy)
-		expect(filterInventory(inventory, { ...emptyAnalysisFilter(), location: 'missing' }).map((f) => f.id)).toEqual([2])
-		expect(filterInventory(inventory, { ...emptyAnalysisFilter(), location: 'outside' }).map((f) => f.id)).toEqual([3])
-		expect(analysisSummary(inventory, inventory.assets).locations).toEqual({ located: 3, missing: 1, outside: 1, unassessed: 0 })
-		const noSectors = inventoryFor(records.filter((f) => f.subcategoryId !== 31), taxonomy)
-		expect(analysisSummary(noSectors, noSectors.assets).locations).toEqual({ located: 3, missing: 1, outside: 0, unassessed: 3 })
+		const found = (among) => analysisLocations(among).map(({ id, label }) => [label, filterInventory(among, { ...emptyAnalysisFilter(), location: id }).map((f) => f.id)])
+		expect(found(inventory)).toEqual([
+			['Con ubicación', [1, 3, 4]],
+			['En un sector', [1, 4]],
+			['Fuera de los sectores', [3]],
+			['Sin ubicación', [2]],
+		])
+		const undrawn = { id: 14, name: 'Sector nuevo', subcategoryId: 31, kind: 'zone', geometry: null }
+		expect(found(inventoryFor([...records.filter((f) => f.subcategoryId !== 31), undrawn], taxonomy))).toEqual([
+			['Con ubicación', [1, 3, 4]],
+			['Sin ubicación', [2]],
+			['Sin límites para comparar', [1, 3, 4]],
+		])
+	})
+
+	it('counts what to review under the other filters, never under the location itself', () => {
+		const review = (filter, among = records) => placesToReview(inventoryFor(among, taxonomy), { ...emptyAnalysisFilter(), ...filter }).map(({ label, total }) => [label, total])
+		expect(review({})).toEqual([['Sin ubicación', 1], ['Fuera de los sectores', 1]])
+		expect(review({ location: 'missing' })).toEqual([['Sin ubicación', 1], ['Fuera de los sectores', 1]])
+		expect(review({ categoryId: '1' })).toEqual([['Sin ubicación', 0], ['Fuera de los sectores', 0]])
+		expect(review({}, records.filter((f) => f.subcategoryId !== 31))).toEqual([['Sin ubicación', 1]])
+	})
+
+	it('leaves out a Category with no Subcategory, under which nothing can be filed', () => {
+		const bare = { id: 4, slug: 'vacia', label: 'Vacía', color: '#1d4ed8', subcategories: [] }
+		expect(inventoryFor(records, [...taxonomy, bare]).categories.map((category) => category.label)).toEqual(['Salud', 'Educación'])
 	})
 
 	it('describes every active filter and keeps removed choices visible until explicitly cleared', () => {
 		const inventory = inventoryFor(records, taxonomy)
-		const filter = { ...emptyAnalysisFilter(), query: 'farmacia', categoryId: '1', areaId: '999', location: 'missing' }
+		const filter = { query: ' farmacia ', categoryId: '1', subcategoryId: '11', areaId: '999', kind: 'route', location: 'missing' }
 		expect(analysisChips(inventory, filter)).toEqual([
-			{ key: 'query', label: 'Búsqueda: farmacia' },
-			{ key: 'categoryId', label: 'Categoría: Salud' },
+			{ key: 'categoryId', label: 'Salud · Farmacia' },
 			{ key: 'areaId', label: 'Dentro de: No disponible' },
-			{ key: 'location', label: 'Ubicación: Sin ubicación' },
+			{ key: 'query', label: '«farmacia»' },
+			{ key: 'kind', label: 'Línea' },
+			{ key: 'location', label: 'Sin ubicación' },
 		])
+		expect(analysisChips(inventory, { ...emptyAnalysisFilter(), categoryId: '1', areaId: '13' }).map((chip) => chip.label)).toEqual(['Salud', 'Área A'])
+		expect(analysisChips(inventory, emptyAnalysisFilter())).toEqual([])
 		expect(filterInventory(inventory, filter)).toEqual([])
 	})
 })

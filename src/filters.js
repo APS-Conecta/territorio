@@ -208,9 +208,8 @@ export function filterFeatures(features, filter) {
  *
  * It does no filtering of its own: callers provide the selected records.
  *
- * Every Category is reported, including empty ones, so the caller can decide
- * whether to draw them — Análisis hides empty rows to keep the chart readable,
- * but a legend or an export may well want them. A Feature whose Subcategory the
+ * Every Category is reported, including empty ones: Análisis draws a bar for
+ * each, and «Capas» its count. A Feature whose Subcategory the
  * taxonomy no longer has is counted under `unclassified` rather than dropped,
  * because a total that quietly disagrees with the list is worse than an awkward
  * one.

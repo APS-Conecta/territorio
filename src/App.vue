@@ -409,12 +409,13 @@ import PrintForm from './components/PrintForm.vue'
 import TablaView from './components/TablaView.vue'
 import TaxonomyDrawer from './components/TaxonomyDrawer.vue'
 import TerritorioMap from './components/TerritorioMap.vue'
-import { analysisChips, analysisMapFeatures, analysisSummary, emptyAnalysisFilter, filterInventory, inventoryFor } from './analytics.js'
+import { analysisChips, analysisMapFeatures, emptyAnalysisFilter, filterInventory, inventoryFor } from './analytics.js'
 import { messageFrom, safeError, warnError } from './api.js'
 import { osmResult, viewTargetOf } from './assets.js'
 import { mergeInto } from './composables/useChanges.js'
 import { blankDraft, draftFrom, draftFromOsm, payload, placeGeometry } from './draft.js'
 import {
+	countsFor,
 	emptyFilter,
 	featureById,
 	filterFeatures,
@@ -597,7 +598,7 @@ export default {
 		},
 
 		analysisCounts() {
-			return analysisSummary(this.inventory, this.analysisFiltered)
+			return countsFor(this.analysisFiltered, this.inventory.categories)
 		},
 
 		/** «Imprimir»'s legend: each territorial division and Category «Capas» shows, in its order, in its colour. */

@@ -9,8 +9,11 @@ namespace OCA\Territorio\Tests\Integration;
 
 use OCA\Territorio\Controller\AdminSettingsController;
 use OCA\Territorio\Controller\OsmSearchController;
+use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Domain\Comuna;
 use OCA\Territorio\Service\ComunaConfig;
+use OCA\Territorio\Service\FeatureService;
+use OCA\Territorio\Service\ImportService;
 use OCA\Territorio\Service\OsmSearchAddress;
 use OCA\Territorio\Service\OsmSearchService;
 use OCA\Territorio\Service\TaxonomyService;
@@ -232,6 +235,70 @@ final class OsmSearchTest extends IntegrationTestCase {
 		self::assertSame(array_map(static fn (int $n): string => "Farmacia $n", range(1, 10)), array_column($rows, 'name'));
 	}
 
+	public function testASearchRepeatedAfterItsPlaceWasSavedLeavesThatPlaceOut(): void {
+		[$pharmacy, $commerce, $street, $number] = $this->search('farmacia', self::answer())->getData()['rows'];
+		$this->place($pharmacy['name'], [
+			'subcategoryId' => $pharmacy['subcategoryId'],
+			'geometry' => ['type' => 'Point', 'coordinates' => [$pharmacy['lon'], $pharmacy['lat']]],
+		]);
+
+		$rows = $this->search('farmacia', self::answer())->getData()['rows'];
+
+		self::assertSame([$commerce, $street, $number], $rows);
+	}
+
+	/** @return array<string, array{array<string, mixed>, bool, bool}> how far north of the result a Place is, whether it is Retired and whether the result shows */
+	public static function records(): array {
+		return [
+			'100 m away' => [self::north(100), false, false],
+			'just under 200 m away' => [self::north(199.5), false, false],
+			'just over 200 m away' => [self::north(200.5), false, true],
+			'300 m away' => [self::north(300), false, true],
+			'Retired, 100 m away' => [self::north(100), true, true],
+			'with no coordinate' => [['geometry' => null], false, true],
+		];
+	}
+
+	/** @dataProvider records */
+	public function testAPlaceTheRegistryHoldsNearbyUnderTheSameNameIsLeftOut(array $where, bool $retired, bool $shown): void {
+		$id = $this->place('FÁRMACIA  popular', $where);
+		if ($retired) {
+			Server::get(FeatureService::class)->retire($id);
+		}
+
+		$rows = $this->search('farmacia', self::answer([self::saying()]))->getData()['rows'];
+
+		self::assertSame($shown ? ['Farmacia Popular'] : [], array_column($rows, 'name'));
+	}
+
+	public function testOnlyThePlaceOfThatNameIsLeftOutAndBeforeTheCutToTen(): void {
+		$this->place('Farmacia 1', self::north(0));
+		$places = array_map(static fn (int $n): array => self::saying(['name' => "Farmacia $n"]), range(1, 11));
+
+		$rows = $this->search('farmacia', self::answer($places))->getData()['rows'];
+
+		self::assertSame(array_map(static fn (int $n): string => "Farmacia $n", range(2, 11)), array_column($rows, 'name'));
+	}
+
+	/** A street is gone to and never added, so a record of its name hides nothing. */
+	public function testAStreetIsShownWhateverTheRegistryHolds(): void {
+		$street = self::saying(['type' => 'street']);
+		$this->place('Farmacia Popular', self::north(0));
+
+		self::assertCount(1, $this->search('farmacia', self::answer([$street]))->getData()['rows']);
+	}
+
+	/** A Boundary feature is on no screen: what it hid could be found nowhere. */
+	public function testABoundaryFeatureOfTheSameNameHidesNothing(): void {
+		$this->datasets[] = 'osm-search-boundaries';
+		$line = ['type' => 'LineString', 'coordinates' => [[-73.2469367, -39.8128443], [-73.2469367, -39.8138443]]];
+		Server::get(ImportService::class)->importFile(json_encode(['type' => 'FeatureCollection', 'features' => [
+			['type' => 'Feature', 'properties' => ['id' => 'way/1', 'name' => 'Farmacia Popular'], 'geometry' => $line],
+		]], JSON_THROW_ON_ERROR), 'datos.geojson', 'osm-search-boundaries', boundary: true);
+
+		self::assertCount(1, $this->search('farmacia', self::answer([self::saying()]))->getData()['rows']);
+	}
+
 	/** @return array<string, array{string}> */
 	public static function failures(): array {
 		return [
@@ -444,6 +511,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 			$taxonomy ?? Server::get(TaxonomyService::class),
 			Server::get(IAppManager::class),
 			Server::get(LoggerInterface::class),
+			Server::get(FeatureMapper::class),
 		), Server::get(OsmSearchAddress::class));
 
 		return $controller->search(...$body + ['text' => $text] + self::ON_SCREEN);
@@ -500,6 +568,11 @@ final class OsmSearchTest extends IntegrationTestCase {
 			json_decode(self::answer(), true)['features'][0],
 			['properties' => ['geocoding' => $said]],
 		);
+	}
+
+	/** What places a record $metres north of the saved answer's first result, at 111,320 m a degree. */
+	private static function north(float $metres): array {
+		return ['geometry' => ['type' => 'Point', 'coordinates' => [-73.2469367, -39.8128443 + $metres / 111_320]]];
 	}
 
 	private function unclassifiedId(): int {

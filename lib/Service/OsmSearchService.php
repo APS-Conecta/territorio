@@ -7,9 +7,11 @@ declare(strict_types=1);
 
 namespace OCA\Territorio\Service;
 
+use APS\Common\Text;
 use GuzzleHttp\Psr7\DroppingStream;
 use GuzzleHttp\Psr7\Utils;
 use OCA\Territorio\AppInfo\Application;
+use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Domain\BoundingBox;
 use OCA\Territorio\Domain\ComunaExtent;
 use OCA\Territorio\Domain\OsmResult;
@@ -35,6 +37,7 @@ class OsmSearchService {
 	private const MAX_ROWS = 10;
 	private const MAX_SECONDS = 10;
 	private const MAX_BYTES = 2 * 1024 * 1024;
+	private const SAME_PLACE_METRES = 200;
 
 	public function __construct(
 		private IClientService $clients,
@@ -43,6 +46,7 @@ class OsmSearchService {
 		private TaxonomyService $taxonomy,
 		private IAppManager $apps,
 		private LoggerInterface $logger,
+		private FeatureMapper $features,
 	) {
 	}
 
@@ -55,6 +59,7 @@ class OsmSearchService {
 	public function search(string $text, BoundingBox $onScreen): array {
 		$box = ComunaExtent::forCut($this->comuna->get()->cut)?->box() ?? $onScreen;
 		$results = array_filter(array_map(OsmResult::read(...), $this->ask($text, $box)));
+		$results = $this->withoutRecorded($results);
 		$ids = $this->taxonomy->subcategoryIds();
 		$unclassified = $ids[implode('/', EnsureSeedData::FALLBACK)] ?? null;
 
@@ -62,6 +67,26 @@ class OsmSearchService {
 			static fn (OsmResult $result): array => $result->toClient($result->street ? null : $ids[$result->subcategory ?? ''] ?? $unclassified),
 			array_slice($results, 0, self::MAX_ROWS),
 		);
+	}
+
+	/**
+	 * Leaves out the places the Registry already holds: a live record of the same name, within
+	 * SAME_PLACE_METRES. It only hides them here; an import matches on the external id and nothing else (ADR-0003).
+	 *
+	 * @param array<OsmResult> $results
+	 * @return array<OsmResult>
+	 */
+	private function withoutRecorded(array $results): array {
+		$recorded = [];
+		foreach ($this->features->namesAndBoxes() as ['name' => $name, 'box' => $box]) {
+			$recorded[Text::fold($name)][] = $box;
+		}
+
+		return array_filter($results, static function (OsmResult $result) use ($recorded): bool {
+			$metres = array_map($result->box->metresTo(...), $recorded[Text::fold($result->name)] ?? []);
+
+			return $result->street || $metres === [] || min($metres) > self::SAME_PLACE_METRES;
+		});
 	}
 
 	/**

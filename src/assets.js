@@ -131,8 +131,8 @@ export function matchOmnibox(query, { assets = [], subcategories = new Map(), li
  *
  * @param {object} row One row of the server's answer (OsmResult::toClient()).
  * @param {Map<number, object>} subcategories indexSubcategories()'s index.
- * @return {object} The row with `title`, `kind` («Calle», or the place's Subcategory) and the
- *         `address` that is still left to say.
+ * @return {object} The row with `title`, `kind` («Calle», or the place's Subcategory), the
+ *         `address` that is still left to say and the `wholeAddress`, for the form.
  */
 export function osmResult(row, subcategories) {
 	const kind = row.street ? 'Calle' : subcategories.get(row.subcategoryId)?.subcategoryLabel ?? ''
@@ -141,5 +141,6 @@ export function osmResult(row, subcategories) {
 		title: row.name || row.address || kind,
 		kind,
 		address: row.name ? row.address : '',
+		wholeAddress: row.address,
 	}
 }

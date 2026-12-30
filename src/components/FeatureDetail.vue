@@ -19,7 +19,6 @@
 				Guardar
 			</NcButton>
 			<NcButton
-				v-if="draft.id !== null"
 				variant="tertiary"
 				:disabled="saving"
 				@click="$emit('update:editing', false)">

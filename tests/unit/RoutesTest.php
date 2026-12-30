@@ -51,6 +51,7 @@ final class RoutesTest extends TestCase {
 			'category#destroy',
 			'category#destroySubcategory',
 			'adminSettings#saveComuna',
+			'adminSettings#saveOsmSearch',
 		], $names);
 	}
 }

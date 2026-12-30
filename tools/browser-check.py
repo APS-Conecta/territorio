@@ -13336,6 +13336,81 @@ def openstreetmap_is_asked_only_when_told(page, errors, failures):
         box.fill("")
 
 
+def _save_search_address(page, address):
+    """Save `address` in «Búsqueda en OpenStreetMap» on the administration page, and give the
+    address it held and what the section said."""
+    page.goto(f"{BASE}/settings/admin/territorio", wait_until="domcontentloaded")
+    section = page.locator(".settings-section").filter(
+        has=page.get_by_role("heading", name="Búsqueda en OpenStreetMap")
+    )
+    field = section.get_by_label("Dirección del servicio")
+    field.wait_for(timeout=30_000)
+    held = field.input_value()
+    if section.locator(".notecard").count():
+        return held, "a note before anything was saved"
+    field.fill(address)
+    section.get_by_role("button", name="Guardar", exact=True).click()
+    note = section.locator(".notecard")
+    note.wait_for(timeout=10_000)
+    page.screenshot(path=str(SHOTS / "admin-osm-search.png"), full_page=False)
+    return held, note.inner_text().strip()
+
+
+def the_search_in_openstreetmap_can_be_switched_off(page, errors, failures):
+    """#480: the administration page saves the service's address and says so, and says why it
+    keeps a bad one out. With it empty, typing offers no row to ask OpenStreetMap and Enter asks
+    nothing; with the address back, the row is there."""
+    url = "**/apps/territorio/osm-search"
+    asked = []
+    page.route(url, lambda route: asked.append(route))
+    typed = f"Rediseño {REDESIGN}"
+    box = page.locator(SEARCH)
+    own = page.locator(".territorio-omnibox__own")
+    osm = page.locator(".territorio-omnibox__osm")
+
+    def type_on_the_map():
+        page.goto(f"{BASE}/apps/territorio/", wait_until="domcontentloaded")
+        page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+        box.fill(typed)
+        own.locator(OMNIBOX_ITEM).first.wait_for(timeout=10_000)
+
+    with expected_console_errors(errors, 422):
+        address, said = _save_search_address(page, "ftp://nominatim.invalid")
+    if not said.startswith("La dirección debe empezar con http:// o https://"):
+        failures.append(f"saving a bad address said {said!r}")
+    try:
+        held, said = _save_search_address(page, "")
+        if held != address or said != "Guardado.":
+            failures.append(
+                f"after a bad address the section held {held!r}, not {address!r}, and "
+                f"emptying it said {said!r}"
+            )
+        type_on_the_map()
+        if osm.count():
+            failures.append("with no service address, typing offers OpenStreetMap")
+        page.screenshot(path=str(SHOTS / "osm-off.png"), full_page=False)
+        box.press("Enter")
+        # Up goes to the last row there is. It is answered after Enter, so Enter has been too.
+        box.press("ArrowUp")
+        last = own.locator(OMNIBOX_ITEM).last
+        if not settles(
+            page, lambda: last.get_attribute("aria-selected") == "true", timeout=5_000
+        ):
+            failures.append("with no service address, the arrow missed the last record")
+        if asked:
+            failures.append("with no service address, Enter asked OpenStreetMap")
+    finally:
+        page.unroute(url)
+        _, said = _save_search_address(page, address)
+    if said != "Guardado.":
+        failures.append(f"saving the address back said {said!r}")
+    type_on_the_map()
+    ask = osm.get_by_role("option", name=f"Buscar «{typed}» en OpenStreetMap")
+    if not settles(page, ask.is_visible, timeout=5_000):
+        failures.append("with the address back, typing offers no OpenStreetMap row")
+    box.fill("")
+
+
 def _list_and_pins(page):
     """The list's rows and the map's pins."""
     return page.locator(ROWS).count(), page.locator(PIN).count()
@@ -15068,6 +15143,7 @@ def main():
         run(the_map_has_one_search_box_and_a_more_menu, page, failures)
         run(typing_on_the_map_narrows_nothing, page, failures)
         run(openstreetmap_is_asked_only_when_told, page, errors, failures)
+        run(the_search_in_openstreetmap_can_be_switched_off, page, errors, failures)
         run(the_map_controls_wear_the_theme, page, failures)
         run(the_panels_and_views_wear_the_theme, page, errors, failures)
         run(an_ods_import_is_reviewed_before_it_writes, page, failures)

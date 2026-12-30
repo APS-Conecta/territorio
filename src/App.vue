@@ -58,6 +58,7 @@
 							:assets="liveFiltered"
 							:subcategories="subcategories"
 							:osm="osm"
+							:canAskOsm="osmSearch"
 							@update:modelValue="onOmniboxInput"
 							@selectAsset="onSelectAsset"
 							@searchOsm="searchOsm"
@@ -503,6 +504,8 @@ export default {
 			taxonomy: loadState('territorio', 'taxonomy'),
 			features: loadState('territorio', 'features'),
 			revision: loadState('territorio', 'revision'),
+			/** Whether the search in OpenStreetMap is on: an administrator can switch it off. */
+			osmSearch: loadState('territorio', 'osmSearch'),
 			retiredFeatures: [],
 			// The View is personal (CONTEXT.md): this never leaves the browser and
 			// changing it changes nothing for anyone else.

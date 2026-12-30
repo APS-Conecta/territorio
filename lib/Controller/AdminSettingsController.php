@@ -8,12 +8,14 @@ use APS\Common\Refuses;
 use OCA\Territorio\AppInfo\Application;
 use OCA\Territorio\Domain\Comuna;
 use OCA\Territorio\Service\ComunaConfig;
+use OCA\Territorio\Service\OsmSearchAddress;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\IRequest;
 
 /**
- * Saves the setting an administrator chooses: which Comuna this install serves.
+ * Saves the settings an administrator chooses: which Comuna this install serves, and where the search
+ * in OpenStreetMap asks.
  *
  * Carries no #[NoAdminRequired] and no #[NoCSRFRequired] on purpose: both of
  * those are how a route is opened up, so their absence is what makes this
@@ -25,6 +27,7 @@ class AdminSettingsController extends Controller {
 	public function __construct(
 		IRequest $request,
 		private ComunaConfig $comunaConfig,
+		private OsmSearchAddress $osmSearchAddress,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -44,6 +47,19 @@ class AdminSettingsController extends Controller {
 			$this->comunaConfig->set($comuna);
 
 			return $comuna->jsonSerialize();
+		});
+	}
+
+	/** Where the search in OpenStreetMap asks; empty switches it off, so a body with no address is refused. */
+	public function saveOsmSearch(mixed $address = null): JSONResponse {
+		if (!is_string($address)) {
+			return $this->refuse('Indica la dirección del servicio.');
+		}
+
+		return $this->attempt(function () use ($address): array {
+			$this->osmSearchAddress->set($address);
+
+			return ['address' => $this->osmSearchAddress->get()];
 		});
 	}
 }

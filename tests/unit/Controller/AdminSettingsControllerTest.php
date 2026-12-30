@@ -6,6 +6,7 @@ namespace OCA\Territorio\Tests\Unit\Controller;
 
 use OCA\Territorio\Controller\AdminSettingsController;
 use OCA\Territorio\Service\ComunaConfig;
+use OCA\Territorio\Service\OsmSearchAddress;
 use OCP\AppFramework\Http;
 use OCP\IRequest;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -26,6 +27,7 @@ final class AdminSettingsControllerTest extends TestCase {
 		$this->controller = new AdminSettingsController(
 			$this->createStub(IRequest::class),
 			$this->comunaConfig,
+			$this->createStub(OsmSearchAddress::class),
 		);
 	}
 

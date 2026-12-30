@@ -10,6 +10,7 @@ namespace OCA\Territorio\Tests\Integration;
 use OCA\Territorio\Controller\PageController;
 use OCA\Territorio\Service\ComunaConfig;
 use OCA\Territorio\Service\FeatureService;
+use OCA\Territorio\Service\OsmSearchAddress;
 use OCA\Territorio\Service\TaxonomyService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Services\IInitialState;
@@ -113,6 +114,7 @@ final class LastExtentTest extends TestCase {
 			Server::get(TaxonomyService::class),
 			Server::get(FeatureService::class),
 			Server::get(IUserConfig::class),
+			Server::get(OsmSearchAddress::class),
 			$person,
 		);
 	}

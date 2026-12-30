@@ -96,6 +96,7 @@
 			</div>
 
 			<div
+				v-if="canAskOsm"
 				ref="osmGroup"
 				role="group"
 				aria-label="OpenStreetMap"
@@ -187,6 +188,12 @@ export default {
 			type: Object,
 			default: null,
 		},
+
+		/** Whether OpenStreetMap can be asked at all: no row of its own while the search is off. */
+		canAskOsm: {
+			type: Boolean,
+			required: true,
+		},
 	},
 
 	emits: ['update:modelValue', 'selectAsset', 'searchOsm', 'selectOsm', 'clear'],
@@ -237,6 +244,9 @@ export default {
 
 		/** How many rows the arrows go through: the records, then OpenStreetMap's, or the row that asks for them. */
 		optionCount() {
+			if (!this.canAskOsm) {
+				return this.results.length
+			}
 			return this.results.length + (this.osm === null ? 1 : this.osm.rows.length)
 		},
 
@@ -315,7 +325,7 @@ export default {
 		},
 
 		askOsm() {
-			if (this.query.trim() === '') {
+			if (!this.canAskOsm || this.query.trim() === '') {
 				return
 			}
 			this.activeIndex = -1

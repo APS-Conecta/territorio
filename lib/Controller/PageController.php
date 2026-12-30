@@ -9,6 +9,7 @@ use OCA\Territorio\Domain\Comuna;
 use OCA\Territorio\Domain\ComunaExtent;
 use OCA\Territorio\Service\ComunaConfig;
 use OCA\Territorio\Service\FeatureService;
+use OCA\Territorio\Service\OsmSearchAddress;
 use OCA\Territorio\Service\TaxonomyService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -50,6 +51,7 @@ class PageController extends Controller {
 		private TaxonomyService $taxonomy,
 		private FeatureService $features,
 		private IUserConfig $userConfig,
+		private OsmSearchAddress $osmSearchAddress,
 		private ?string $userId,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -59,6 +61,7 @@ class PageController extends Controller {
 	#[NoCSRFRequired]
 	public function index(): TemplateResponse {
 		$this->initialState->provideInitialState('comuna', self::comunaState($this->comunaConfig->get()));
+		$this->initialState->provideInitialState('osmSearch', $this->osmSearchAddress->get() !== '');
 		$this->initialState->provideInitialState('taxonomy', $this->taxonomy->tree());
 		// The cursor is read BEFORE the Features, and the order matters. Read
 		// after, a change landing between the two reads is missing from the list

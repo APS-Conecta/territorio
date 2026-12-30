@@ -90,7 +90,8 @@ return [
 		],
 
 		// Admin-only by default: it is #[NoAdminRequired] that opens a route up,
-		// and this one deliberately carries no such attribute.
+		// and these deliberately carry no such attribute.
 		['name' => 'adminSettings#saveComuna', 'url' => '/settings/comuna', 'verb' => 'PUT'],
+		['name' => 'adminSettings#saveOsmSearch', 'url' => '/settings/osm-search', 'verb' => 'PUT'],
 	],
 ];

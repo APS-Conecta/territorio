@@ -7,9 +7,11 @@ declare(strict_types=1);
 
 namespace OCA\Territorio\Tests\Integration;
 
+use OCA\Territorio\Controller\AdminSettingsController;
 use OCA\Territorio\Controller\OsmSearchController;
 use OCA\Territorio\Domain\Comuna;
 use OCA\Territorio\Service\ComunaConfig;
+use OCA\Territorio\Service\OsmSearchAddress;
 use OCA\Territorio\Service\OsmSearchService;
 use OCA\Territorio\Service\TaxonomyService;
 use OCP\App\IAppManager;
@@ -274,7 +276,19 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 	/** @return array<string, array{string}> */
 	public static function otherAddresses(): array {
-		return ['a file' => ['file:///etc/passwd'], 'FTP' => ['ftp://localhost'], 'no scheme' => ['localhost']];
+		return [
+			'a file' => ['file:///etc/passwd'],
+			'FTP' => ['ftp://localhost'],
+			'no scheme' => ['localhost'],
+			'no host' => ['https://'],
+			'a space' => ['https://nominatim .invalid'],
+			'a user' => ['https://ana@nominatim.invalid'],
+			'a user with no name' => ['https://@nominatim.invalid'],
+			'a password' => ['https://:clave@nominatim.invalid'],
+			'a query' => ['https://nominatim.invalid/?key=1'],
+			'a query with nothing in it' => ['https://nominatim.invalid?'],
+			'a fragment' => ['https://nominatim.invalid/#search'],
+		];
 	}
 
 	/** @dataProvider otherAddresses */
@@ -283,6 +297,83 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 		self::assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $this->search('farmacia', self::answer())->getStatus());
 		self::assertSame([], $this->asked);
+	}
+
+	/** @dataProvider otherAddresses */
+	public function testAnotherAddressIsNotSavedAndTheOldOneStays(string $address): void {
+		$answer = $this->settings()->saveOsmSearch($address);
+
+		self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $answer->getStatus());
+		self::assertSame(
+			['message' => 'La dirección debe empezar con http:// o https://, sin usuario, contraseña, «?» ni «#».'],
+			$answer->getData(),
+		);
+		$this->search('farmacia', self::answer());
+		self::assertSame(['https://nominatim.invalid/search'], array_column($this->asked, 0));
+	}
+
+	/** A body with no address in it would otherwise read as the empty one, and switch the search off. */
+	public function testAnAddressThatIsNoTextIsNotSaved(): void {
+		foreach ([null, ['https://nominatim.invalid'], 1] as $address) {
+			self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $this->settings()->saveOsmSearch($address)->getStatus());
+		}
+		self::assertSame('https://nominatim.invalid', Server::get(OsmSearchAddress::class)->get());
+	}
+
+	public function testTheNextSearchAsksTheAddressAnAdministratorSaved(): void {
+		$answer = $this->settings()->saveOsmSearch(' http://10.0.0.7:8080/nominatim/ ');
+
+		self::assertSame(Http::STATUS_OK, $answer->getStatus());
+		self::assertSame(['address' => 'http://10.0.0.7:8080/nominatim'], $answer->getData());
+		$this->search('farmacia', self::answer());
+		self::assertSame(['http://10.0.0.7:8080/nominatim/search'], array_column($this->asked, 0));
+	}
+
+	/** Only a setting nobody has touched gives the public service. */
+	public function testWithNothingSetThePublicServiceIsAsked(): void {
+		Server::get(IAppConfig::class)->deleteKey('territorio', OsmSearchService::KEY_URL);
+
+		$this->search('farmacia', self::answer());
+
+		self::assertSame(['https://nominatim.openstreetmap.org/search'], array_column($this->asked, 0));
+	}
+
+	public function testWithAnEmptyAddressTheSearchIsRefusedAndNobodyIsAsked(): void {
+		self::assertSame(['address' => ''], $this->settings()->saveOsmSearch('  ')->getData());
+
+		$answer = $this->search('farmacia', self::answer());
+
+		self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $answer->getStatus());
+		self::assertSame(['message' => 'La búsqueda en OpenStreetMap está apagada.'], $answer->getData());
+		self::assertSame([], $this->asked);
+	}
+
+	/** Over HTTP, since who may call a route is the platform's to decide. */
+	public function testOnlyAnAdministratorReadsOrSavesTheAddress(): void {
+		$password = bin2hex(random_bytes(16));
+		Server::get(IUserManager::class)->createUser(self::STAFF, $password);
+		$staff = ['auth' => [self::STAFF, $password], 'http_errors' => false];
+		$route = '/index.php/apps/territorio/settings/osm-search';
+
+		$saved = $this->request('PUT', $route, $staff + ['json' => ['address' => '']]);
+		self::assertSame(Http::STATUS_FORBIDDEN, $saved->getStatusCode());
+		$page = $this->request('GET', '/index.php/settings/admin/territorio', $staff);
+		self::assertStringNotContainsString('initial-state-territorio-osmSearchAddress', (string)$page->getBody());
+
+		// The map tells everyone whether the search is on, and nobody where it asks.
+		$map = (string)$this->request('GET', '/index.php/apps/territorio/', $staff)->getBody();
+		self::assertTrue(self::initialState($map, 'osmSearch'), "a colleague's save switched the search off");
+		self::assertStringNotContainsString('osmSearchAddress', $map);
+
+		$settings = (string)$this->request('GET', '/index.php/settings/admin/territorio')->getBody();
+		self::assertSame('https://nominatim.invalid', self::initialState($settings, 'osmSearchAddress'));
+		try {
+			self::assertSame(Http::STATUS_OK, $this->request('PUT', $route, ['json' => ['address' => '']])->getStatusCode());
+			$map = (string)$this->request('GET', '/index.php/apps/territorio/', $staff)->getBody();
+			self::assertFalse(self::initialState($map, 'osmSearch'));
+		} finally {
+			$this->request('PUT', $route, ['json' => ['address' => 'https://nominatim.invalid']]);
+		}
 	}
 
 	/** @return array<string, array{array<string, mixed>, int}> */
@@ -348,18 +439,33 @@ final class OsmSearchTest extends IntegrationTestCase {
 	private function ask(string $text, IClientService $clients, ?TaxonomyService $taxonomy = null, array $body = []): JSONResponse {
 		$controller = new OsmSearchController(Server::get(IRequest::class), new OsmSearchService(
 			$clients,
-			Server::get(IAppConfig::class),
+			Server::get(OsmSearchAddress::class),
 			Server::get(ComunaConfig::class),
 			$taxonomy ?? Server::get(TaxonomyService::class),
 			Server::get(IAppManager::class),
 			Server::get(LoggerInterface::class),
-		));
+		), Server::get(OsmSearchAddress::class));
 
 		return $controller->search(...$body + ['text' => $text] + self::ON_SCREEN);
 	}
 
 	private function search(string $text, string $answer, ?TaxonomyService $taxonomy = null): JSONResponse {
 		return $this->ask($text, $this->clients($answer), $taxonomy);
+	}
+
+	private function settings(): AdminSettingsController {
+		return new AdminSettingsController(
+			Server::get(IRequest::class),
+			Server::get(ComunaConfig::class),
+			Server::get(OsmSearchAddress::class),
+		);
+	}
+
+	/** What a page of this app says to its script under $key. */
+	private static function initialState(string $page, string $key): mixed {
+		self::assertSame(1, preg_match("/id=\"initial-state-territorio-$key\" value=\"([^\"]*)\"/", $page, $found), "the page says no $key");
+
+		return json_decode((string)base64_decode($found[1], true), true);
 	}
 
 	/** An HTTP client that writes down what it is asked and replies with $answer. */

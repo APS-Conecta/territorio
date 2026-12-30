@@ -18,7 +18,6 @@ use OCA\Territorio\Migration\EnsureSeedData;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Http;
 use OCP\Http\Client\IClientService;
-use OCP\IAppConfig;
 use Psr\Log\LoggerInterface;
 use Throwable;
 use UnexpectedValueException;
@@ -39,7 +38,7 @@ class OsmSearchService {
 
 	public function __construct(
 		private IClientService $clients,
-		private IAppConfig $appConfig,
+		private OsmSearchAddress $address,
 		private ComunaConfig $comuna,
 		private TaxonomyService $taxonomy,
 		private IAppManager $apps,
@@ -73,12 +72,9 @@ class OsmSearchService {
 	 */
 	private function ask(string $text, BoundingBox $box): array {
 		try {
-			$url = $this->appConfig->getValueString(Application::APP_ID, self::KEY_URL, self::PUBLIC_SERVICE);
-			if (!in_array(strtolower((string)parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)) {
-				throw new UnexpectedValueException();
-			}
+			$url = OsmSearchAddress::check($this->address->get());
 
-			$answer = $this->clients->newClient()->get(rtrim($url, '/') . '/search', [
+			$answer = $this->clients->newClient()->get($url . '/search', [
 				'query' => [
 					'q' => $text,
 					'format' => 'geocodejson',

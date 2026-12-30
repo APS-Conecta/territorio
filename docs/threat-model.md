@@ -26,7 +26,7 @@ work.*
    through stored names, notes or imported KML/CSV rendered on the map, or a forged request.
 3. **Silent tampering**: changing or deleting features, categories or boundaries without a revision,
    or reverting an import, so the map the CESFAM uses is wrong.
-4. **Admin-only actions** (comuna, the export log) by a non-admin.
+4. **Admin-only actions** (comuna, the search service's address, the export log) by a non-admin.
 
 ## Entry points
 
@@ -45,7 +45,7 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
 | Export log: `GET /export/history` (`ExportController::history`) | **admins only** | no `#[NoAdminRequired]`, deliberately (`lib/Controller/ExportController.php:64-68`) |
 | OpenStreetMap search: `POST /osm-search` (`OsmSearchController`) | every logged-in user | `#[NoAdminRequired]`; CSRF; a text of 1 to 200 characters and four degrees in range, and nothing else of the request is used; the limits of the fetch are under «Trust boundaries» |
 | Boundaries: `GET /boundaries`; changes: `GET /changes` | every logged-in user | `#[NoAdminRequired]` |
-| Admin settings: `PUT /settings/comuna` (`AdminSettingsController`) | **admins only** | no `#[NoAdminRequired]` and no `#[NoCSRFRequired]`, on purpose (see the `AdminSettingsController` class docblock) |
+| Admin settings: `PUT /settings/comuna`, `PUT /settings/osm-search` (`AdminSettingsController`) | **admins only** | no `#[NoAdminRequired]` and no `#[NoCSRFRequired]`, on purpose (see the `AdminSettingsController` class docblock) |
 | CLI `occ territorio:import` (`lib/Command/Import.php`) | server operators | shell access |
 | CLI `php tools/boundary-features.php` and `php tools/comuna-cut.php`, shipped in the release | server operators | shell access; `main()` runs only under PHP's `cli` SAPI, so a web request to either file does nothing |
 
@@ -70,11 +70,15 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
   alternative, a self-hosted archive.
 - **The search in OpenStreetMap is the app's one server-side request** (ADR-0004,
   `lib/Service/OsmSearchService.php`), sent when a person asks. The host comes from the app setting
-  `osm_search_url`, which only an administrator can write and whose default is OpenStreetMap's public
-  service; the browser never names it. Nextcloud does not block a local address where the suite allows
-  local servers, so the setting can point the server at its own network: only `http` and `https` are
-  asked, no redirect is followed, and the request ends at 10 seconds or 2 MB. The answer is untrusted:
-  only a name, an address, a Subcategory and coordinates reach the browser, as text and numbers.
+  `osm_search_url` (`lib/Service/OsmSearchAddress.php`), whose default is OpenStreetMap's public service.
+  Only an administrator reads or writes it, on the administration page or with `occ`; the map's page says
+  only whether the search is on. Empty switches it off, and the route then refuses and asks nobody.
+  Nextcloud does not block a local address where the suite allows local servers, so the setting can point
+  the server at any host and port it reaches, its own network included, with a `GET` for a path that ends
+  in `/search`. What limits that: the address is `http` or `https` with no user, password, query or
+  fragment, checked when it is saved and again when it is asked; no redirect is followed; and the request
+  ends at 10 seconds or 2 MB. The answer is untrusted: only a name, an address, a Subcategory and
+  coordinates reach the browser, as text and numbers.
 - **Search privacy:** the typed text and one box leave the centre: the Comuna extent, or the area on
   screen when no Comuna is set. A person may type a neighbour's name or address. The request comes from
   the server's address, under a User-Agent that names the app and its version and not the centre. The

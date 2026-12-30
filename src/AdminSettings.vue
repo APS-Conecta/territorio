@@ -46,6 +46,30 @@
 			</NcButton>
 		</NcSettingsSection>
 
+		<NcSettingsSection name="Búsqueda en OpenStreetMap">
+			<NcNoteCard v-if="osmFailed" type="error">
+				{{ osmFailed }}
+			</NcNoteCard>
+
+			<NcNoteCard v-else-if="osmSaved" type="success">
+				Guardado.
+			</NcNoteCard>
+
+			<NcTextField
+				v-model="osmAddress"
+				label="Dirección del servicio"
+				helperText="Déjala vacía para apagar la búsqueda."
+				:disabled="savingOsm" />
+
+			<NcButton
+				:disabled="savingOsm"
+				variant="primary"
+				class="territorio-admin__field"
+				@click="saveOsm">
+				Guardar
+			</NcButton>
+		</NcSettingsSection>
+
 		<!--
 			ADR-0006: "An administrator can read that list as a report." A route on its
 			own does not make that true — nobody administering a clinic's Nextcloud is
@@ -101,6 +125,9 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { messageFrom, warnError } from './api.js'
 import { when } from './when.js'
 
+/** What a failed save says when the server gives no reason. */
+const NOT_SAVED = 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.'
+
 export default {
 	name: 'AdminSettings',
 
@@ -122,6 +149,10 @@ export default {
 			savingComuna: false,
 			comunaSaved: false,
 			comunaFailed: '',
+			osmAddress: loadState('territorio', 'osmSearchAddress'),
+			savingOsm: false,
+			osmSaved: false,
+			osmFailed: '',
 		}
 	},
 
@@ -158,9 +189,28 @@ export default {
 			} catch (error) {
 				// A 422 names the typo; anything else does not, and silence would
 				// leave the page looking exactly as if nobody pressed the button.
-				this.comunaFailed = await messageFrom(error, 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.')
+				this.comunaFailed = await messageFrom(error, NOT_SAVED)
 			} finally {
 				this.savingComuna = false
+			}
+		},
+
+		async saveOsm() {
+			this.savingOsm = true
+			this.osmSaved = false
+			this.osmFailed = ''
+
+			try {
+				const { data } = await axios.put(
+					generateUrl('/apps/territorio/settings/osm-search'),
+					{ address: this.osmAddress },
+				)
+				this.osmAddress = data.address
+				this.osmSaved = true
+			} catch (error) {
+				this.osmFailed = await messageFrom(error, NOT_SAVED)
+			} finally {
+				this.savingOsm = false
 			}
 		},
 	},

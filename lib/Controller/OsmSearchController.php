@@ -11,6 +11,7 @@ use APS\Common\Refuses;
 use OCA\Territorio\AppInfo\Application;
 use OCA\Territorio\Domain\BoundingBox;
 use OCA\Territorio\Exception\ServerFaultException;
+use OCA\Territorio\Service\OsmSearchAddress;
 use OCA\Territorio\Service\OsmSearchService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -25,6 +26,7 @@ class OsmSearchController extends Controller {
 	public function __construct(
 		IRequest $request,
 		private OsmSearchService $osm,
+		private OsmSearchAddress $address,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -38,6 +40,9 @@ class OsmSearchController extends Controller {
 		mixed $north = null,
 		mixed $east = null,
 	): JSONResponse {
+		if ($this->address->get() === '') {
+			return $this->refuse('La búsqueda en OpenStreetMap está apagada.');
+		}
 		$text = is_string($text) ? trim($text) : '';
 		if ($text === '' || mb_strlen($text) > OsmSearchService::MAX_TEXT) {
 			return $this->refuse(sprintf('Escribe qué buscar, en %d caracteres como máximo.', OsmSearchService::MAX_TEXT));

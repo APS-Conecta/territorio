@@ -49,12 +49,23 @@
 					· {{ found.address }}
 				</template>
 			</div>
+			<!-- Stopped here: it closes the card, and Leaflet would take the click for one on the map, which moves the pin. -->
+			<NcButton
+				class="territorio-found-card__add"
+				variant="primary"
+				wide
+				@click.stop="$emit('addFound')">
+				<template #icon>
+					<NcIconSvgWrapper :path="mdiPlus" />
+				</template>
+				Agregar al mapa
+			</NcButton>
 		</Teleport>
 	</div>
 </template>
 
 <script>
-import { mdiClose, mdiMapMarker } from '@mdi/js'
+import { mdiClose, mdiMapMarker, mdiPlus } from '@mdi/js'
 import axios from '@nextcloud/axios'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
@@ -134,10 +145,10 @@ export default {
 		found: { type: Object, default: null },
 	},
 
-	emits: ['mapClick', 'select', 'draw', 'reshape', 'measure', 'extent', 'move', 'closeFound'],
+	emits: ['mapClick', 'select', 'draw', 'reshape', 'measure', 'extent', 'move', 'closeFound', 'addFound'],
 
 	setup() {
-		return { mdiClose }
+		return { mdiClose, mdiPlus }
 	},
 
 	data() {
@@ -1354,6 +1365,10 @@ $pin-ring: 2px solid var(--territorio-pin-ring);
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
+}
+
+.territorio-found-card__add {
+	margin-top: 8px;
 }
 
 /* Paper is the Registry's. */

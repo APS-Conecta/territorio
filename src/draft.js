@@ -57,6 +57,24 @@ export function blankDraft() {
 }
 
 /**
+ * A place found in OpenStreetMap as the new Place's form starts with it.
+ *
+ * @param {object} place osmResult()'s
+ */
+export function draftFromOsm(place) {
+	return {
+		...blankDraft(),
+		name: place.name,
+		subcategoryId: place.subcategoryId,
+		address: place.wholeAddress,
+		lat: place.lat.toFixed(7),
+		lon: place.lon.toFixed(7),
+		// The words that make an export name the licence (OsmAttribution.php).
+		sourceRef: 'OpenStreetMap',
+	}
+}
+
+/**
  * A stored record as the form edits it.
  *
  * @param feature

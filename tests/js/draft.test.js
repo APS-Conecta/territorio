@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { blankDraft, draftFrom, payload } from '../../src/draft.js'
+import { osmResult } from '../../src/assets.js'
+import { blankDraft, draftFrom, draftFromOsm, payload } from '../../src/draft.js'
 
 // fileURLToPath, not .pathname: the repo lives under a directory with a space
 // in its name, and .pathname hands back the %20 still escaped. (pins.test.js)
@@ -60,6 +61,26 @@ describe('draftFrom', () => {
 				expect(draft.locationQuality).toBe(value)
 			}
 		}
+	})
+})
+
+describe('draftFromOsm', () => {
+	const row = { street: false, name: 'Farmacia Popular', address: 'Chacabuco 445', subcategoryId: 7, lat: -39.8128443, lon: -73.2469367 }
+
+	it('fills in what OpenStreetMap says, with it as the Fuente, and leaves the rest blank', () => {
+		expect(draftFromOsm(osmResult(row, new Map()))).toEqual({
+			...blankDraft(),
+			name: 'Farmacia Popular',
+			subcategoryId: 7,
+			address: 'Chacabuco 445',
+			lat: '-39.8128443',
+			lon: '-73.2469367',
+			sourceRef: 'OpenStreetMap',
+		})
+	})
+
+	it('keeps the address of a place with no name, and leaves the name to the person', () => {
+		expect(draftFromOsm(osmResult({ ...row, name: '' }, new Map()))).toMatchObject({ name: '', address: 'Chacabuco 445' })
 	})
 })
 

@@ -2787,6 +2787,10 @@ def agregar_places_a_place_on_the_map(page, errors, failures):
     for way, leave in (
         ("Esc", lambda: page.keyboard.press("Escape")),
         ("«Cancelar»", hint_cancel.click),
+        (
+            "the form's «Cancelar»",
+            sidebar.get_by_role("button", name="Cancelar", exact=True).click,
+        ),
         # Outside the sidebar, the topbar's search box does not keep Esc.
         ("Esc in the search box", lambda: page.locator(SEARCH).press("Escape")),
     ):
@@ -5929,6 +5933,11 @@ def an_export_of_osm_data_names_the_licence(page, failures):
         )
         return
 
+    _its_export_names_the_licence(page, name, failures)
+
+
+def _its_export_names_the_licence(page, name, failures):
+    """The GeoJSON of the one record named `name`, OpenStreetMap's, names the ODbL licence (#28)."""
     _only_on_the_map(page, name)
     _more(page, "Exportar")
     page.wait_for_timeout(600)
@@ -13257,6 +13266,7 @@ def openstreetmap_is_asked_only_when_told(page, errors, failures):
         if [line for line in said if line.strip()] != [
             "Farmacia Popular",
             "Farmacia · Chacabuco 445",
+            "Agregar al mapa",
         ]:
             failures.append(f"the place's card says {said}")
         if page.locator(OMNIBOX_OPTION).count():
@@ -13334,6 +13344,146 @@ def openstreetmap_is_asked_only_when_told(page, errors, failures):
     finally:
         page.unroute(url)
         box.fill("")
+
+
+def a_found_place_is_added_with_its_form_filled_in(page, failures):
+    """#482: «Agregar al mapa» on a found place's card opens the new Place's form with what
+    OpenStreetMap says of it, and the Registry gains nothing before «Guardar» nor with
+    «Cancelar». Saved as it comes, it is in the Registry whole, under «En tu mapa» by its name,
+    and its export names the licence. A place with no name brings its address, and its pin,
+    dragged, is where it is saved. The answers are this check's own: no run asks OpenStreetMap."""
+    url = "**/apps/territorio/osm-search"
+    rows = _osm_rows(page)
+    pharmacy, number = rows[0], rows[2]
+    pharmacy["name"] = f"Farmacia Popular {RUN}"
+    named = f"Lugar sin nombre {RUN}"
+    page.route(url, lambda route: route.fulfill(json={"rows": rows}))
+    box, sidebar = page.locator(SEARCH), page.locator(SIDEBAR)
+    osm = page.locator(".territorio-omnibox__osm")
+    card, pin = page.locator(".territorio-found-card"), page.locator(DRAFT_PIN)
+    offer = card.get_by_role("button", name="Agregar al mapa", exact=True)
+
+    def add(title):
+        """From the search box to the form of the result titled `title`; whether it opened."""
+        box.fill("farmacia")
+        box.press("Enter")
+        osm.get_by_role("option", name=title).click()
+        if not settles(page, offer.is_visible, timeout=5_000):
+            failures.append(f"the card of {title!r} has no «Agregar al mapa» (#482)")
+            return False
+        offer.click()
+        if settles(
+            page, lambda: sidebar.count() == 1 and pin.count() == 1, timeout=5_000
+        ):
+            return True
+        failures.append(
+            f"«Agregar al mapa» on {title!r} opened {sidebar.count()} forms and {pin.count()} pins (#482)"
+        )
+        return False
+
+    def says(row):
+        """What the form holds that `row` does not say, field by field."""
+        wanted = {
+            "Nombre": row["name"],
+            "Dirección": row["address"],
+            "Latitud": f"{row['lat']:.7f}",
+            "Longitud": f"{row['lon']:.7f}",
+            "Fuente": "OpenStreetMap",
+            "Teléfono": "",
+            "Notas": "",
+        }
+        held = {label: form_field(page, label).input_value() for label in wanted}
+        return {label: held[label] for label in wanted if held[label] != wanted[label]}
+
+    try:
+        before = registry_features(page)
+        if not add(pharmacy["name"]):
+            return
+        if not settles(page, lambda: card.count() == 0):
+            failures.append("the found place's card stayed beside its form (#482)")
+        if wrong := says(pharmacy):
+            failures.append(f"the found place's form holds {wrong} (#482)")
+        filed = " ".join(sidebar.locator(".vs__selected").first.inner_text().split())
+        if filed != "Salud · Farmacia":
+            failures.append(f"the found pharmacy is filed under {filed!r} (#482)")
+        page.screenshot(path=str(SHOTS / "osm-add.png"), full_page=False)
+        sidebar.get_by_role("button", name="Cancelar", exact=True).click()
+        if not settles(page, lambda: sidebar.count() + pin.count() + card.count() == 0):
+            failures.append(
+                "«Cancelar» left the found place's form, pin or card (#482)"
+            )
+        if registry_features(page) != before:
+            failures.append(
+                "the Registry changed before «Guardar», or with «Cancelar» (#482)"
+            )
+
+        # Again, and saved with nothing typed.
+        if not add(pharmacy["name"]):
+            return
+        save(page, failures, "the found place")
+        stored = registry_feature(page, pharmacy["name"]) or {}
+        wanted = {
+            "name": pharmacy["name"],
+            "subcategoryId": pharmacy["subcategoryId"],
+            "address": pharmacy["address"],
+            "sourceRef": "OpenStreetMap",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [pharmacy["lon"], pharmacy["lat"]],
+            },
+        }
+        kept = {key: stored.get(key) for key in wanted}
+        if kept != wanted:
+            failures.append(f"the found place is stored as {kept}, not {wanted} (#482)")
+            return
+        # The answer that offered it is gone: the box offers to ask again.
+        box.focus()
+        ask = osm.get_by_role("option", name="Buscar «farmacia» en OpenStreetMap")
+        if not settles(page, ask.is_visible, timeout=5_000):
+            failures.append("the place just added is still offered as a result (#482)")
+        box.fill(pharmacy["name"].lower())
+        own = page.locator(".territorio-omnibox__own").locator(OMNIBOX_ITEM)
+        if not settles(
+            page, lambda: own.filter(has_text=pharmacy["name"]).count() == 1
+        ):
+            failures.append(
+                "the place just added is not found by its name under «En tu mapa» (#482)"
+            )
+        dismiss(page)
+        _its_export_names_the_licence(page, pharmacy["name"], failures)
+
+        # The one with no name, dragged before it is saved.
+        if not add(number["address"]):
+            return
+        if wrong := says(number):
+            failures.append(f"the nameless place's form holds {wrong} (#482)")
+        form_field(page, "Nombre").fill(named)
+        map_holds_still(page)
+        latitude = form_field(page, "Latitud")
+        drag_by(page, pin.bounding_box(), 40, 30)
+        if not settles(
+            page,
+            lambda: latitude.input_value() != f"{number['lat']:.7f}",
+            timeout=5_000,
+        ):
+            failures.append("dragging the found place's pin moved nothing (#482)")
+        dropped = [
+            float(form_field(page, label).input_value())
+            for label in ("Longitud", "Latitud")
+        ]
+        save(page, failures, "the dragged place")
+        stored = registry_feature(page, named) or {"geometry": None}
+        if stored["geometry"] != {"type": "Point", "coordinates": dropped}:
+            failures.append(
+                f"the place dropped at {dropped} is stored at {stored['geometry']} (#482)"
+            )
+    finally:
+        page.unroute(url)
+        box.fill("")
+        dismiss(page)
+        # They stand far from the run's other records, whose bounds later checks read.
+        for name in (pharmacy["name"], named):
+            retire_in_the_registry(page, name)
 
 
 def _save_search_address(page, address):
@@ -15143,6 +15293,7 @@ def main():
         run(the_map_has_one_search_box_and_a_more_menu, page, failures)
         run(typing_on_the_map_narrows_nothing, page, failures)
         run(openstreetmap_is_asked_only_when_told, page, errors, failures)
+        run(a_found_place_is_added_with_its_form_filled_in, page, failures)
         run(the_search_in_openstreetmap_can_be_switched_off, page, errors, failures)
         run(the_map_controls_wear_the_theme, page, failures)
         run(the_panels_and_views_wear_the_theme, page, errors, failures)

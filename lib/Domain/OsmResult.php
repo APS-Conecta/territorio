@@ -41,9 +41,9 @@ final class OsmResult {
 		public readonly bool $street,
 		/** A place's `category/subcategory`; null for a tag the table does not have. */
 		public readonly ?string $subcategory,
-		private readonly string $name,
+		public readonly string $name,
 		private readonly string $address,
-		private readonly BoundingBox $box,
+		public readonly BoundingBox $box,
 	) {
 	}
 

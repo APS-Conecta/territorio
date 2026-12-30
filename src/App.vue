@@ -190,7 +190,8 @@
 							@reshape="reshapeDraft"
 							@measure="measured = $event"
 							@extent="extent = $event"
-							@closeFound="found = null">
+							@closeFound="found = null"
+							@addFound="addFound">
 							<template #default="{ map }">
 								<CapasControl
 									:map="map"
@@ -411,7 +412,7 @@ import { analysisChips, analysisMapFeatures, analysisSummary, emptyAnalysisFilte
 import { messageFrom, safeError, warnError } from './api.js'
 import { osmResult, viewTargetOf } from './assets.js'
 import { mergeInto } from './composables/useChanges.js'
-import { blankDraft, draftFrom, payload, placeGeometry } from './draft.js'
+import { blankDraft, draftFrom, draftFromOsm, payload, placeGeometry } from './draft.js'
 import {
 	emptyFilter,
 	featureById,
@@ -865,6 +866,14 @@ export default {
 			}
 		},
 
+		/** «Agregar al mapa»: the new Place's form, filled in with the place found. Nothing is saved before «Guardar». */
+		addFound() {
+			const place = this.found
+			this.startNew()
+			this.draft = draftFromOsm(place)
+			this.found = null
+		},
+
 		startPolling() {
 			if (this.pollTimer === null && !document.hidden) {
 				this.pollTimer = setInterval(this.poll, POLL_INTERVAL_MS)
@@ -965,7 +974,8 @@ export default {
 		 * «Editar» and «Cancelar» on the record form (#195). False can only mean
 		 * «Cancelar», because App clears the flag on every other path, so it
 		 * reopens the stored record the way the list does: select() rebuilds the
-		 * draft from the Registry, clears the error and reloads history.
+		 * draft from the Registry, clears the error and reloads history. A new
+		 * record is not stored, so select() drops its draft and closes the form.
 		 *
 		 * @param editing
 		 */
@@ -1596,6 +1606,8 @@ export default {
 
 				this.mergeFeature(data)
 				if (isNew) {
+					// OpenStreetMap's answer may still offer the place just recorded: the next search leaves it out.
+					this.osm = null
 					showUndo('Guardado', () => this.retire(data.id))
 				}
 				// The cursor is deliberately NOT advanced here. Jumping it to our

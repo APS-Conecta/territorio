@@ -6,6 +6,7 @@ namespace OCA\Territorio\Db;
 
 use BadFunctionCallException;
 use OCA\Territorio\Domain\Action;
+use OCA\Territorio\Domain\BoundingBox;
 use OCA\Territorio\Exception\InvalidFeatureException;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\Entity;
@@ -303,6 +304,35 @@ class FeatureMapper extends QBMapper {
 			->setMaxResults($limit);
 
 		return $this->findEntities($qb);
+	}
+
+	/**
+	 * The name and box of every live record that has a geometry, and never the geometry: what a
+	 * search in OpenStreetMap leaves out as already recorded (#482).
+	 *
+	 * @return list<array{name: string, box: BoundingBox}>
+	 */
+	public function namesAndBoxes(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('name', 'min_lat', 'min_lon', 'max_lat', 'max_lon')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('retired', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+			->andWhere($qb->expr()->isNotNull('min_lat'));
+		$this->withoutBoundaries($qb);
+
+		$records = [];
+		$result = $qb->executeQuery();
+		while ($row = $result->fetch()) {
+			$records[] = [
+				'name' => (string)$row['name'],
+				'box' => BoundingBox::fromBounds(
+					(float)$row['min_lat'], (float)$row['min_lon'], (float)$row['max_lat'], (float)$row['max_lon'],
+				),
+			];
+		}
+		$result->closeCursor();
+
+		return $records;
 	}
 
 	/**

@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace OCA\Territorio\Domain;
 
+use APS\Common\Text;
+
 /**
  * An OpenStreetMap result (CONTEXT.md), read out of one feature of Nominatim's geocodejson answer:
  * https://nominatim.org/release-docs/latest/api/Output/#geocodejson
@@ -44,14 +46,16 @@ final class OsmResult {
 		public readonly string $name,
 		private readonly string $address,
 		public readonly BoundingBox $box,
+		/** @var list<list<array{float, float}>> a street's, in one or more parts, each position as [longitude, latitude] */
+		private readonly array $lines,
 	) {
 	}
 
 	/** Null for a result with no OpenStreetMap object behind it, such as a postcode, or with no position. */
 	public static function read(mixed $feature): ?self {
 		$said = $feature['properties']['geocoding'] ?? null;
-		$positions = self::positions($feature['geometry']['coordinates'] ?? null);
-		if (!isset($said['osm_type'], $said['osm_id']) || $positions === []) {
+		$lines = self::lines([$feature['geometry']['coordinates'] ?? null]);
+		if (!isset($said['osm_type'], $said['osm_id']) || $lines === []) {
 			return null;
 		}
 
@@ -60,7 +64,42 @@ final class OsmResult {
 			self::SUBCATEGORIES[self::text($said, 'osm_key') . '=' . self::text($said, 'osm_value')] ?? null,
 			self::text($said, 'name'),
 			trim(self::text($said, 'street') . ' ' . self::text($said, 'housenumber')),
-			BoundingBox::around($positions),
+			BoundingBox::around(array_merge(...$lines)),
+			$lines,
+		);
+	}
+
+	/**
+	 * One result per street, whose pieces OpenStreetMap keeps apart: those of one name, ignoring case and accents.
+	 *
+	 * @param array<self> $results
+	 * @return list<self> each street in its first piece's place, with one box and one line
+	 */
+	public static function joinStreets(array $results): array {
+		$joined = [];
+		foreach ($results as $result) {
+			if (!$result->street) {
+				$joined[] = $result;
+				continue;
+			}
+			$key = 'street ' . Text::fold($result->name);
+			$first = $joined[$key] ?? null;
+			$joined[$key] = $first === null ? $result : $first->extendedBy($result);
+		}
+
+		return array_values($joined);
+	}
+
+	private function extendedBy(self $piece): self {
+		$lines = [...$this->lines, ...$piece->lines];
+
+		return new self(
+			$this->street,
+			$this->subcategory,
+			$this->name,
+			$this->address,
+			BoundingBox::around(array_merge(...$lines)),
+			$lines,
 		);
 	}
 
@@ -68,7 +107,7 @@ final class OsmResult {
 	 * What the browser receives of it, and nothing else of the service's answer.
 	 *
 	 * @param ?int $subcategoryId null for a street, which is filed under none
-	 * @return array{street: bool, name: string, address: string, subcategoryId: ?int, lat: float, lon: float, bounds: array{array{float, float}, array{float, float}}}
+	 * @return array{street: bool, name: string, address: string, subcategoryId: ?int, lat: float, lon: float, bounds: array{array{float, float}, array{float, float}}, line: list<list<array{float, float}>>}
 	 */
 	public function toClient(?int $subcategoryId): array {
 		return [
@@ -80,6 +119,10 @@ final class OsmResult {
 			'lat' => ($this->box->minLat() + $this->box->maxLat()) / 2,
 			'lon' => ($this->box->minLon() + $this->box->maxLon()) / 2,
 			'bounds' => $this->box->corners(),
+			// Latitude first, as Leaflet draws it. A place is shown by its point alone.
+			'line' => $this->street
+				? array_map(static fn (array $line): array => array_map(array_reverse(...), $line), $this->lines)
+				: [],
 		];
 	}
 
@@ -89,19 +132,21 @@ final class OsmResult {
 	}
 
 	/**
-	 * Every position of a geometry's coordinates, whatever its type nests them in.
+	 * Every line of positions in $node, whatever a geometry's type nests them in; a point is a line of one.
 	 *
-	 * @return list<array{float, float}>
+	 * @return list<non-empty-list<array{float, float}>>
 	 */
-	private static function positions(mixed $node): array {
-		if (!is_array($node)) {
-			return [];
-		}
-		[$lon, $lat] = $node + [null, null];
-		if ((is_float($lon) || is_int($lon)) && (is_float($lat) || is_int($lat))) {
-			return [[(float)$lon, (float)$lat]];
-		}
+	private static function lines(mixed $node): array {
+		$nested = is_array($node) ? array_values($node) : [];
+		$line = array_values(array_filter(array_map(self::position(...), $nested)));
 
-		return array_merge(...array_map(self::positions(...), array_values($node)));
+		return $line !== [] ? [$line] : array_merge(...array_map(self::lines(...), $nested));
+	}
+
+	/** @return ?array{float, float} null for anything but two numbers */
+	private static function position(mixed $node): ?array {
+		[$lon, $lat] = (is_array($node) ? $node : []) + [null, null];
+
+		return (is_float($lon) || is_int($lon)) && (is_float($lat) || is_int($lat)) ? [(float)$lon, (float)$lat] : null;
 	}
 }

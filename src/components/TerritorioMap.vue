@@ -35,7 +35,7 @@
 		<slot v-if="mapReady" :map="map" />
 
 		<!-- The card of the OpenStreetMap place gone to: Leaflet keeps it beside its pin. -->
-		<Teleport v-if="found !== null" :to="foundCardContent">
+		<Teleport v-if="found !== null && !found.street" :to="foundCardContent">
 			<div class="territorio-found-card__body">
 				<strong>{{ found.title }}</strong>
 				<NcButton variant="tertiary" aria-label="Cerrar" @click="$emit('closeFound')">
@@ -141,7 +141,8 @@ export default {
 		drawTool: { type: String, default: 'Line' },
 		// The Place whose pin drags, for «Mover» (#317); every other pin pans the map.
 		movingId: { type: Number, default: null },
-		// The OpenStreetMap place gone to, under a pin and a card that are not the Registry's; null for none.
+		// The OpenStreetMap result gone to, which is not the Registry's: a place under a pin and a card,
+		// a street under a mark; null for none.
 		found: { type: Object, default: null },
 	},
 
@@ -364,7 +365,7 @@ export default {
 		this.shapeLayers = new Map()
 		this.draftLayer = null
 		this.draftPinLayer = null
-		// The place gone to: its pin and its card, and the element the template fills the card through.
+		// The result gone to: its pin and its card, or its mark, and the element the template fills the card through.
 		this.foundLayer = null
 		this.foundCardContent = document.createElement('div')
 		this.measuredLayer = null
@@ -879,11 +880,22 @@ export default {
 			this.draftPinLayer.getElement().classList.add('territorio-draft-pin')
 		},
 
-		/** The pin and card of the OpenStreetMap place gone to. A click goes through the pin, to the map. */
+		/** The OpenStreetMap result gone to: a place's pin and card, or a street's mark. A click goes through pin and mark, to the map. */
 		async drawFound() {
 			this.foundLayer?.remove()
 			this.foundLayer = null
 			if (this.found === null) {
+				return
+			}
+
+			if (this.found.street) {
+				this.foundLayer = L.polyline(this.found.line, {
+					className: 'territorio-found-street',
+					weight: 10,
+					opacity: 0.75,
+					interactive: false,
+					snapIgnore: true,
+				}).addTo(this.map)
 				return
 			}
 
@@ -1371,8 +1383,14 @@ $pin-ring: 2px solid var(--territorio-pin-ring);
 	margin-top: 8px;
 }
 
+/* The OpenStreetMap street gone to, in the same colour as a place's pin. */
+.territorio-found-street {
+	stroke: var(--color-primary-element);
+}
+
 /* Paper is the Registry's. */
 @media print {
+	.territorio-found-street,
 	.territorio-found-pin,
 	.territorio-found-card {
 		display: none !important;

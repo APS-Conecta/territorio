@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { COLUMNS, QUALITY_LABELS, rowsFor, sortRows } from '../../src/tabla.js'
+import { COLUMNS, narrow, QUALITY_LABELS, rowsFor, sortRows } from '../../src/tabla.js'
 import { indexSubcategories } from '../../src/taxonomy.js'
 
 /**
  * The Tabla is the Registry read record by record (#105). Everything it can be
- * tested without a browser for lives here: what a row says, and what clicking a
- * header does to the order.
- *
- * It narrows nothing. The filtered set arrives already filtered — `filters.js`
- * says why a second narrowing path is a mistake — so there is no test here for
- * membership, on purpose: sorting changes the order and never the rows.
+ * tested without a browser for lives here: which records its search and Sector
+ * list leave, what a row says, and what clicking a header does to the order.
  */
 const TAXONOMY = [
 	{
@@ -69,6 +65,27 @@ function feature(extra) {
 
 /** The row a feature becomes, for the assertions that only want its cells. */
 const cellsOf = (extra) => rowsFor([feature(extra)], SUBCATEGORIES, BOUNDARIES)[0].cells
+
+describe('narrow', () => {
+	const FEATURES = [
+		feature({ id: 1, name: 'Farmacia Ulmo', sectorId: 900 }),
+		feature({ id: 2, name: 'Junta El Mirador', contactPerson: 'Rosa Ulmo', sectorId: 901 }),
+		feature({ id: 3, name: 'Plaza Mayor', subcategoryId: 21 }),
+	]
+	const left = (view) => narrow(FEATURES, { query: '', sectorId: '', ...view }, SUBCATEGORIES).map(({ id }) => id)
+
+	it('leaves every record until something is typed or chosen', () => {
+		expect(left({})).toEqual([1, 2, 3])
+	})
+
+	it('narrows by the text, by the stored Sector, and by both at once', () => {
+		expect(left({ query: 'ulmo' })).toEqual([1, 2])
+		expect(left({ query: 'colegio' })).toEqual([3])
+		expect(left({ sectorId: '901' })).toEqual([2])
+		expect(left({ query: 'ulmo', sectorId: '900' })).toEqual([1])
+		expect(left({ query: 'mayor', sectorId: '900' })).toEqual([])
+	})
+})
 
 describe('the columns the Tabla offers', () => {
 	it('is the set the issue names, in that order', () => {

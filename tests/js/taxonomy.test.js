@@ -9,6 +9,7 @@ import {
 	indexSubcategories,
 	isDivision,
 	isSectorSubcategory,
+	sectorOptions,
 	sectorSubcategoryId,
 	treeOf,
 	UNKNOWN_COLOUR,
@@ -113,6 +114,13 @@ describe('territorial divisions', () => {
 	it('call a record with no Subcategory a Sector nowhere', () => {
 		expect(isSectorSubcategory(TAXONOMY, null)).toBe(false)
 		expect(isSectorSubcategory([TAXONOMY[0]], null)).toBe(false)
+	})
+
+	it('offer each Sector after «Todos», and no list while there is no Sector', () => {
+		const divisions = [{ id: 900, subcategoryId: 21, name: 'Sector Norte' }, { id: 950, subcategoryId: 22, name: 'UV 12' }]
+
+		expect(sectorOptions(TAXONOMY, divisions)).toEqual([{ id: '', label: 'Todos' }, { id: '900', label: 'Sector Norte' }])
+		expect(sectorOptions(TAXONOMY, [divisions[1]])).toEqual([])
 	})
 
 	/** The tree is still the whole taxonomy on an install that has no divisions. */

@@ -6,7 +6,6 @@ import {
 	featureById,
 	filterFeatures,
 	forgetRemoved,
-	isFiltered,
 	isSubcategoryVisible,
 	matches,
 	toggleCategory,
@@ -322,25 +321,11 @@ describe('featureById', () => {
 	})
 })
 
-describe('isFiltered', () => {
-	it('is false until something is hidden', () => {
-		expect(isFiltered(emptyFilter())).toBe(false)
-		expect(isFiltered(toggleSubcategory(emptyFilter(), 11))).toBe(true)
-	})
-
-	it('is false again once everything is shown', () => {
-		const filter = toggleSubcategory(toggleSubcategory(emptyFilter(), 11), 11)
-
-		expect(isFiltered(filter)).toBe(false)
-	})
-})
-
 /**
  * Removing a Category (#47) leaves the panel, the picker and Análisis on the
  * next tree the server answers with — but the filter is the browser's own and
  * nobody swaps it. The hidden set is a set of ids, and an id that no longer
- * names anything is invisible: it keeps `isFiltered()` true with nothing left
- * hidden.
+ * names anything is invisible: the filter still says something is hidden.
  */
 describe('a taxonomy that lost a row', () => {
 	it('forgets a hidden Subcategory that is no longer in the tree', () => {
@@ -350,7 +335,6 @@ describe('a taxonomy that lost a row', () => {
 		const kept = forgetRemoved(hidden, withoutEducacion)
 
 		expect([...kept.hidden]).toEqual([12])
-		expect(isFiltered(kept)).toBe(true)
 	})
 
 	/** Nothing hidden that still exists is dropped, and the Sector is left alone. */
@@ -367,8 +351,7 @@ describe('a taxonomy that lost a row', () => {
 	it('leaves nothing filtered once the last hidden row is removed', () => {
 		const hidden = toggleSubcategory(emptyFilter(), 21)
 
-		expect(isFiltered(forgetRemoved(hidden, TAXONOMY.filter((c) => c.slug !== 'educacion'))))
-			.toBe(false)
+		expect(forgetRemoved(hidden, TAXONOMY.filter((c) => c.slug !== 'educacion')).hidden.size).toBe(0)
 	})
 })
 
@@ -381,6 +364,5 @@ describe('shared map Sector filter', () => {
 		]
 		const filter = { ...emptyFilter(), sectorId: '10' }
 		expect(filterFeatures(features, filter).map((feature) => feature.id)).toEqual([1])
-		expect(isFiltered(filter)).toBe(true)
 	})
 })

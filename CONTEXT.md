@@ -60,6 +60,7 @@ _Avoid_: my map, the database, the dataset
 
 **View**:
 What one person currently has on screen — which layers are shown, the extent, the active filters.
+Mapa, Tabla and Análisis each keep their own filters.
 Personal to that user and never shared; changing a View changes nothing for anyone else. The last
 extent (centre and zoom) is kept in the person's own settings on the server, and the map reopens on
 it on any computer. Their browser holds a copy, which opens the map only while it is the newer one.

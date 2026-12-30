@@ -162,6 +162,9 @@ NAVIGATION_CLOSED = ".territorio-navigation.app-navigation--closed"
 MENU = ".territorio-menu:visible"
 PANE_ACTIVE = f'{PANE_LINKS}[aria-current="page"]'
 TABLA_COLUMNS = ".territorio-tabla__columns"
+# Its own search box and Sector list, and how many records they leave (#469).
+TABLA_FILTERS = ".territorio-tabla__filters"
+TABLA_COUNT = ".territorio-tabla__count"
 # NcAppSidebar, where a record's details and forms open (#314), its close button,
 # and the map pane it takes its width from.
 SIDEBAR = ".app-sidebar"
@@ -4732,13 +4735,12 @@ def _a_retired_record_shows_nowhere(page, name, failures):
             "buttons that switch to the retired records (#318)"
         )
     _pane(page, "Tabla")
-    empty = page.locator(".territorio-fullscreen-view").get_by_text(
-        re.compile("^(Nada coincide con los filtros|Todavía no hay registros)$")
-    )
-    if not settles(page, lambda: empty.count() == 1, timeout=5_000):
+    live = _live_names(page)
+    if name in live or not settles(
+        page, lambda: _tabla_names(page) == live, timeout=5_000
+    ):
         failures.append(
-            f"the Tabla draws {len(_tabla_table(page)['rows'])} rows where only the Retired "
-            f"{name!r} was (#318)"
+            f"with {name!r} Retired the Tabla does not draw the {len(live)} live records (#318)"
         )
     _pane(page, "Mapa")
 
@@ -6200,6 +6202,18 @@ def _tabla_table(page):
     )
 
 
+def _tabla_names(page):
+    """The names in the Tabla's rows, sorted."""
+    return sorted(row["name"] for row in _tabla_table(page)["rows"])
+
+
+def _live_names(page):
+    """The name of every live record the Registry serves, as the Tabla draws it, sorted."""
+    return sorted(
+        " ".join(f["name"].split()) for f in registry_features(page) if not f["retired"]
+    )
+
+
 def tabla_columns(page):
     """The Tabla's column checkboxes, folded behind the «Columnas» disclosure: open it."""
     details = page.locator(".territorio-tabla__columns-details")
@@ -6227,7 +6241,7 @@ QUALITIES = {
 def the_tabla_reads_the_registry(page, failures):
     """#105: a view showing the Registry as rows, sorted by its headers.
 
-    The pane draws the set Exportar carries, what Capas selects.
+    The pane draws every live record, whatever Capas hides (#469).
 
     Asserted against the Registry as the change feed hands it back, not against
     the screen: a Sector column is the whole criterion when it holds a name and
@@ -6464,13 +6478,14 @@ def the_tabla_reads_the_registry(page, failures):
     if _tabla_table(page)["columns"][0] != "name":
         failures.append("ticking «Nombre» back did not bring the column back")
 
-    # Capas narrows the Tabla and Datos. Analytics is independent (#250).
+    # Capas narrows Datos alone: the Tabla (#469) and Analytics (#250) are independent.
     toggle_layer(page, "Sector")
-    narrowed = len(ours())
-    if narrowed >= len(names):
+    if not settles(
+        page, lambda: _tabla_names(page) == _live_names(page), timeout=5_000
+    ):
         failures.append(
-            f"unticking Sector left the Tabla at {narrowed} of {len(names)} rows — it is not "
-            f"reading the one filtered set",
+            f"with Sector hidden in «Capas» the Tabla drew {len(_tabla_names(page))} rows, "
+            f"the Registry serves {len(_live_names(page))} (#469)",
         )
     if page.locator(ROWS).count() >= listed:
         failures.append(
@@ -6533,6 +6548,152 @@ def the_tabla_reads_the_registry(page, failures):
         page.wait_for_timeout(300)
 
     _pane(page, "Mapa")
+
+
+def the_tabla_has_its_own_filters(page, failures):
+    """#469: the Tabla's search finds a record by name, address or contact, its Sector
+    list leaves the records the Registry stored there, and both together narrow further.
+    The count says how many of how many. They outlast a visit to Mapa, whose list, pins
+    and export they leave alone; «Ver todos» clears them once nothing is left."""
+    token = uuid.uuid4().hex[:8]
+    sector, pharmacy, junta, school = (
+        f"{kind} {token}" for kind in ("Sector Ulmo", "Farmacia", "Junta", "Colegio")
+    )
+    street, person = f"Pasaje Canelo {token}", f"Rosa Ñanco {token}"
+    subcategories = {
+        f"{category['slug']}/{subcategory['slug']}": subcategory["id"]
+        for category in _served_taxonomy(page)
+        for subcategory in category["subcategories"]
+    }
+    west, south, side = -70.95, -33.95, 0.01
+    ring = [
+        [west + x * side, south + y * side]
+        for x, y in ((0, 0), (1, 0), (1, 1), (0, 1), (0, 0))
+    ]
+    inside = {"type": "Point", "coordinates": [west + side / 2, south + side / 2]}
+    outside = {"type": "Point", "coordinates": [west + 3 * side, south]}
+    # The Sector first: a Place takes its Sector as it is saved (ADR-0008).
+    for record in (
+        {
+            "name": sector,
+            "subcategoryId": subcategories[f"{DIVISIONS_SLUG}/sector"],
+            "geometry": {"type": "Polygon", "coordinates": [ring]},
+        },
+        {
+            "name": pharmacy,
+            "subcategoryId": subcategories["salud/farmacia"],
+            "geometry": inside,
+            "address": street,
+        },
+        {
+            "name": junta,
+            "subcategoryId": subcategories["organizacion_social/junta_de_vecinos"],
+            "geometry": inside,
+            "contactPerson": person,
+        },
+        {
+            "name": school,
+            "subcategoryId": subcategories["educacion/colegio"],
+            "geometry": outside,
+            "address": street,
+        },
+    ):
+        answer = _web_write(page, "POST", "/apps/territorio/features", record)
+        if not answer.ok:
+            failures.append(f"storing {record['name']!r} answered {answer.status}")
+    _reload_map(page)
+    live = [f for f in registry_features(page) if not f["retired"]]
+    ours = {f["name"]: f for f in live if token in f["name"]}
+    try:
+        if len(ours) != 4:
+            failures.append(f"the Registry holds {sorted(ours)}, not this check's four")
+            return
+        in_sector = sorted(
+            f["name"] for f in live if f["sectorId"] == ours[sector]["id"]
+        )
+        if not {pharmacy, junta} <= set(in_sector) or school in in_sector:
+            failures.append(f"the Registry stored {in_sector} in {sector!r}")
+        on_the_map = _list_and_pins(page)
+
+        filters, count = page.locator(TABLA_FILTERS), page.locator(TABLA_COUNT)
+        search = filters.get_by_label("Buscar en la tabla", exact=True)
+
+        def leaves(what, names, said):
+            if not settles(
+                page,
+                lambda: (
+                    _tabla_names(page) == sorted(names) and count.inner_text() == said
+                ),
+                timeout=5_000,
+            ):
+                failures.append(
+                    f"{what} left {len(_tabla_names(page))} rows under «{count.inner_text()}», "
+                    f"not {len(names)} under «{said}» (#469)"
+                )
+
+        everything = [" ".join(f["name"].split()) for f in live]
+        total = len(live)
+        _pane(page, "Tabla")
+        leaves("the Tabla as it opens", everything, f"{total} registros")
+        toggle_layer(page, "Salud")
+        if _list_and_pins(page) == on_the_map:
+            failures.append("hiding «Salud» in «Capas» changed nothing on Mapa")
+        leaves("«Salud» hidden in «Capas»", everything, f"{total} registros")
+        toggle_layer(page, "Salud")
+        for typed, names in (
+            (pharmacy.lower(), [pharmacy]),
+            (person.replace("Ñ", "n"), [junta]),
+            (street, [pharmacy, school]),
+        ):
+            search.fill(typed)
+            noun = "registro" if len(names) == 1 else "registros"
+            leaves(f"typing {typed!r}", names, f"{len(names)} {noun} de {total}")
+        _pick(page, "Sector", sector, failures, "the Tabla's Sector list", filters)
+        leaves(f"{street!r} in {sector!r}", [pharmacy], f"1 registro de {total}")
+        page.screenshot(path=str(SHOTS / "tabla-filters.png"), full_page=False)
+
+        _pane(page, "Mapa")
+        if not settles(page, lambda: _list_and_pins(page) == on_the_map, timeout=5_000):
+            failures.append(
+                f"the Tabla's filters moved Mapa's rows and pins from {on_the_map} "
+                f"to {_list_and_pins(page)} (#469)"
+            )
+        written, scope = _exported(page)
+        if len(written) != total or scope != "todo el Registro":
+            failures.append(
+                f"with the Tabla narrowed the export carried {len(written)} of {total} "
+                f"records as {scope!r} (#469)"
+            )
+        _pane(page, "Tabla")
+        leaves("back from Mapa, the Tabla", [pharmacy], f"1 registro de {total}")
+        if search.input_value() != street:
+            failures.append(
+                f"back from Mapa the Tabla's search held {search.input_value()!r} (#469)"
+            )
+
+        search.fill("")
+        leaves(
+            f"the Sector list at {sector!r}",
+            in_sector,
+            f"{len(in_sector)} registros de {total}",
+        )
+        search.fill(school)
+        leaves(f"{school!r} in {sector!r}", [], f"0 registros de {total}")
+        if page.get_by_text("Nada coincide.", exact=True).count() != 1:
+            failures.append(
+                "with no match the Tabla does not say «Nada coincide.» (#469)"
+            )
+        page.screenshot(path=str(SHOTS / "tabla-no-match.png"), full_page=False)
+        page.get_by_role("button", name="Ver todos", exact=True).click()
+        leaves("«Ver todos»", everything, f"{total} registros")
+        if search.input_value() != "" or filters.get_by_text("Todos").count() != 1:
+            failures.append("«Ver todos» left the Tabla's search or Sector set (#469)")
+        search.fill("   ")
+        leaves("a search of spaces alone", everything, f"{total} registros")
+    finally:
+        for record in ours.values():
+            _web_write(page, "DELETE", f"/apps/territorio/features/{record['id']}", {})
+        _reload_map(page)
 
 
 def a_csv_imports_and_says_what_does_not_come_back_in(page, failures):
@@ -7340,7 +7501,9 @@ def _pick(page, label, option, failures, what, within=None):
             page.wait_for_timeout(300)
             if any(
                 option in said
-                for said in page.locator(".vs__selected").all_text_contents()
+                for said in (within or page)
+                .locator(".vs__selected")
+                .all_text_contents()
             ):
                 return True
         # The dropdown's state is unknown here (a failed Enter may have closed
@@ -11688,9 +11851,10 @@ LAYOUT_CONTROLS = {"Análisis": ANALYSIS_FILTERS}
 # What the header of a view without the search box holds beside ☰ on a phone (#468).
 PHONE_HEADERS = {
     "Tabla": (
-        ".territorio-tabla__back-btn",
         ".territorio-tabla__head h2",
+        ".territorio-tabla__search",
         ".territorio-tabla__columns-toggle",
+        TABLA_COUNT,
     ),
     "Análisis": (
         ".territorio-analisis__header h2",
@@ -12669,14 +12833,10 @@ def typing_on_the_map_narrows_nothing(page, failures):
         failures.append(f"{len(live)} live records cannot show a narrowing")
 
     _pane(page, "Tabla")
-    served = sorted(" ".join(f["name"].split()) for f in live)
-
-    def drawn():
-        return sorted(row["name"] for row in _tabla_table(page)["rows"])
-
-    if not settles(page, lambda: drawn() == served, timeout=5_000):
+    served = _live_names(page)
+    if not settles(page, lambda: _tabla_names(page) == served, timeout=5_000):
         failures.append(
-            f"with {typed!r} typed on Mapa the Tabla drew {len(drawn())} rows, "
+            f"with {typed!r} typed on Mapa the Tabla drew {len(_tabla_names(page))} rows, "
             f"the Registry serves {len(served)}"
         )
     _pane(page, "Mapa")
@@ -12686,6 +12846,19 @@ def typing_on_the_map_narrows_nothing(page, failures):
             f"to {_list_and_pins(page)}"
         )
 
+    written, scope = _exported(page)
+    if len(written) != len(live):
+        failures.append(
+            f"with {typed!r} typed the export carried {len(written)} records, not {len(live)}"
+        )
+    if scope != "todo el Registro":
+        failures.append(f"with {typed!r} typed the Export log is told {scope!r}")
+    page.locator(SEARCH).fill("")
+
+
+def _exported(page):
+    """What Mapa's «Más» → Exportar carries: the file's records and the scope the Export
+    log is told."""
     _more(page, "Exportar")
     dialog = page.get_by_role("dialog", name="Exportar")
     with (
@@ -12694,16 +12867,9 @@ def typing_on_the_map_narrows_nothing(page, failures):
     ):
         dialog.get_by_role("button", name="Exportar", exact=True).click()
     written = json.loads(Path(download.value.path()).read_text())["features"]
-    if len(written) != len(live):
-        failures.append(
-            f"with {typed!r} typed the export carried {len(written)} records, not {len(live)}"
-        )
-    scope = sent.value.post_data_json["scope"]
-    if scope != "todo el Registro":
-        failures.append(f"with {typed!r} typed the Export log is told {scope!r}")
     page.keyboard.press("Escape")
     dialog.wait_for(state="hidden", timeout=10_000)
-    page.locator(SEARCH).fill("")
+    return written, sent.value.post_data_json["scope"]
 
 
 def _list_and_pins(page):
@@ -13003,15 +13169,15 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
             failures.append("«Reintentar» did not load the record's history")
     dismiss(page)
 
-    # The Tabla: a column sorts, a row opens its record, «Volver al mapa» leaves.
+    # The Tabla: a column sorts, a row opens its record.
     _pane(page, "Tabla")
     page.wait_for_selector(TABLA, timeout=5_000)
     _wears(
         page,
         {
             ".territorio-tabla": (None, surface, None, None),
-            ".territorio-tabla__back-btn": (True, None, None, font),
             ".territorio-tabla__head h2": (None, None, ink, None),
+            TABLA_COUNT: (None, None, ink, font),
             ".territorio-tabla__sort": (True, surface, None, font),
             f"{TABLA} td:not(.territorio-tabla__cell--first)": (
                 None,
@@ -13059,11 +13225,6 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
         failures,
     )
     page.screenshot(path=str(SHOTS / "panels-tabla.png"), full_page=False)
-    page.locator(".territorio-tabla__back-btn").click()
-    if not settles(
-        page, lambda: page.locator(".territorio-tabla").count() == 0, timeout=5_000
-    ):
-        failures.append("«Volver al mapa» did not leave the Tabla")
     dismiss(page)
 
     # Análisis: a bar filters, a chip and «Limpiar filtros» clear it, the navigation's Mapa leaves.
@@ -13580,12 +13741,15 @@ def analytics_has_its_own_filters(page, failures):
             failures.append(
                 "«Ver en el mapa» left a query in the search box that the list does not apply"
             )
-        # A record without a coordinate is in no View (#313): the Tabla holds the selection.
+        # The selection is Mapa's: the Tabla is narrowed only by what is on it (#469).
+        if not page.locator(".territorio-analysis-selection").is_visible():
+            failures.append("«Ver en el mapa» brought no selection to Mapa")
         _pane(page, "Tabla")
-        drawn = [row["name"] for row in _tabla_table(page)["rows"]]
-        if len(drawn) != 1 or token not in drawn[0]:
+        live = _live_names(page)
+        if not settles(page, lambda: _tabla_names(page) == live, timeout=5_000):
             failures.append(
-                f"explicit Analytics transfer did not replace the map/Tabla selection: {drawn}"
+                f"with a selection from Análisis on Mapa the Tabla drew {len(_tabla_names(page))} "
+                f"rows, the Registry serves {len(live)} (#469)"
             )
         _pane(page, "Análisis")
         if total() != 1:
@@ -13989,8 +14153,12 @@ def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
         )
         return
     other = next(sector for sector in sectors if sector != own)
-    # The Sector list is Mapa's own (#468), and what it leaves is what the Tabla draws.
+    # Mapa and the Tabla each have a Sector list of their own (#469), under this one rule.
     sort_bar = page.locator(".territorio-list__sort-bar")
+    filters = page.locator(TABLA_FILTERS)
+    row = rows_holding(page, farmacia["name"])
+    if not bring_into_the_list(page, farmacia["name"]):
+        failures.append("Mapa's list never held the Farmacia")
 
     def tabla_shows(sector):
         names = sorted(
@@ -13999,21 +14167,35 @@ def _a_places_sector_is_its_stored_assignment(page, token, stored, failures):
             if not r["retired"] and r.get("sectorId") == sector
         )
         if not names:
-            return (
-                page.get_by_text("Nada coincide con los filtros", exact=True).count()
-                == 1
-            )
-        return sorted(row.get("name") for row in _tabla_table(page)["rows"]) == names
+            return page.get_by_text("Nada coincide.", exact=True).count() == 1
+        return _tabla_names(page) == names
 
     for sector in (other, own):
+        name = sectors[sector]
         _pane(page, "Mapa")
-        _pick(
-            page, "Sector", sectors[sector], failures, "Mapa's Sector filter", sort_bar
-        )
+        _pick(page, "Sector", name, failures, "Mapa's Sector filter", sort_bar)
+        if not settles(
+            page,
+            lambda sector=sector: row.count() == (1 if sector == own else 0),
+            timeout=5_000,
+        ):
+            failures.append(
+                f"with Mapa's Sector filter at {name} the list held the Farmacia {row.count()} times"
+            )
         _pane(page, "Tabla")
+        _pick(page, "Sector", "Todos", failures, "the Tabla's Sector list", filters)
+        live = _live_names(page)
+        if not settles(
+            page, lambda live=live: _tabla_names(page) == live, timeout=5_000
+        ):
+            failures.append(
+                f"with Mapa's Sector filter at {name} the Tabla drew "
+                f"{len(_tabla_names(page))} rows, the Registry serves {len(live)} (#469)"
+            )
+        _pick(page, "Sector", name, failures, "the Tabla's Sector list", filters)
         if not settles(page, lambda sector=sector: tabla_shows(sector), timeout=5_000):
             failures.append(
-                f"with Mapa's Sector filter at {sectors[sector]} the Tabla did not list the records stored there"
+                f"with its own Sector list at {name} the Tabla did not list the records stored there"
             )
     cells = [
         r.get("sector")
@@ -14534,6 +14716,7 @@ def main():
         # Sectores. Before the cluster records below, which sit eleven metres apart
         # and add nothing a table can show.
         run(the_tabla_reads_the_registry, page, failures)
+        run(the_tabla_has_its_own_filters, page, failures)
         run(analytics_has_its_own_filters, page, failures)
         run(analytics_compares_the_sectors, page, failures)
 

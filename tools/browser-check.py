@@ -4277,7 +4277,8 @@ def imprimir_fits_one_sheet(page, failures):
     A4, in both orientations, the title, the instance's theming name, the legend of
     the territorial divisions and Categories «Capas» shows, the scale bar, the north
     arrow and the date fit one sheet of that size, and no floating control,
-    navigation or sidebar prints; the form's `@page` size leaves with it. The
+    navigation or sidebar prints; the form's `@page` size leaves with it. A click on a
+    pin puts that record's card in the form's place (#500). The
     form's «Imprimir», on Carta horizontal and on A4 vertical, prints the screen's
     view: the map fills the sheet around the screen's centre, with no
     ResizeObserver run, as in a browser's print layout. Under the suite's theme the
@@ -4464,6 +4465,16 @@ def imprimir_fits_one_sheet(page, failures):
         _, box = _pdf_sheets(page.pdf(prefer_css_page_size=True))
         if box != PRINT_PAPERS["Carta"]:
             failures.append(f"closing «Imprimir» left its `@page` size: {box}")
+        _more(page, "Imprimir")
+        note.wait_for()
+        if _click_a_pin(page, pin, f"{place!r}'s pin under «Imprimir»", failures) and (
+            not settles(page, lambda: card_names(page, place), timeout=6_000)
+            or furniture.count() > 0
+        ):
+            failures.append(
+                f"with «Imprimir» open, a click on {place!r}'s pin left "
+                f"{card_name(page).all_inner_texts()} open, not its card (#500)"
+            )
     finally:
         dismiss(page)
         if left_out is not None:
@@ -5452,9 +5463,10 @@ def _a_unidad_vecinal_card_offers_no_edits(page, uv, failures):
 
 def one_click_opens_the_card(page, failures):
     """#470: one click on a pin, a line or an area, or Enter on a focused one, opens its
-    card in the sidebar, and no box opens over the map."""
-    place, route, area = (
-        f"Clic {RUN} {what}" for what in ("punto", "línea", "superficie")
+    card in the sidebar, and no box opens over the map. One click opens the line and the area
+    inside a Sector whose card is open too (#500)."""
+    place, route, area, sector = (
+        f"Clic {RUN} {what}" for what in ("punto", "línea", "superficie", "sector")
     )
     west, south = -70.95, -33.95
     seeded = import_dataset(
@@ -5499,6 +5511,12 @@ def one_click_opens_the_card(page, failures):
                             "plaza",
                             _a_boundary_box(south, west + 0.002),
                         ),
+                        (
+                            sector,
+                            "division_territorial",
+                            "sector",
+                            _a_boundary_box(south - 0.005, west - 0.01, 0.03),
+                        ),
                     )
                 ],
             }
@@ -5507,7 +5525,7 @@ def one_click_opens_the_card(page, failures):
         boundary=False,
     )
     if not seeded:
-        failures.append("could not import the three records one click opens (#470)")
+        failures.append("could not import the four records one click opens (#470)")
         return
     _reload_map(page)
     _only_on_the_map(page, f"Clic {RUN}")
@@ -5538,10 +5556,27 @@ def one_click_opens_the_card(page, failures):
                 if page.locator(POPUP).count() > 0:
                     failures.append(f"{way} on {name!r} opened a box on the map (#470)")
                 dismiss(page)
+
+        # The map stays where it is, and draws the Sector with every other record.
+        _whole_map(page)
+        for name in (route, area):
+            _only_shape(page, sector).focus()
+            page.keyboard.press("Enter")
+            if not settles(page, lambda: card_names(page, sector), 6_000):
+                failures.append(f"Enter on {sector!r} did not open its card (#500)")
+                break
+            map_holds_still(page)
+            page.mouse.click(*middle_of(_only_shape(page, name).bounding_box()))
+            if not settles(page, lambda name=name: card_names(page, name), 6_000):
+                failures.append(
+                    f"with {sector!r}'s card open, a click on {name!r} left "
+                    f"{card_name(page).all_inner_texts()} open, not its card (#500)"
+                )
+            dismiss(page)
     finally:
         dismiss(page)
         _whole_map(page)
-        for name in (place, route, area):
+        for name in (place, route, area, sector):
             retire_the_runs_record(page, name)
 
 
@@ -9937,13 +9972,13 @@ def the_app_icon_is_legible_in_both_themes(page, failures):
         )
 
 
-def _a_boundary_box(south, west):
-    """A small square, a tenth of a degree on a side, sited where nothing is.
+def _a_boundary_box(south, west, side=0.01):
+    """A small square, `side` degrees on a side, sited where nothing is.
 
     An imported division claims every Place it covers (ADR-0008), so a check
     that needs one has to put it somewhere it can claim nothing.
     """
-    north, east = south + 0.01, west + 0.01
+    north, east = south + side, west + side
     return {
         "type": "Polygon",
         "coordinates": [
@@ -13438,7 +13473,10 @@ def a_found_place_is_added_with_its_form_filled_in(page, failures):
     OpenStreetMap says of it, and the Registry gains nothing before «Guardar» nor with
     «Cancelar». Saved as it comes, it is in the Registry whole, under «En tu mapa» by its name,
     and its export names the licence. A place with no name brings its address, and its pin,
-    dragged, is where it is saved. The answers are this check's own: no run asks OpenStreetMap."""
+    dragged, is where it is saved. «Agregar al mapa» shows its form over «Imprimir», and a click on
+    the card's «Cerrar» only closes the card, while a form waits for a point or a Route is drawn
+    (#500); so does «Editar categorías» with the panel of «Capas». The answers are this check's own:
+    no run asks OpenStreetMap."""
     url = OSM_SEARCH_URL
     rows = _osm_rows(page)
     pharmacy, number = rows[0], rows[2]
@@ -13450,23 +13488,52 @@ def a_found_place_is_added_with_its_form_filled_in(page, failures):
     card, pin = page.locator(".territorio-found-card"), page.locator(DRAFT_PIN)
     offer = card.get_by_role("button", name="Agregar al mapa", exact=True)
 
-    def add(title):
-        """From the search box to the form of the result titled `title`; whether it opened."""
+    def go_to(title):
+        """From the search box to the card of the result titled `title`; whether it opened."""
         box.fill("farmacia")
         box.press("Enter")
         osm.get_by_role("option", name=title).click()
-        if not settles(page, offer.is_visible, timeout=5_000):
-            failures.append(f"the card of {title!r} has no «Agregar al mapa» (#482)")
+        if settles(page, offer.is_visible, timeout=5_000):
+            return True
+        failures.append(f"the card of {title!r} has no «Agregar al mapa» (#482)")
+        return False
+
+    def add(title, printing=False):
+        """From the search box to the form of the result titled `title`, with «Imprimir» open
+        when `printing`; whether it opened."""
+        if not go_to(title):
             return False
+        if printing:
+            _more(page, "Imprimir")
+            sidebar.get_by_label("Título").wait_for()
         offer.click()
         if settles(
-            page, lambda: sidebar.count() == 1 and pin.count() == 1, timeout=5_000
+            page,
+            lambda: pin.count() == 1 and form_field(page, "Nombre").count() == 1,
+            timeout=5_000,
         ):
             return True
         failures.append(
             f"«Agregar al mapa» on {title!r} opened {sidebar.count()} forms and {pin.count()} pins (#482)"
         )
         return False
+
+    def only_closes(name, closed, what, read):
+        """A click on the button `name` takes `closed` away and leaves `what`, which `read` reads, as it was."""
+        before = read()
+        closed.get_by_role("button", name=name, exact=True).click()
+        if not settles(page, lambda: closed.count() == 0, timeout=5_000):
+            failures.append(f"«{name}» did not close what it is on (#500)")
+        painted(page)
+        if (after := read()) != before:
+            failures.append(
+                f"a click on «{name}» turned {what} from {before} into {after} (#500)"
+            )
+
+    def coordinates():
+        return [
+            form_field(page, label).input_value() for label in ("Latitud", "Longitud")
+        ]
 
     def says(row):
         """What the form holds that `row` does not say, field by field."""
@@ -13564,6 +13631,33 @@ def a_found_place_is_added_with_its_form_filled_in(page, failures):
             failures.append(
                 f"the place dropped at {dropped} is stored at {stored['geometry']} (#482)"
             )
+
+        # Its form open again, waiting for a point, and then a Route with its first point drawn.
+        edit(page)
+        if not go_to(pharmacy["name"]):
+            return
+        only_closes("Cerrar", card, "the open Place's coordinates", coordinates)
+        page.locator(LAYERS_BUTTON).click()
+        panel = page.locator(".territorio-capas-control__panel")
+        only_closes(
+            "Editar categorías", panel, "the open Place's coordinates", coordinates
+        )
+        dismiss(page)
+        page.locator(".territorio-taxonomy-drawer__close").click()
+        if not go_to(pharmacy["name"]):
+            return
+        start_drawing(page, "Línea")
+        map_holds_still(page)
+        x, y = middle_of(page.locator(".leaflet-container").bounding_box())
+        page.mouse.click(x + 150, y + 100)
+        if not settles(page, draw_button(page, "Deshacer último punto").is_enabled):
+            failures.append("a click on the map added no point to the Route (#500)")
+        line = page.locator(".territorio-drawing__line")
+        only_closes("Cerrar", card, "the Route drawn", line.inner_text)
+        draw_button(page, "Cancelar").click()
+
+        # Its form is what shows, not the «Imprimir» that was open.
+        add(pharmacy["name"], printing=True)
     finally:
         page.unroute(url)
         box.fill("")
@@ -14679,6 +14773,7 @@ def analytics_has_its_own_filters(page, failures):
         ("Sector A", "division_territorial", "sector", square),
         ("Sector B", "division_territorial", "sector", square),
         ("Área", "division_territorial", "custom_area", square),
+        ("Unidad", "division_territorial", "unidad_vecinal", square),
     ]
     seeded = import_dataset(
         json.dumps(
@@ -14715,9 +14810,9 @@ def analytics_has_its_own_filters(page, failures):
         for record in registry_features(page)
         if record.get("name", "").startswith(token)
     ]
-    if len(stored) != 6:
+    if len(stored) != len(definitions):
         failures.append(
-            f"Analytics seeded {len(stored)} records, expected six persisted records"
+            f"Analytics seeded {len(stored)} records, not the {len(definitions)} defined"
         )
         return
 
@@ -14924,6 +15019,7 @@ def analytics_has_its_own_filters(page, failures):
         said = f"selección de Análisis, «{token}», Sin ubicación"
         if scope != said:
             failures.append(f"the Export log is told {scope!r}, not {said!r} (#475)")
+        _the_zone_around_is_not_exported(page, token, failures)
         _pane(page, "Análisis")
         _search_analysis(page, "nada-de-esto")
         if not settles(
@@ -15011,6 +15107,44 @@ def analytics_has_its_own_filters(page, failures):
     finally:
         _retire_fixtures(page, stored, failures)
         _reload_map(page)
+
+
+def _the_zone_around_is_not_exported(page, token, failures):
+    """#500: inside a Unidad Vecinal, which an ODS file cannot hold, «Ver en el mapa» draws it
+    around the places counted, and «Exportar» says that count and downloads the ODS."""
+    analysis = page.locator(".territorio-analisis")
+    unidad, inside = f"{token} Unidad", f"{token} Farmacia"
+    _pane(page, "Análisis")
+    analysis.get_by_role("button", name="Limpiar", exact=True).click()
+    _search_analysis(page, inside)
+    _pick(page, "Dentro de", unidad, failures, "the «Dentro de» filter")
+    counted = analysis.locator(".territorio-analisis__result-count strong").inner_text()
+    if counted != "1":
+        failures.append(f"Análisis counted {counted} places inside {unidad}, not 1")
+    analysis.get_by_role("button", name="Ver en el mapa", exact=True).click()
+    for name in (unidad, inside):
+        if not settles(page, lambda name=name: rows_holding(page, name).count() == 1):
+            failures.append(f"«Ver en el mapa» did not bring {name!r} to Mapa")
+    _more(page, "Exportar")
+    dialog = page.get_by_role("dialog", name="Exportar")
+    said = dialog.locator(".territorio-export__count strong").inner_text()
+    if said != counted:
+        failures.append(
+            f"«Exportar» says {said} records, Análisis counted {counted} (#500)"
+        )
+    dialog.get_by_text("ODS — planilla").click()
+    try:
+        with page.expect_download(timeout=10_000) as download:
+            dialog.get_by_role("button", name="Exportar", exact=True).click()
+        if not download.value.suggested_filename.endswith(".ods"):
+            failures.append(
+                f"the ODS export arrived as {download.value.suggested_filename!r} (#500)"
+            )
+    except PlaywrightTimeout:
+        refusal = dialog.locator(".notecard").all_inner_texts()
+        failures.append(f"the ODS export downloaded nothing: {refusal} (#500)")
+        dialog.get_by_role("button", name="Cancelar", exact=True).click()
+    dialog.wait_for(state="hidden", timeout=10_000)
 
 
 def _compared_sectors(page):

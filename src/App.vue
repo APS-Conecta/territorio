@@ -57,8 +57,11 @@
 							:modelValue="omniboxQuery"
 							:assets="liveFiltered"
 							:subcategories="subcategories"
+							:osm="osm"
 							@update:modelValue="onOmniboxInput"
-							@selectAsset="onSelectAsset">
+							@selectAsset="onSelectAsset"
+							@searchOsm="searchOsm"
+							@selectOsm="goToOsmResult">
 							<MenuButton />
 						</OmniboxControl>
 
@@ -178,13 +181,15 @@
 							:mode="mapMode"
 							:drawTool="drawTool"
 							:movingId="mapMode === 'moving' ? movingId : null"
+							:found="found"
 							@mapClick="placeDraft"
 							@select="select"
 							@move="dropPlace"
 							@draw="startDrawn"
 							@reshape="reshapeDraft"
 							@measure="measured = $event"
-							@extent="extent = $event">
+							@extent="extent = $event"
+							@closeFound="found = null">
 							<template #default="{ map }">
 								<CapasControl
 									:map="map"
@@ -402,7 +407,7 @@ import TaxonomyDrawer from './components/TaxonomyDrawer.vue'
 import TerritorioMap from './components/TerritorioMap.vue'
 import { analysisChips, analysisMapFeatures, analysisSummary, emptyAnalysisFilter, filterInventory, inventoryFor } from './analytics.js'
 import { messageFrom, safeError, warnError } from './api.js'
-import { viewTargetOf } from './assets.js'
+import { osmResult, viewTargetOf } from './assets.js'
 import { mergeInto } from './composables/useChanges.js'
 import { blankDraft, draftFrom, payload, placeGeometry } from './draft.js'
 import {
@@ -511,6 +516,10 @@ export default {
 			pane: 'mapa',
 			// What the search box shows. Typing there offers matches and narrows nothing.
 			omniboxQuery: '',
+			// What asking OpenStreetMap for it came to, for the search box to show; null until asked.
+			osm: null,
+			// The OpenStreetMap place gone to, which is in no Registry; null for none.
+			found: null,
 			showTaxonomyDrawer: false,
 			// The map's one mode: 'placing', 'drawing', 'measuring', 'moving' or null for none (#309).
 			// Set through setMapMode() alone; the map arms and disarms what each mode draws.
@@ -724,6 +733,14 @@ export default {
 	},
 
 	watch: {
+		// Another text is another question: the answer shown, and one still on its way, are dropped.
+		omniboxQuery(query) {
+			this.osm = null
+			if (query.trim() === '') {
+				this.found = null
+			}
+		},
+
 		// Opening another record, creating one (null to N) or closing clears edit
 		// mode; an update save keeps it. Reopening the same record goes through
 		// select(), which clears it itself («Cancelar», #195).
@@ -805,6 +822,43 @@ export default {
 
 		onSelectAsset(result) {
 			this.selectAndPan(result.id)
+		},
+
+		/** Ask OpenStreetMap for what the search box holds, through the server (ADR-0004). Only a person's Enter or click gets here. */
+		async searchOsm() {
+			if (this.osm?.state === 'waiting') {
+				return
+			}
+			this.found = null
+			this.osm = { state: 'waiting', rows: [] }
+			const asked = this.osm
+			let answer = { state: 'failed', rows: [] }
+			try {
+				const { data } = await axios.post(
+					generateUrl('/apps/territorio/osm-search'),
+					{ text: this.omniboxQuery.trim(), ...this.extent },
+				)
+				answer = { state: 'answered', rows: data.rows.map((row) => osmResult(row, this.subcategories)) }
+			} catch (exception) {
+				warnError('asking OpenStreetMap failed', exception)
+			}
+			if (this.osm === asked) {
+				this.osm = answer
+			}
+		},
+
+		/**
+		 * Show an OpenStreetMap result: a street in full, a place under a pin and a card of its own.
+		 *
+		 * @param {object} result one of `osm.rows`
+		 */
+		goToOsmResult(result) {
+			this.found = result.street ? null : result
+			if (result.street) {
+				this.$refs.mapComponent.fitStreetBounds(result.bounds)
+			} else {
+				this.$refs.mapComponent.panToLocation(result.lat, result.lon)
+			}
 		},
 
 		startPolling() {
@@ -890,6 +944,7 @@ export default {
 
 		select(id) {
 			this.selectedId = id
+			this.found = null
 			const feature = featureById(this.features, this.retiredFeatures, id)
 			this.draft = feature === undefined ? null : draftFrom(feature)
 			this.editing = false

@@ -1,5 +1,8 @@
 <template>
-	<div class="territorio-omnibox" :class="{ 'territorio-omnibox--active': isFocused || query.trim() !== '' }">
+	<div
+		class="territorio-omnibox"
+		:class="{ 'territorio-omnibox--active': isFocused || query.trim() !== '' }"
+		@focusout="onFocusOut">
 		<div class="territorio-omnibox__bar">
 			<!-- What the parent puts before the search icon: ☰ on a phone (#324). -->
 			<slot />
@@ -25,15 +28,16 @@
 				v-model="query"
 				type="search"
 				class="territorio-omnibox__input"
-				placeholder="Buscar lugares"
-				aria-label="Buscar lugares"
+				placeholder="Buscar lugares y calles"
+				aria-label="Buscar lugares y calles"
+				maxlength="200"
 				role="combobox"
 				:aria-expanded="showDropdown ? 'true' : 'false'"
 				aria-autocomplete="list"
 				:aria-controls="showDropdown ? listId : null"
 				:aria-activedescendant="activeOptionId"
 				@focus="onFocus"
-				@blur="onBlur"
+				@click="onFocus"
 				@keydown.down.prevent="navigateResults(1)"
 				@keydown.up.prevent="navigateResults(-1)"
 				@keydown.enter.prevent="selectActiveResult"
@@ -52,32 +56,97 @@
 			</NcButton>
 		</div>
 
-		<!-- Unified Autocomplete Results Dropdown -->
+		<!-- A press anywhere in the list leaves the focus in the box, so the list stays open. -->
 		<div
 			v-if="showDropdown"
 			:id="listId"
 			class="territorio-omnibox__dropdown"
 			role="listbox"
-			aria-label="Resultados de búsqueda">
-			<div
-				v-for="(result, index) in results"
-				:id="`${listId}-option-${index}`"
-				:key="result.id"
-				role="option"
-				class="territorio-omnibox__item"
-				:class="{ 'territorio-omnibox__item--highlighted': activeIndex === index }"
-				:aria-selected="activeIndex === index ? 'true' : 'false'"
-				@mousedown.prevent="chooseResult(result)">
-				<div class="territorio-omnibox__item-icon" aria-hidden="true">
-					<NcIconSvgWrapper :path="mdiMapMarker" />
+			aria-label="Resultados de búsqueda"
+			@mousedown.prevent>
+			<div role="group" aria-label="En tu mapa" class="territorio-omnibox__own">
+				<div class="territorio-omnibox__heading">
+					En tu mapa
 				</div>
-				<div class="territorio-omnibox__item-info">
-					<div class="territorio-omnibox__item-title">
-						{{ result.name }}
+				<div
+					v-for="(result, index) in results"
+					:id="`${listId}-option-${index}`"
+					:key="result.id"
+					role="option"
+					class="territorio-omnibox__item"
+					:class="{ 'territorio-omnibox__item--highlighted': activeIndex === index }"
+					:aria-selected="activeIndex === index ? 'true' : 'false'"
+					@mousedown.prevent="chooseResult(result)">
+					<div class="territorio-omnibox__item-icon" aria-hidden="true">
+						<NcIconSvgWrapper :path="mdiMapMarker" />
 					</div>
-					<div class="territorio-omnibox__item-subtitle">
-						<span class="territorio-omnibox__badge">{{ result.subcategoryLabel || result.categoryLabel }}</span>
-						<span v-if="result.address" class="territorio-omnibox__addr"> · {{ result.address }}</span>
+					<div class="territorio-omnibox__item-info">
+						<div class="territorio-omnibox__item-title">
+							{{ result.name }}
+						</div>
+						<div class="territorio-omnibox__item-subtitle">
+							<span class="territorio-omnibox__badge">{{ result.subcategoryLabel || result.categoryLabel }}</span>
+							<span v-if="result.address" class="territorio-omnibox__addr"> · {{ result.address }}</span>
+						</div>
+					</div>
+				</div>
+				<div v-if="results.length === 0" class="territorio-omnibox__empty">
+					Sin resultados.
+				</div>
+			</div>
+
+			<div
+				ref="osmGroup"
+				role="group"
+				aria-label="OpenStreetMap"
+				class="territorio-omnibox__osm">
+				<div
+					v-if="osm === null"
+					:id="`${listId}-option-${results.length}`"
+					role="option"
+					class="territorio-omnibox__ask"
+					:class="{ 'territorio-omnibox__item--highlighted': activeIndex === results.length }"
+					:aria-selected="activeIndex === results.length ? 'true' : 'false'"
+					@click="askOsm">
+					<NcIconSvgWrapper :path="mdiMagnify" />
+					<span class="territorio-omnibox__ask-text">Buscar «{{ query.trim() }}» en OpenStreetMap</span>
+					<kbd aria-hidden="true">Enter</kbd>
+				</div>
+				<div v-else class="territorio-omnibox__heading">
+					<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+				</div>
+				<div
+					v-for="(result, index) in osm?.rows"
+					:id="`${listId}-option-${results.length + index}`"
+					:key="index"
+					role="option"
+					class="territorio-omnibox__item"
+					:class="{ 'territorio-omnibox__item--highlighted': activeIndex === results.length + index }"
+					:aria-selected="activeIndex === results.length + index ? 'true' : 'false'"
+					@click="chooseOsm(result)">
+					<div class="territorio-omnibox__item-icon" aria-hidden="true">
+						<NcIconSvgWrapper :path="result.street ? mdiRoadVariant : mdiMapMarkerOutline" />
+					</div>
+					<div class="territorio-omnibox__item-info">
+						<div class="territorio-omnibox__item-title">
+							{{ result.title }}
+						</div>
+						<div class="territorio-omnibox__item-subtitle">
+							<span class="territorio-omnibox__badge">{{ result.kind }}</span>
+							<span v-if="result.address" class="territorio-omnibox__addr"> · {{ result.address }}</span>
+						</div>
+					</div>
+				</div>
+				<div role="status">
+					<Spinner v-if="osm?.state === 'waiting'" label="Buscando en OpenStreetMap…" />
+					<div v-else-if="osm?.state === 'failed'" class="territorio-omnibox__empty">
+						OpenStreetMap no respondió.
+						<NcButton variant="tertiary" @click="askOsm">
+							Reintentar
+						</NcButton>
+					</div>
+					<div v-else-if="osm?.rows.length === 0" class="territorio-omnibox__empty">
+						Sin resultados.
 					</div>
 				</div>
 			</div>
@@ -86,15 +155,16 @@
 </template>
 
 <script>
-import { mdiClose, mdiMapMarker } from '@mdi/js'
+import { mdiClose, mdiMagnify, mdiMapMarker, mdiMapMarkerOutline, mdiRoadVariant } from '@mdi/js'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import { Spinner } from '../aps/spinner.js'
 import { matchOmnibox } from '../assets.js'
 
 export default {
 	name: 'OmniboxControl',
 
-	components: { NcButton, NcIconSvgWrapper },
+	components: { NcButton, NcIconSvgWrapper, Spinner },
 
 	props: {
 		modelValue: {
@@ -111,12 +181,18 @@ export default {
 			type: Map,
 			default: () => new Map(),
 		},
+
+		/** What asking OpenStreetMap came to: its `state` ('waiting', 'failed' or 'answered') and `rows`; null until asked. */
+		osm: {
+			type: Object,
+			default: null,
+		},
 	},
 
-	emits: ['update:modelValue', 'selectAsset', 'clear'],
+	emits: ['update:modelValue', 'selectAsset', 'searchOsm', 'selectOsm', 'clear'],
 
 	setup() {
-		return { mdiClose, mdiMapMarker }
+		return { mdiClose, mdiMagnify, mdiMapMarker, mdiMapMarkerOutline, mdiRoadVariant }
 	},
 
 	data() {
@@ -156,7 +232,12 @@ export default {
 		},
 
 		showDropdown() {
-			return this.isFocused && this.results.length > 0
+			return this.isFocused && this.query.trim() !== ''
+		},
+
+		/** How many rows the arrows go through: the records, then OpenStreetMap's, or the row that asks for them. */
+		optionCount() {
+			return this.results.length + (this.osm === null ? 1 : this.osm.rows.length)
 		},
 
 		/**
@@ -173,8 +254,22 @@ export default {
 		},
 	},
 
+	watch: {
+		// The records above may fill the list: what OpenStreetMap answers comes into view.
+		async osm(osm) {
+			if (osm !== null) {
+				await this.$nextTick()
+				this.$refs.osmGroup?.scrollIntoView({ block: 'nearest' })
+			}
+		},
+	},
+
 	methods: {
-		onBlur() {
+		onFocusOut({ relatedTarget }) {
+			// The list's own link and button take the focus without closing it.
+			if (this.$el.contains(relatedTarget)) {
+				return
+			}
 			// Short timeout so mousedown can fire. Cleared by the next focus, or an
 			// early blur would hide the list a person has just come back to.
 			clearTimeout(this.blurTimer)
@@ -195,18 +290,44 @@ export default {
 			this.$refs.inputRef?.focus()
 		},
 
-		navigateResults(delta) {
-			if (!this.showDropdown) {
+		async navigateResults(delta) {
+			// Choosing a row closed the list: an arrow opens it again.
+			this.isFocused = true
+			const total = this.optionCount
+			if (total === 0) {
 				return
 			}
-			const total = this.results.length
-			this.activeIndex = (this.activeIndex + delta + total) % total
+			// From no row, up goes to the last one.
+			this.activeIndex = (Math.max(this.activeIndex, delta < 0 ? 0 : -1) + delta + total) % total
+			await this.$nextTick()
+			document.getElementById(this.activeOptionId)?.scrollIntoView({ block: 'nearest' })
 		},
 
 		selectActiveResult() {
-			if (this.activeIndex >= 0 && this.activeIndex < this.results.length) {
+			const osmIndex = this.activeIndex - this.results.length
+			if (this.activeIndex >= 0 && osmIndex < 0) {
 				this.chooseResult(this.results[this.activeIndex])
+			} else if (this.osm?.rows[osmIndex] !== undefined) {
+				this.chooseOsm(this.osm.rows[osmIndex])
+			} else {
+				this.askOsm()
 			}
+		},
+
+		askOsm() {
+			if (this.query.trim() === '') {
+				return
+			}
+			this.activeIndex = -1
+			// «Reintentar» leaves with the failure it stands beside, and would take the focus with it.
+			this.$refs.inputRef.focus()
+			this.isFocused = true
+			this.$emit('searchOsm')
+		},
+
+		chooseOsm(result) {
+			this.isFocused = false
+			this.$emit('selectOsm', result)
 		},
 
 		chooseResult(result) {
@@ -280,6 +401,50 @@ export default {
 	overflow-y: auto;
 	z-index: 1001;
 	padding: 4px 0;
+}
+
+.territorio-omnibox__heading {
+	padding: 8px 14px 4px;
+	font-size: var(--font-size-small);
+	font-weight: 600;
+	color: var(--color-text-maxcontrast);
+}
+
+.territorio-omnibox__heading a:hover,
+.territorio-omnibox__heading a:focus-visible {
+	text-decoration: underline;
+}
+
+.territorio-omnibox__empty {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 4px 14px 8px;
+	color: var(--color-text-maxcontrast);
+}
+
+.territorio-omnibox__osm {
+	border-top: 1px solid var(--color-border);
+}
+
+.territorio-omnibox__ask {
+	display: flex;
+	align-items: center;
+	padding: 10px 14px;
+	cursor: pointer;
+}
+
+.territorio-omnibox__ask:hover {
+	background: var(--color-background-hover);
+}
+
+.territorio-omnibox__ask-text {
+	flex: 1;
+	min-width: 0;
+	margin-inline: 12px 8px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .territorio-omnibox__item {

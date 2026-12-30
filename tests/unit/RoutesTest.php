@@ -39,6 +39,7 @@ final class RoutesTest extends TestCase {
 			'import#batches',
 			'import#revert',
 			'boundary#inView',
+			'osmSearch#search',
 			'export#plain',
 			'export#withContacts',
 			'export#history',

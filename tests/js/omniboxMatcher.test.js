@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
 	matchOmnibox,
+	osmResult,
 } from '../../src/assets.js'
 
 describe('Omnibox Unified Matcher (pure logic)', () => {
@@ -87,5 +88,20 @@ describe('Omnibox Unified Matcher (pure logic)', () => {
 		})
 		expect(asset.subcategoryLabel).toBe('Colegio')
 		expect(asset.categoryLabel).toBe('Educación')
+	})
+})
+
+describe('osmResult', () => {
+	const subcategories = new Map([[7, { subcategoryLabel: 'Farmacia' }]])
+	const place = { street: false, name: 'Cruz Verde', address: 'Picarte 445', subcategoryId: 7 }
+
+	it.each([
+		['a named place', place, ['Cruz Verde', 'Farmacia', 'Picarte 445']],
+		['a place with no name, by its address', { ...place, name: '' }, ['Picarte 445', 'Farmacia', '']],
+		['a place with neither, by its Subcategory', { ...place, name: '', address: '' }, ['Farmacia', 'Farmacia', '']],
+		['a street', { street: true, name: 'Picarte', address: '', subcategoryId: null }, ['Picarte', 'Calle', '']],
+	])('names %s', (_, row, wanted) => {
+		const { title, kind, address } = osmResult(row, subcategories)
+		expect([title, kind, address]).toEqual(wanted)
 	})
 })

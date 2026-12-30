@@ -1,0 +1,442 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 APS Conecta
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Territorio\Tests\Integration;
+
+use OCA\Territorio\Controller\OsmSearchController;
+use OCA\Territorio\Domain\Comuna;
+use OCA\Territorio\Service\ComunaConfig;
+use OCA\Territorio\Service\OsmSearchService;
+use OCA\Territorio\Service\TaxonomyService;
+use OCP\App\IAppManager;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\JSONResponse;
+use OCP\Http\Client\IClient;
+use OCP\Http\Client\IClientService;
+use OCP\Http\Client\IResponse;
+use OCP\IAppConfig;
+use OCP\IConfig;
+use OCP\IRequest;
+use OCP\IUserManager;
+use OCP\Server;
+use Psr\Log\LoggerInterface;
+
+/**
+ * The search a person runs in OpenStreetMap (ADR-0004), asked through its route's controller.
+ *
+ * Nothing here asks the real service: an answer is one saved by hand, or comes from a stand-in on
+ * this machine, and the instance's own address is a name that never resolves (the Makefile's
+ * instance-up).
+ */
+final class OsmSearchTest extends IntegrationTestCase {
+	private const ON_SCREEN = ['south' => -33.55, 'west' => -70.61, 'north' => -33.5, 'east' => -70.56];
+	private const STAFF = 'osm-search-staff';
+	/** Typed where a failure could leak it into the log. */
+	private const TYPED = 'Rosa Secreta 4711';
+	private const MAX_BYTES = 2 * 1024 * 1024;
+
+	/** @var list<array{string, array<string, mixed>}> what the app asked the HTTP client for */
+	private array $asked = [];
+
+	/** @var ?resource the stand-in's process, while a test runs one */
+	private $standIn = null;
+	private string $standInAddress = '';
+	private string $receivedFile = '';
+
+	/** @var array<string, mixed> the system values a test changed, as they were */
+	private array $system = [];
+
+	private string $address = '';
+
+	protected function setUp(): void {
+		$this->address = Server::get(IAppConfig::class)->getValueString('territorio', OsmSearchService::KEY_URL);
+	}
+
+	protected function tearDown(): void {
+		parent::tearDown();
+		$config = Server::get(IAppConfig::class);
+		$config->setValueString('territorio', OsmSearchService::KEY_URL, $this->address);
+		$config->deleteKey('territorio', ComunaConfig::KEY_CUT);
+		$config->deleteKey('territorio', ComunaConfig::KEY_NAME);
+		foreach ($this->system as $key => $value) {
+			if ($value === null) {
+				Server::get(IConfig::class)->deleteSystemValue($key);
+			} else {
+				Server::get(IConfig::class)->setSystemValue($key, $value);
+			}
+		}
+		Server::get(IUserManager::class)->get(self::STAFF)?->delete();
+		if ($this->standIn !== null) {
+			proc_terminate($this->standIn);
+			proc_close($this->standIn);
+			unlink($this->receivedFile);
+		}
+	}
+
+	/** @return array<string, array{?string, string}> */
+	public static function boxes(): array {
+		return [
+			// Valdivia's row of the Comuna extents: west, south, east, north.
+			'the Comuna extent' => ['14101', '-73.412,-40.032,-72.92,-39.636'],
+			'the area on screen, with no Comuna' => [null, '-70.61,-33.55,-70.56,-33.5'],
+		];
+	}
+
+	/** @dataProvider boxes */
+	public function testTheRequestCarriesTheSpecsParametersAndNoOthers(?string $cut, string $viewbox): void {
+		if ($cut !== null) {
+			Server::get(ComunaConfig::class)->set(Comuna::of($cut, 'Valdivia'));
+		}
+
+		$this->search('  farmacia ', self::answer([]));
+
+		self::assertCount(1, $this->asked);
+		self::assertSame('https://nominatim.invalid/search', $this->asked[0][0]);
+		self::assertSame([
+			'q' => 'farmacia',
+			'format' => 'geocodejson',
+			'addressdetails' => 1,
+			'polygon_geojson' => 1,
+			'countrycodes' => 'cl',
+			'accept-language' => 'es',
+			'viewbox' => $viewbox,
+			'bounded' => 1,
+			'limit' => 40,
+		], $this->asked[0][1]['query']);
+	}
+
+	/** Read from the service's side: the request names the app, and nothing of the centre. */
+	public function testTheServiceReceivesTheAppsNameAndNothingOfTheCentre(): void {
+		Server::get(ComunaConfig::class)->set(Comuna::of('14101', 'Valdivia'));
+		$this->startStandIn('plain');
+
+		self::assertSame(Http::STATUS_OK, $this->ask('farmacia', Server::get(IClientService::class))->getStatus());
+
+		[$received] = $this->received();
+		self::assertStringStartsWith('/plain/search?q=farmacia&format=geocodejson&', $received['uri']);
+		$version = (string)simplexml_load_string((string)file_get_contents(__DIR__ . '/../../appinfo/info.xml'))->version;
+		self::assertSame("Territorio/$version (+https://github.com/APS-Conecta/territorio)", $received['headers']['User-Agent']);
+		self::assertSame([], array_diff(array_keys($received['headers']), ['Host', 'User-Agent', 'Accept', 'Accept-Encoding']));
+	}
+
+	public function testASavedAnswerBecomesStreetsAndPlaces(): void {
+		$answer = $this->search('farmacia', self::answer());
+
+		self::assertSame(Http::STATUS_OK, $answer->getStatus());
+		self::assertEqualsWithDelta([
+			[
+				'street' => false,
+				'name' => 'Farmacia Popular',
+				'address' => 'Chacabuco 445',
+				'subcategoryId' => $this->subcategoryIdBySlug('farmacia'),
+				'lat' => -39.8128443,
+				'lon' => -73.2469367,
+				'bounds' => [[-39.8128443, -73.2469367], [-39.8128443, -73.2469367]],
+			],
+			[
+				// An outline: its middle. `building=commercial` is a tag the table does not have.
+				'street' => false,
+				'name' => 'FARMACIA',
+				'address' => 'Arturo Prat',
+				'subcategoryId' => $this->unclassifiedId(),
+				'lat' => -39.66491615,
+				'lon' => -72.95080795,
+				'bounds' => [[-39.6649752, -72.9509019], [-39.6648571, -72.950714]],
+			],
+			[
+				'street' => true,
+				'name' => 'Avenida Ramón Picarte',
+				'address' => '',
+				'subcategoryId' => null,
+				'lat' => -39.83675600,
+				'lon' => -73.2115971,
+				'bounds' => [[-39.8381007, -73.213264], [-39.8354113, -73.2099302]],
+			],
+			[
+				// A house number with no name is known by its address.
+				'street' => false,
+				'name' => '',
+				'address' => 'General Lagos 1107',
+				'subcategoryId' => $this->unclassifiedId(),
+				'lat' => -39.8209719,
+				'lon' => -73.2494498,
+				'bounds' => [[-39.8209719, -73.2494498], [-39.8209719, -73.2494498]],
+			],
+		], $answer->getData()['rows'], 1e-9);
+	}
+
+	/** Spec #467's table from OpenStreetMap tags to Subcategories. */
+	public function testEachTagOfTheTableIsFiledUnderItsSubcategory(): void {
+		$table = [
+			'amenity=pharmacy' => 'salud/farmacia',
+			'amenity=hospital' => 'salud/establecimiento',
+			'amenity=clinic' => 'salud/establecimiento',
+			'amenity=doctors' => 'salud/establecimiento',
+			'amenity=school' => 'educacion/colegio',
+			'amenity=kindergarten' => 'educacion/jardin_infantil',
+			'leisure=park' => 'deporte_recreacion/plaza',
+			'leisure=garden' => 'deporte_recreacion/plaza',
+			'leisure=playground' => 'deporte_recreacion/plaza',
+			'place=square' => 'deporte_recreacion/plaza',
+			'leisure=pitch' => 'deporte_recreacion/multicancha',
+			'amenity=police' => 'seguridad/carabineros',
+			'amenity=fire_station' => 'seguridad/bomberos',
+			'amenity=recycling' => 'medioambiente/punto_limpio',
+			'amenity=community_centre' => 'organizacion_social/centro_comunitario',
+			'amenity=townhall' => 'servicio_publico/municipalidad',
+			'amenity=place_of_worship' => 'religion/iglesia',
+			'amenity=marketplace' => 'comercio_economia/feria',
+			'highway=bus_stop' => 'movilidad_transporte/paradero',
+			'shop=bakery' => 'sin_clasificar/otro',
+		];
+
+		$index = Server::get(TaxonomyService::class)->subcategoryIndex();
+		$filed = [];
+		foreach (array_keys($table) as $tag) {
+			[$key, $value] = explode('=', $tag);
+			$rows = $this->search('x', self::answer([self::saying(['osm_key' => $key, 'osm_value' => $value])]))->getData()['rows'];
+			$pair = $index[$rows[0]['subcategoryId']];
+			$filed[$tag] = $pair['category'] . '/' . $pair['subcategory'];
+		}
+
+		self::assertSame($table, $filed);
+	}
+
+	/** An administrator may have taken the Subcategory out of the taxonomy. */
+	public function testATagWhoseSubcategoryIsGoneIsUnclassified(): void {
+		$taxonomy = $this->createStub(TaxonomyService::class);
+		$taxonomy->method('subcategoryIds')->willReturn(
+			array_diff_key(Server::get(TaxonomyService::class)->subcategoryIds(), ['salud/farmacia' => true]),
+		);
+
+		$rows = $this->search('farmacia', self::answer([self::saying()]), $taxonomy)->getData()['rows'];
+
+		self::assertSame([$this->unclassifiedId()], array_column($rows, 'subcategoryId'));
+	}
+
+	/** Made by hand, since no saved answer holds one: a postcode has no OpenStreetMap object behind it. */
+	public function testWhatIsNoObjectOrHasNoPositionIsDroppedBeforeTheCutToTen(): void {
+		$postcode = self::saying(['name' => '5100861', 'type' => 'postcode']);
+		unset($postcode['properties']['geocoding']['osm_type'], $postcode['properties']['geocoding']['osm_id']);
+		$nowhere = ['geometry' => ['type' => 'Point', 'coordinates' => ['-73.2', null]]] + self::saying();
+		$places = array_map(static fn (int $n): array => self::saying(['name' => "Farmacia $n"]), range(1, 11));
+
+		$rows = $this->search('5100861', self::answer([$postcode, $nowhere, 'text', ...$places]))->getData()['rows'];
+
+		self::assertSame(array_map(static fn (int $n): string => "Farmacia $n", range(1, 10)), array_column($rows, 'name'));
+	}
+
+	/** @return array<string, array{string}> */
+	public static function failures(): array {
+		return [
+			'refused' => ['refused'],
+			'redirected' => ['redirect'],
+			'one byte over the limit' => ['padded/' . (self::MAX_BYTES + 1)],
+			'not JSON' => ['text'],
+			'JSON of something else' => ['other'],
+		];
+	}
+
+	/** @dataProvider failures */
+	public function testAFailureGivesOnePlainErrorAndLogsNothingTyped(string $how): void {
+		$this->startStandIn($how);
+
+		$this->assertFailsQuietly();
+
+		self::assertCount(1, $this->received(), 'a redirect was followed, or a failure asked twice');
+	}
+
+	public function testAnAnswerOfExactlyTheLimitIsRead(): void {
+		$this->startStandIn('padded/' . self::MAX_BYTES);
+
+		$answer = $this->ask('farmacia', Server::get(IClientService::class));
+
+		self::assertCount(4, $answer->getData()['rows'] ?? []);
+	}
+
+	/** The connection is taken and nothing is ever answered. */
+	public function testAServiceThatStaysSilentIsGivenUpOnAfterTenSeconds(): void {
+		$silent = stream_socket_server('tcp://127.0.0.1:0');
+		$this->pointAt('http://' . stream_socket_get_name($silent, false));
+
+		$start = hrtime(true);
+		$this->assertFailsQuietly();
+		$seconds = (hrtime(true) - $start) / 1e9;
+
+		fclose($silent);
+		self::assertGreaterThan(9.5, $seconds);
+		self::assertLessThan(15, $seconds);
+	}
+
+	/** @return array<string, array{string}> */
+	public static function otherAddresses(): array {
+		return ['a file' => ['file:///etc/passwd'], 'FTP' => ['ftp://localhost'], 'no scheme' => ['localhost']];
+	}
+
+	/** @dataProvider otherAddresses */
+	public function testOnlyAnHttpAddressIsAsked(string $address): void {
+		Server::get(IAppConfig::class)->setValueString('territorio', OsmSearchService::KEY_URL, $address);
+
+		self::assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $this->search('farmacia', self::answer())->getStatus());
+		self::assertSame([], $this->asked);
+	}
+
+	/** @return array<string, array{array<string, mixed>, int}> */
+	public static function bodies(): array {
+		return [
+			'the longest text' => [['text' => str_repeat('ñ', 200)], Http::STATUS_OK],
+			'one character more' => [['text' => str_repeat('ñ', 201)], Http::STATUS_UNPROCESSABLE_ENTITY],
+			'only spaces' => [['text' => '  '], Http::STATUS_UNPROCESSABLE_ENTITY],
+			'a list for a text' => [['text' => ['farmacia']], Http::STATUS_UNPROCESSABLE_ENTITY],
+			'the whole world' => [['south' => -90, 'west' => -180, 'north' => 90, 'east' => 180], Http::STATUS_OK],
+			'past the south pole' => [['south' => -90.1], Http::STATUS_UNPROCESSABLE_ENTITY],
+			'past the north pole' => [['north' => 90.1], Http::STATUS_UNPROCESSABLE_ENTITY],
+			'west of the world' => [['west' => -180.1], Http::STATUS_UNPROCESSABLE_ENTITY],
+			'east of the world' => [['east' => 180.1], Http::STATUS_UNPROCESSABLE_ENTITY],
+			'a text for a number' => [['south' => '-33.55&email=x'], Http::STATUS_UNPROCESSABLE_ENTITY],
+			'no number' => [['east' => null], Http::STATUS_UNPROCESSABLE_ENTITY],
+			'not a number' => [['north' => NAN], Http::STATUS_UNPROCESSABLE_ENTITY],
+		];
+	}
+
+	/** @dataProvider bodies */
+	public function testOnlyAShortTextAndFourDegreesAreAsked(array $body, int $status): void {
+		$answer = $this->ask('farmacia', $this->clients(self::answer()), body: $body);
+
+		self::assertSame($status, $answer->getStatus());
+		self::assertCount($status === Http::STATUS_OK ? 1 : 0, $this->asked);
+	}
+
+	public function testAnySignedInPersonAsksThroughTheRouteAndNobodyElse(): void {
+		$password = bin2hex(random_bytes(16));
+		Server::get(IUserManager::class)->createUser(self::STAFF, $password);
+		$body = ['json' => ['text' => 'farmacia'] + self::ON_SCREEN, 'http_errors' => false];
+
+		// This process's app configuration is not the web server's: the instance's own address stands.
+		$staff = $this->request('POST', '/index.php/apps/territorio/osm-search', $body + ['auth' => [self::STAFF, $password]]);
+		self::assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $staff->getStatusCode());
+		self::assertSame(['message' => 'OpenStreetMap no respondió.'], json_decode((string)$staff->getBody(), true));
+
+		$nobody = $this->request('POST', '/index.php/apps/territorio/osm-search', $body + ['auth' => null]);
+		self::assertSame(Http::STATUS_UNAUTHORIZED, $nobody->getStatusCode());
+	}
+
+	/** The one plain answer of every failure, with the log at its most talkative. */
+	private function assertFailsQuietly(): void {
+		$this->setSystemValue('loglevel', 0);
+		$log = Server::get(IConfig::class)->getSystemValueString('logfile')
+			?: Server::get(IConfig::class)->getSystemValueString('datadirectory') . '/nextcloud.log';
+		$before = is_file($log) ? (int)filesize($log) : 0;
+
+		$answer = $this->ask(self::TYPED, Server::get(IClientService::class));
+
+		self::assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $answer->getStatus());
+		self::assertSame(['message' => 'OpenStreetMap no respondió.'], $answer->getData());
+		clearstatcache();
+		$logged = (string)file_get_contents($log, offset: $before);
+		self::assertStringContainsString('An OpenStreetMap search failed', $logged);
+		foreach (['Rosa', 'Secreta', '4711', 'Service text'] as $secret) {
+			self::assertStringNotContainsString($secret, $logged);
+		}
+	}
+
+	/** @param array<string, mixed> $body what the browser sends in place of its usual area */
+	private function ask(string $text, IClientService $clients, ?TaxonomyService $taxonomy = null, array $body = []): JSONResponse {
+		$controller = new OsmSearchController(Server::get(IRequest::class), new OsmSearchService(
+			$clients,
+			Server::get(IAppConfig::class),
+			Server::get(ComunaConfig::class),
+			$taxonomy ?? Server::get(TaxonomyService::class),
+			Server::get(IAppManager::class),
+			Server::get(LoggerInterface::class),
+		));
+
+		return $controller->search(...$body + ['text' => $text] + self::ON_SCREEN);
+	}
+
+	private function search(string $text, string $answer, ?TaxonomyService $taxonomy = null): JSONResponse {
+		return $this->ask($text, $this->clients($answer), $taxonomy);
+	}
+
+	/** An HTTP client that writes down what it is asked and replies with $answer. */
+	private function clients(string $answer): IClientService {
+		$response = $this->createStub(IResponse::class);
+		$response->method('getStatusCode')->willReturn(Http::STATUS_OK);
+		$response->method('getBody')->willReturn($answer);
+		$client = $this->createStub(IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url, array $options) use ($response): IResponse {
+			$this->asked[] = [$url, $options];
+
+			return $response;
+		});
+		$clients = $this->createStub(IClientService::class);
+		$clients->method('newClient')->willReturn($client);
+
+		return $clients;
+	}
+
+	/** The saved answer, or one with these results in it. */
+	private static function answer(?array $features = null): string {
+		$saved = (string)file_get_contents(__DIR__ . '/../fixtures/osm-valdivia.json');
+
+		return $features === null
+			? $saved
+			: json_encode(['features' => $features] + json_decode($saved, true), JSON_THROW_ON_ERROR);
+	}
+
+	/** The saved answer's first result, a pharmacy, saying $said instead. */
+	private static function saying(array $said = []): array {
+		return array_replace_recursive(
+			json_decode(self::answer(), true)['features'][0],
+			['properties' => ['geocoding' => $said]],
+		);
+	}
+
+	private function unclassifiedId(): int {
+		foreach (Server::get(TaxonomyService::class)->subcategoryIndex() as $id => $pair) {
+			if ($pair['category'] === 'sin_clasificar' && $pair['subcategory'] === 'otro') {
+				return $id;
+			}
+		}
+
+		self::fail('the seed should have created «Sin clasificar · Otro»');
+	}
+
+	/** Runs the stand-in service and points the app at the way it is to answer. */
+	private function startStandIn(string $how): void {
+		if ($this->standIn === null) {
+			$free = stream_socket_server('tcp://127.0.0.1:0');
+			$this->standInAddress = (string)stream_socket_get_name($free, false);
+			fclose($free);
+			$this->receivedFile = (string)tempnam(sys_get_temp_dir(), 'osm');
+			$this->standIn = proc_open(
+				[PHP_BINARY, '-S', $this->standInAddress, __DIR__ . '/../fixtures/osm-service.php'],
+				[1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']],
+				$pipes,
+				env_vars: ['RECEIVED' => $this->receivedFile],
+			);
+			self::assertStringContainsString('started', (string)fgets($pipes[2]));
+		}
+		$this->pointAt("http://$this->standInAddress/$how");
+	}
+
+	private function pointAt(string $address): void {
+		// The suite's own setting, which also lets Nextcloud's client reach this machine.
+		$this->setSystemValue('allow_local_remote_servers', true);
+		Server::get(IAppConfig::class)->setValueString('territorio', OsmSearchService::KEY_URL, $address);
+	}
+
+	private function setSystemValue(string $key, mixed $value): void {
+		$this->system += [$key => Server::get(IConfig::class)->getSystemValue($key, null)];
+		Server::get(IConfig::class)->setSystemValue($key, $value);
+	}
+
+	/** @return list<array{uri: string, headers: array<string, string>}> */
+	private function received(): array {
+		return array_map(static fn (string $line): array => json_decode($line, true), file($this->receivedFile));
+	}
+}

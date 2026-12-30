@@ -33,16 +33,35 @@
 		-->
 		<LocateControl v-if="mapReady" :map="map" @notice="onLocateNotice" />
 		<slot v-if="mapReady" :map="map" />
+
+		<!-- The card of the OpenStreetMap place gone to: Leaflet keeps it beside its pin. -->
+		<Teleport v-if="found !== null" :to="foundCardContent">
+			<div class="territorio-found-card__body">
+				<strong>{{ found.title }}</strong>
+				<NcButton variant="tertiary" aria-label="Cerrar" @click="$emit('closeFound')">
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiClose" />
+					</template>
+				</NcButton>
+			</div>
+			<div>
+				{{ found.kind }}<template v-if="found.address">
+					· {{ found.address }}
+				</template>
+			</div>
+		</Teleport>
 	</div>
 </template>
 
 <script>
+import { mdiClose, mdiMapMarker } from '@mdi/js'
 import axios from '@nextcloud/axios'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
 import L from 'leaflet'
 import { MarkerClusterGroup } from 'leaflet.markercluster'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import LocateControl from './LocateControl.vue'
 import { makeOperable } from '../a11y.js'
@@ -52,7 +71,7 @@ import { initialView } from '../extent.js'
 import { glyphFor } from '../glyphs.js'
 import { keepLastExtent, readLastExtent } from '../lastExtent.js'
 import { diffLayers, pointSignature, shapeSignature } from '../mapdiff.js'
-import { labelOptions, shapeStyle, showsGroundLabels, TILE_INKS } from '../marks.js'
+import { labelOptions, PIN_DOT_SIZE, shapeStyle, showsGroundLabels, TILE_INKS } from '../marks.js'
 import { clusterIcon, isApproximate, pinIcon } from '../pins.js'
 import {
 	boundsOfRecords,
@@ -72,7 +91,7 @@ const MEASURE = 'Measure'
 export default {
 	name: 'TerritorioMap',
 
-	components: { LocateControl, NcButton, NcNoteCard },
+	components: { LocateControl, NcButton, NcIconSvgWrapper, NcNoteCard },
 
 	props: {
 		features: { type: Array, required: true },
@@ -111,9 +130,15 @@ export default {
 		drawTool: { type: String, default: 'Line' },
 		// The Place whose pin drags, for «Mover» (#317); every other pin pans the map.
 		movingId: { type: Number, default: null },
+		// The OpenStreetMap place gone to, under a pin and a card that are not the Registry's; null for none.
+		found: { type: Object, default: null },
 	},
 
-	emits: ['mapClick', 'select', 'draw', 'reshape', 'measure', 'extent', 'move'],
+	emits: ['mapClick', 'select', 'draw', 'reshape', 'measure', 'extent', 'move', 'closeFound'],
+
+	setup() {
+		return { mdiClose }
+	},
 
 	data() {
 		return {
@@ -286,6 +311,10 @@ export default {
 			this.drawDraftPin()
 		},
 
+		found() {
+			this.drawFound()
+		},
+
 		// The new Place's pin wears the Subcategoría picked after the click.
 		draftSubcategoryId() {
 			this.drawDraftPin()
@@ -324,6 +353,9 @@ export default {
 		this.shapeLayers = new Map()
 		this.draftLayer = null
 		this.draftPinLayer = null
+		// The place gone to: its pin and its card, and the element the template fills the card through.
+		this.foundLayer = null
+		this.foundCardContent = document.createElement('div')
 		this.measuredLayer = null
 		this.boundaryLayer = null
 		// Counts the reads of Boundary features, so that a late answer is dropped.
@@ -836,6 +868,44 @@ export default {
 			this.draftPinLayer.getElement().classList.add('territorio-draft-pin')
 		},
 
+		/** The pin and card of the OpenStreetMap place gone to. A click goes through the pin, to the map. */
+		async drawFound() {
+			this.foundLayer?.remove()
+			this.foundLayer = null
+			if (this.found === null) {
+				return
+			}
+
+			const place = [this.found.lat, this.found.lon]
+			const pin = L.marker(place, {
+				icon: L.divIcon({
+					className: 'territorio-found-pin',
+					html: `<svg viewBox="0 0 24 24"><path d="${mdiMapMarker}" /></svg>`,
+					iconSize: [PIN_DOT_SIZE, PIN_DOT_SIZE],
+				}),
+				interactive: false,
+				keyboard: false,
+				snapIgnore: true,
+			})
+			const card = L.popup(place, {
+				content: this.foundCardContent,
+				className: 'territorio-found-card',
+				offset: [0, -PIN_DOT_SIZE / 4],
+				minWidth: 200,
+				maxWidth: 240,
+				// It stays until it is closed, and leaves the moving to panToLocation().
+				closeButton: false,
+				closeOnClick: false,
+				closeOnEscapeKey: false,
+				autoClose: false,
+				autoPan: false,
+			})
+			this.foundLayer = L.layerGroup([pin, card]).addTo(this.map)
+			// Measured again once the template has filled it.
+			await this.$nextTick()
+			card.update()
+		},
+
 		/**
 		 * Draw the open draft's shape, dashed, its vertices draggable while the
 		 * draft is editable.
@@ -1244,6 +1314,53 @@ $pin-ring: 2px solid var(--territorio-pin-ring);
 	 */
 	&--approximate {
 		border-style: dashed;
+	}
+}
+
+/* The OpenStreetMap place gone to: dashed and hollow, so that it is not taken for one of the Registry's. */
+.territorio-found-pin {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	border: 2px dashed var(--color-primary-element);
+	border-radius: 50%;
+	background: var(--color-main-background);
+
+	svg {
+		width: 16px;
+		height: 16px;
+		fill: var(--color-primary-element);
+	}
+}
+
+/* Its card in the theme's colours: Leaflet paints its popups white. */
+.leaflet-popup.territorio-found-card {
+	.leaflet-popup-content-wrapper,
+	.leaflet-popup-tip {
+		background: var(--color-main-background);
+		color: var(--color-main-text);
+	}
+
+	.leaflet-popup-content {
+		margin: 8px 8px 12px 14px;
+		font-family: var(--font-face);
+		font-size: var(--default-font-size);
+	}
+}
+
+.territorio-found-card__body {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+/* Paper is the Registry's. */
+@media print {
+	.territorio-found-pin,
+	.territorio-found-card {
+		display: none !important;
 	}
 }
 

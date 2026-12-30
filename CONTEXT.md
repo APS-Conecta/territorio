@@ -18,10 +18,10 @@ _Avoid_: municipality, district, city, territory
 The bounding box of the part of the Comuna where its health establishments are, derived from its
 CUT code. A Comuna of several islands or pieces of land is drawn as several parts; the extent is the
 part holding the most DEIS establishments, or the largest part when none holds any. It decides only
-where the map first opens, and only while the live records' bounds are empty or zero-size (a lone Place);
-it never restricts where a person may pan. The map reopens on a person's last extent (View); the
-first time, on the bounds of the live records, and while they are empty or zero-size and there is
-no Comuna extent, on Chile.
+where the map first opens, and only while the live records' bounds are empty or zero-size (a lone Place),
+and which box a search in OpenStreetMap asks first; it never restricts where a person may pan. The
+map reopens on a person's last extent (View); the first time, on the bounds of the live records, and
+while they are empty or zero-size and there is no Comuna extent, on Chile.
 _Avoid_: coverage area, map bounds, viewport, pan limit
 
 **Territorio**:
@@ -115,6 +115,10 @@ _Avoid_: headcount, inhabitants, census
 A line from the Boundary dataset: a street, river, canal or railway. It only feeds
 snapping; a Limit names lines in words and points at none.
 _Avoid_: street, road, calle
+
+**OpenStreetMap result**:
+A street or place OpenStreetMap answers a search with. It is not in the Registry until someone adds it.
+_Avoid_: OSM place, search hit, suggestion
 
 ### Origin and stewardship
 

@@ -67,4 +67,13 @@ final class BoundingBox {
 	public function maxLon(): float {
 		return $this->maxLon;
 	}
+
+	/**
+	 * Leaflet's fitBounds order, [[south, west], [north, east]].
+	 *
+	 * @return array{array{float, float}, array{float, float}}
+	 */
+	public function corners(): array {
+		return [[$this->minLat, $this->minLon], [$this->maxLat, $this->maxLon]];
+	}
 }

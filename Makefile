@@ -165,10 +165,13 @@ clean:
 # it, the web workers still serve its script on a fresh instance, the script calls the wizard's
 # own route, and the 404 reaches the browser gate as two console errors (measured on a fresh
 # instance, territorio#269).
+#
+# The OpenStreetMap search asks a name that never resolves (RFC 2606): no test reaches the real one.
 instance-up:
 	$(COMPOSE) up -d --wait
 	$(OCC) app:enable territorio
 	$(OCC) app:disable firstrunwizard
+	$(OCC) config:app:set territorio osm_search_url --value https://nominatim.invalid
 	$(COMPOSE) restart nextcloud
 	$(COMPOSE) up -d --wait
 	$(COMPOSE) exec -T nextcloud curl -s -o /dev/null -u admin:dev -H 'OCS-APIRequest: true' \

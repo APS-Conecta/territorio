@@ -21,7 +21,7 @@
 					{{ ACTIONS[entry.action] || entry.action }}
 				</span>
 				<span class="territorio-history__who">
-					{{ entry.actor || 'el sistema' }} · {{ when(entry.changedAt) }}
+					{{ byWhom(entry) }}
 				</span>
 
 				<ul v-if="entry.changes" class="territorio-history__changes">
@@ -50,7 +50,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import { nameOf } from '../boundaries.js'
 import { QUALITY_LABELS } from '../tabla.js'
 import { indexSubcategories } from '../taxonomy.js'
-import { when } from '../when.js'
+import { byWhom } from '../when.js'
 
 const ACTIONS = {
 	created: 'Creado',
@@ -112,7 +112,7 @@ export default {
 	},
 
 	methods: {
-		when,
+		byWhom,
 
 		/**
 		 * History stores what the column stored, which is not what a person should

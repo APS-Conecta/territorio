@@ -174,6 +174,8 @@ FOLDED = f"{SIDEBAR} details.territorio-detail__section"
 # The open record's name and its Category · Subcategory, at the top of its card (#470).
 CARD_NAME = f"{SIDEBAR} .app-sidebar-header__mainname"
 CARD_ABOUT = f"{SIDEBAR} .app-sidebar-header__subname"
+# «Último cambio», the last line of the card's Detalles (#471).
+LAST_CHANGE = f"{SIDEBAR} .territorio-detail__last-change"
 # A box Leaflet opens over the map.
 POPUP = ".leaflet-popup"
 # The pin «Mover» lets drag.
@@ -1653,6 +1655,22 @@ def card_names(page, name):
     return card_name(page).count() == 1 and card_name(page).inner_text().strip() == name
 
 
+def card_lines(page):
+    """What the open card's Detalles shows of the record, top to bottom: each line's
+    icon by its accessible name, and the text beside it (#471)."""
+    return page.locator(f"{SIDEBAR} .territorio-detail__place-row").evaluate_all(
+        """(rows) => rows.filter((row) => row.checkVisibility()).map((row) => [
+            row.querySelector('[role="img"]')?.ariaLabel, row.innerText.trim()])"""
+    )
+
+
+def card_links(page):
+    """Where the open card's links go."""
+    return page.locator(f"{SIDEBAR} .territorio-detail__place-row a").evaluate_all(
+        "(links) => links.map((link) => link.href)"
+    )
+
+
 def _pin_click_state(page):
     """What the map held when a pin click opened no card (#364): each mode's own
     DOM mark, the popups then on the map, and the map container's classes — or
@@ -2210,10 +2228,6 @@ def a_sector_takes_its_limit_as_text(page, errors, failures):
     ):
         stored = (registry_feature(page, name) or {}).get("limit")
         failures.append(f"the Registry holds {name!r}'s Limit as {stored!r} (#306)")
-    if not settles(page, lambda: page.get_by_text(limit).count() > 0, timeout=5_000):
-        failures.append(
-            f"the saved Sector's card does not show its Limit {limit!r} (#306)"
-        )
     stored = registry_feature(page, name) or {}
     if (stored.get("population"), stored.get("populationDate")) != (
         12430,
@@ -2227,8 +2241,21 @@ def a_sector_takes_its_limit_as_text(page, errors, failures):
             f"the Registry holds {name!r}'s colour as {stored.get('colour')!r} (#472)"
         )
     people = "12.430 personas inscritas · al 31-08-2026"
-    if not settles(page, lambda: page.get_by_text(people).count() > 0, timeout=5_000):
-        failures.append(f"the saved Sector's card does not show {people!r} (#320)")
+
+    def sector_lines():
+        # The ring is drawn in pixels, so the map's zoom decides its surface and unit.
+        return [
+            [label, bool(_measured(f"{label}: {text}", label, AREA_UNITS))]
+            if label == "Superficie"
+            else [label, text]
+            for label, text in card_lines(page)
+        ]
+
+    wanted = [["Superficie", True], ["Límite", limit], ["Población inscrita", people]]
+    if not settles(page, lambda: sector_lines() == wanted, timeout=5_000):
+        failures.append(
+            f"the saved Sector's card shows {card_lines(page)}, not {wanted} (#471)"
+        )
 
     dismiss(page)
     _pane(page, "Análisis")
@@ -3456,7 +3483,7 @@ def a_route_is_drawn_filed_and_reshaped(page, failures):
             failures.append(
                 f"the Registry holds {_geometry(page, name)!r} for {name!r}, not a Route through {at[:2]!r}"
             )
-        if "Longitud: " not in page.locator(SIDEBAR).inner_text():
+        if "Longitud" not in dict(card_lines(page)):
             failures.append("a drawn Route's record shows no length (#319)")
 
         edit(page)
@@ -3623,7 +3650,7 @@ def an_area_is_drawn_and_filed_as_a_sector(page, errors, failures):
             failures.append(f"{name!r} was not filed under «Sector» (#319)")
         if (colour := (registry_feature(page, name) or {}).get("colour")) is not None:
             failures.append(f"{name!r} kept the colour {colour!r} of a dropped tint")
-        if "Superficie: " not in page.locator(SIDEBAR).inner_text():
+        if "Superficie" not in dict(card_lines(page)):
             failures.append("a drawn Zone's record shows no surface (#319)")
         edit(page)
         if not settles(page, lambda: page.get_by_label("Límite").count() > 0):
@@ -5213,6 +5240,170 @@ def a_place_moves_from_its_pin_card(page, errors, failures):
         retire_the_runs_record(page, name)
 
 
+def the_card_shows_what_is_recorded(page, failures):
+    """#471: a card shows every field the record has, in one order and with nothing to
+    unfold, then its Sector and Unidad Vecinal, then «Último cambio». A phone and an email
+    are links, and a stored text that is neither stays text."""
+    west, south = -70.93, -33.93
+    everything = {
+        "address": "Pasaje Ficha 471",
+        "opening_hours": "Lunes a viernes, 9 a 18 h",
+        "phone": "+56 (63) 200-0111",
+        "email": "ficha.471+cesfam@example.org",
+        "contact_person": "Persona de Prueba",
+        "contact_role": "Encargada de prueba",
+        "notes": "Entrada por el costado",
+        "source": "Catastro de prueba",
+    }
+    source = ["Fuente", everything["source"]]
+    lines = [
+        ["Dirección", everything["address"]],
+        ["Horario", everything["opening_hours"]],
+        ["Teléfono", everything["phone"]],
+        ["Correo", everything["email"]],
+        [
+            "Persona de contacto",
+            f"{everything['contact_person']}\n{everything['contact_role']}",
+        ],
+        ["Notas", everything["notes"]],
+        source,
+    ]
+    links = ["tel:+56632000111", "mailto:ficha.471+cesfam@example.org"]
+    # 0.01° along a meridian, and a square of 0.01° at 33.93° S, on a sphere of 6,371 km.
+    route = {"type": "LineString", "coordinates": [[west, south], [west, south + 0.01]]}
+    drawn = {
+        "completa": ("salud", "farmacia", everything, lines, links),
+        "línea": (
+            "movilidad_transporte",
+            "ciclovia",
+            {"contact_role": everything["contact_role"], "source": source[1]},
+            [
+                ["Persona de contacto", everything["contact_role"]],
+                source,
+                ["Longitud", "1,11 km"],
+            ],
+            [],
+        ),
+        "superficie": (
+            "deporte_recreacion",
+            "plaza",
+            {"source": source[1]},
+            [source, ["Superficie", "102,6 ha"]],
+            [],
+        ),
+    } | {
+        f"rechazo {n}": (
+            "salud",
+            "farmacia",
+            {"phone": phone, "email": email, "source": source[1]},
+            [["Teléfono", phone], ["Correo", email], source],
+            [],
+        )
+        for n, (phone, email) in enumerate(
+            (
+                ("javascript:alert(1)", "javascript:alert(1)@example.org"),
+                ("63 2 000 111 63 2 000 112", "a@example.org?bcc=b@example.org"),
+                ("-", "-"),
+                ("2345678 2345679", "-"),
+                ("63 2000111 - 131", "-"),
+                ("+56 63 2000111 - 131", "-"),
+            )
+        )
+    }
+    drawn |= {
+        f"llamada {n}": (
+            "salud",
+            "farmacia",
+            {"phone": phone, "source": source[1]},
+            [["Teléfono", phone], source],
+            [href],
+        )
+        for n, (phone, href) in enumerate(
+            (
+                ("600 360 7777", "tel:6003607777"),
+                ("+54 9 11 2345 6789", "tel:+5491123456789"),
+            )
+        )
+    }
+    shapes = {"línea": route, "superficie": _a_boundary_box(south, west)}
+    names = {what: f"Ficha {RUN} {what}" for what in drawn}
+    seeded = import_dataset(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "id": f"ficha-{n}-{RUN}",
+                            "name": names[what],
+                            "category": category,
+                            "subcategory": subcategory,
+                            **fields,
+                        },
+                        "geometry": shapes.get(
+                            what,
+                            {"type": "Point", "coordinates": [west, south - n / 1000]},
+                        ),
+                    }
+                    for n, (what, (category, subcategory, fields, *_)) in enumerate(
+                        drawn.items()
+                    )
+                ],
+            }
+        ),
+        f"ficha-{RUN}",
+        boundary=False,
+    )
+    if not seeded:
+        failures.append("could not import the records whose cards are read (#471)")
+        return
+    _reload_map(page)
+    try:
+        for what, (_, _, _, wanted, hrefs) in drawn.items():
+            name = names[what]
+            bring_into_the_list(page, name)
+            rows_holding(page, name).first.click()
+            if not settles(
+                page,
+                lambda name=name, wanted=wanted: (
+                    card_names(page, name) and card_lines(page) == wanted
+                ),
+                timeout=6_000,
+            ):
+                failures.append(
+                    f"{name!r}'s card shows {card_lines(page)}, not {wanted} (#471)"
+                )
+            if card_links(page) != hrefs:
+                failures.append(
+                    f"{name!r}'s card links to {card_links(page)}, not {hrefs} (#471)"
+                )
+            if what != "completa":
+                continue
+            if not settles(
+                page, lambda: page.locator(LAST_CHANGE).count() == 1, timeout=6_000
+            ):
+                failures.append(f"{name!r}'s card names no last change (#471)")
+                continue
+            page.screenshot(path=str(SHOTS / "card.png"), full_page=False)
+            tops = [
+                page.locator(part).bounding_box()["y"]
+                for part in (
+                    f"{SIDEBAR} .territorio-detail__place-fields",
+                    f"{SIDEBAR} .territorio-detail__place-chips",
+                    LAST_CHANGE,
+                )
+            ]
+            if tops != sorted(tops):
+                failures.append(
+                    f"the card's fields, Sector and last change start at {tops} (#471)"
+                )
+    finally:
+        dismiss(page)
+        for name in names.values():
+            retire_in_the_registry(page, name)
+
+
 def _a_unidad_vecinal_card_offers_no_edits(page, uv, failures):
     """#316, #470: a Unidad Vecinal's card offers no «Editar», «Mover» or «Retirar», and
     its Zone has no vertex to drag.
@@ -5861,7 +6052,8 @@ def retire_the_runs_record(page, name):
 
 
 def retire_in_the_registry(page, name):
-    """Retire a Unidad Vecinal of the run's, whose card offers no «Retirar» (#470)."""
+    """Retire one of the run's records without its card: a Unidad Vecinal's offers no
+    «Retirar» (#470)."""
     record = registry_feature(page, name)
     if record is not None:
         _web_write(page, "DELETE", f"/apps/territorio/features/{record['id']}", {})
@@ -5967,6 +6159,11 @@ def import_dataset(geojson, dataset, boundary):
     return done.returncode == 0
 
 
+def local_time(page, moment):
+    """An instant the API sends, as the page itself writes it in the viewer's time."""
+    return page.evaluate("(moment) => new Date(moment).toLocaleString()", moment)
+
+
 def stored_times_are_shown_in_local_time(page, failures):
     """#211: a Revision's and an Import batch's time is the viewer's local time.
 
@@ -5976,13 +6173,11 @@ def stored_times_are_shown_in_local_time(page, failures):
     so the check stands whatever zone the instance and the browser are in.
     """
 
-    def local(moment):
-        return page.evaluate("(moment) => new Date(moment).toLocaleString()", moment)
-
     def says(where, shown, sent):
-        if local(sent) not in shown or sent in shown:
+        local = local_time(page, sent)
+        if local not in shown or sent in shown:
             failures.append(
-                f"{where} shows {shown!r} for {sent!r}, not the local {local(sent)!r} (#211)"
+                f"{where} shows {shown!r} for {sent!r}, not the local {local!r} (#211)"
             )
 
     name = f"Sector Navegador {RUN}"
@@ -8506,7 +8701,9 @@ def a_late_refusal_leaves_the_open_card_alone(page, errors, failures):
 def a_record_opens_in_the_sidebar(page, errors, failures):
     """#314: a record opens in the sidebar on Detalles, a save there reaches the
     Registry, Historial lists the Revisions the Registry served, and closing the
-    sidebar gives the map the full width."""
+    sidebar gives the map the full width.
+    #471: the card's «Último cambio» is the newest of them, whatever became of another
+    record's history."""
     token = uuid.uuid4().hex[:6]
     first, second = f"Ficha lateral {token}", f"Ficha vecina {token}"
     address = f"Pasaje Lateral {token}"
@@ -8624,8 +8821,26 @@ def a_record_opens_in_the_sidebar(page, errors, failures):
             f"saving {first!r} in the sidebar did not reach the Registry (#314)"
         )
 
-    open_tab(page, "Historial")
     served = served_history(page, feature_id)
+    sidebar.get_by_role("button", name="Cancelar", exact=True).click()
+    by, last = (
+        f"{served[0]['actor']} · {local_time(page, served[0]['changedAt'])}",
+        page.locator(LAST_CHANGE),
+    )
+    if not settles(
+        page,
+        lambda: last.all_inner_texts() == [f"Último cambio: {by}"],
+        timeout=5_000,
+    ):
+        failures.append(
+            f"after an edit the card says {last.all_inner_texts()}, not «Último cambio: {by}» (#471)"
+        )
+    if card_lines(page) != [["Dirección", address]]:
+        failures.append(
+            f"{first!r} with only a Dirección shows {card_lines(page)} (#471)"
+        )
+
+    open_tab(page, "Historial")
     entries = sidebar.locator(".territorio-history__entry")
     if len(served) < 2 or not settles(
         page,
@@ -8639,12 +8854,37 @@ def a_record_opens_in_the_sidebar(page, errors, failures):
         failures.append(
             f"Historial does not show the saved Dirección {address!r} (#314)"
         )
+    elif by not in entries.first.inner_text():
+        failures.append(f"Historial's newest entry does not say {by!r} (#471)")
 
     # Another Feature, selected from Historial, opens on Detalles too.
     rows.filter(has_text=second).click()
     if not settles(page, lambda: on_detalles(second), timeout=5_000):
         failures.append(
             f"selecting {second!r} from Historial did not open it on Detalles (#314)"
+        )
+
+    # The first record's history fails once the second, with only a name, is open.
+    with (
+        expected_console_errors(errors, 500),
+        hold(page, f"{feature_route(feature_id)}/history", "GET") as (reads, _),
+    ):
+        rows.filter(has_text=first).click()
+        settles(page, lambda: len(reads) == 1, timeout=5_000)
+        rows.filter(has_text=second).click()
+        shown = settles(
+            page, lambda: on_detalles(second) and last.count() == 1, timeout=5_000
+        )
+        with page.expect_response(lambda response: response.status == 500):
+            reads.pop().fulfill(status=500, body="{}")
+        painted(page)
+    if not shown or last.count() != 1:
+        failures.append(
+            f"{second!r}'s card lost its «Último cambio» to {first!r}'s history (#471)"
+        )
+    if card_lines(page):
+        failures.append(
+            f"{second!r}, with only a name, shows {card_lines(page)} (#471)"
         )
 
     page.locator(SIDEBAR_CLOSE).click()
@@ -13367,19 +13607,27 @@ def the_panels_and_views_wear_the_theme(page, errors, failures):
         page,
         {
             CARD_NAME: (None, None, ink, None),
-            ".territorio-detail__link-btn": (True, None, None, font),
+            ".territorio-detail__place-row a": (None, None, ink, font),
             ".territorio-detail__place-fields": (None, None, ink, font),
             ".territorio-history__retry": (True, None, None, font),
         },
         failures,
     )
-    links = page.locator(".territorio-detail__link-btn").evaluate_all(
-        "(links) => links.map((link) => link.href)"
-    )
-    if links != ["tel:+56 2 2345 6789", "mailto:junta@example.org"]:
+    # «Reintentar» is on screen, so the history could not be read: the rest still shows.
+    open_tab(page, "Detalles")
+    lines = [
+        ["Dirección", "Pasaje Tema 12"],
+        ["Teléfono", "+56 2 2345 6789"],
+        ["Correo", "junta@example.org"],
+        ["Fuente", f"tema-{REDESIGN}"],
+    ]
+    if not settles(page, lambda: card_lines(page) == lines, timeout=5_000):
         failures.append(
-            f"under the stand-in theme the record's contact buttons link to {links}"
+            f"with no history to read the card shows {card_lines(page)}, not {lines} (#471)"
         )
+    if page.locator(LAST_CHANGE).count() > 0:
+        failures.append("the card names a last change it could not read (#471)")
+    open_tab(page, "Historial")
     page.screenshot(path=str(SHOTS / "panels-record.png"), full_page=False)
     if retry.count() == 0:
         failures.append("a history that failed to load offered no «Reintentar»")
@@ -14907,6 +15155,7 @@ def main():
         run(a_cluster_click_while_drawing_is_a_point, page, failures)
         run(a_pin_opens_its_record_while_a_place_card_is_open, page, failures)
         run(one_click_opens_the_card, page, failures)
+        run(the_card_shows_what_is_recorded, page, failures)
         run(a_pin_card_retires_and_deshacer_restores, page, errors, failures)
         run(a_place_moves_from_its_pin_card, page, errors, failures)
         run(the_assignment_is_shown_and_not_editable, page, failures)

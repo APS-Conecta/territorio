@@ -77,13 +77,16 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
   the server at any host and port it reaches, its own network included, with a `GET` for a path that ends
   in `/search`. What limits that: the address is `http` or `https` with no user, password, query or
   fragment, checked when it is saved and again when it is asked; no redirect is followed; and the request
-  ends at 10 seconds or 2 MB. The answer is untrusted: only a name, an address, a Subcategory and
-  coordinates reach the browser, as text and numbers.
+  ends at 10 seconds or 2 MB. At most one request per second leaves, whoever asks
+  (`lib/Service/OsmSearchPace.php`): a search whose turn is more than 5 seconds off fails at once, so that
+  waiting searches do not hold the PHP workers. The answer is untrusted: only a name, an address, a
+  Subcategory and coordinates reach the browser, as text and numbers.
 - **Search privacy:** the typed text and one box leave the centre: the Comuna extent, or the area on
   screen when no Comuna is set. A person may type a neighbour's name or address. The request comes from
   the server's address, under a User-Agent that names the app and its version and not the centre. The
   text is in neither the web server's log, since the route is a `POST`, nor in the app's: a failure logs
-  the kind of error alone.
+  the kind of error alone. A good answer stays a day in Nextcloud's distributed cache, under a hash of
+  what was asked.
 - **The platform (Nextcloud)** owns authentication, sessions, CSRF tokens and password confirmation.
 
 ## Accepted risks

@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace OCA\Territorio\Tests\Integration;
 
+use OC\Memcache\ArrayCache;
+use OC\Memcache\NullCache;
 use OCA\Territorio\Controller\AdminSettingsController;
 use OCA\Territorio\Controller\OsmSearchController;
 use OCA\Territorio\Db\FeatureMapper;
@@ -15,6 +17,7 @@ use OCA\Territorio\Service\ComunaConfig;
 use OCA\Territorio\Service\FeatureService;
 use OCA\Territorio\Service\ImportService;
 use OCA\Territorio\Service\OsmSearchAddress;
+use OCA\Territorio\Service\OsmSearchPace;
 use OCA\Territorio\Service\OsmSearchService;
 use OCA\Territorio\Service\TaxonomyService;
 use OCP\App\IAppManager;
@@ -24,8 +27,11 @@ use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
 use OCP\IAppConfig;
+use OCP\ICache;
+use OCP\ICacheFactory;
 use OCP\IConfig;
 use OCP\IRequest;
+use OCP\ITempManager;
 use OCP\IUserManager;
 use OCP\Server;
 use Psr\Log\LoggerInterface;
@@ -46,6 +52,8 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 	/** @var list<array{string, array<string, mixed>}> what the app asked the HTTP client for */
 	private array $asked = [];
+	/** When it last did, right after the turn. */
+	private ?int $started = null;
 
 	/** @var ?resource the stand-in's process, while a test runs one */
 	private $standIn = null;
@@ -384,6 +392,146 @@ final class OsmSearchTest extends IntegrationTestCase {
 		self::assertLessThan(15, $seconds);
 	}
 
+	/** ADR-0004: the service's policy counts all the application's users together. */
+	public function testTwoSearchesAtOnceLeaveASecondApartWithNoMemoryCache(): void {
+		$this->startStandIn('plain');
+
+		$searches = $this->results($this->atOnce(2));
+
+		self::assertSame([false, false], array_column($searches, 'memoryCache'));
+		self::assertSame([Http::STATUS_OK, Http::STATUS_OK], array_column($searches, 'status'));
+		self::assertCount(2, $this->received());
+		self::assertASecondApart(array_column($searches, 'started'));
+	}
+
+	/** Eight turns do not fit in the five seconds a search may wait. */
+	public function testASearchThatFindsTheQueueTooLongFailsAtOnce(): void {
+		$this->startStandIn('plain');
+
+		$searches = $this->results($this->atOnce(8));
+
+		$refused = array_filter($searches, static fn (array $search): bool => $search['status'] !== Http::STATUS_OK);
+		self::assertNotEmpty($refused);
+		foreach ($refused as $search) {
+			self::assertSame('OpenStreetMap no respondió.', $search['message']);
+			self::assertNull($search['started']);
+		}
+		// Only the quickest: one that wakes too late for its turn is refused after its wait.
+		self::assertLessThan(2, min(array_column($refused, 'seconds')));
+		$left = array_column(array_diff_key($searches, $refused), 'started');
+		self::assertCount(count($left), $this->received());
+		self::assertASecondApart($left);
+	}
+
+	/** A busy machine can keep a process from running when its turn comes. */
+	public function testASearchThatSleepsThroughItsTurnWaitsForAnother(): void {
+		$this->startStandIn('plain');
+		$searches = $this->atOnce(2);
+		$read = array_column($searches, 'output');
+		self::assertSame(1, stream_select($read, $write, $except, 30), 'both left at once');
+
+		// The first has been answered and the second waits: it is stopped until a third has left after its turn.
+		foreach ($searches as $search) {
+			proc_terminate($search['process'], SIGSTOP);
+		}
+		$this->ask('farmacia', $this->clients(self::answer()), pace: Server::get(OsmSearchPace::class));
+		foreach ($searches as $search) {
+			proc_terminate($search['process'], SIGCONT);
+		}
+
+		self::assertASecondApart([$this->started, ...array_column($this->results($searches), 'started')]);
+	}
+
+	/** @return array<string, array{int, int, int}> */
+	public static function keptTurns(): array {
+		return [
+			'further off than a search waits' => [5_500_000_000, Http::STATUS_INTERNAL_SERVER_ERROR, 0],
+			// The clock starts again with the machine, and the file may outlive it.
+			'from before the machine started' => [3_600_000_000_000, Http::STATUS_OK, 1],
+		];
+	}
+
+	/** @dataProvider keptTurns */
+	public function testANextTurnThatIsFarOffHoldsNobody(int $ahead, int $status, int $asked): void {
+		$folder = (string)Server::get(ITempManager::class)->getTemporaryFolder();
+		$this->ask('farmacia', $this->clients(self::answer()), pace: $this->paceIn($folder));
+		[$file] = glob("$folder/*");
+		file_put_contents($file, sprintf('%020d', hrtime(true) + $ahead));
+		$this->asked = [];
+
+		$start = hrtime(true);
+		$answer = $this->ask('farmacia', $this->clients(self::answer()), pace: $this->paceIn($folder));
+
+		self::assertLessThan(1, (hrtime(true) - $start) / 1e9);
+		self::assertSame($status, $answer->getStatus());
+		self::assertCount($asked, $this->asked);
+	}
+
+	public function testASearchThatCannotTakeATurnNeverLeaves(): void {
+		$answer = $this->ask('farmacia', $this->clients(self::answer()), pace: $this->paceIn('/no-such-folder'));
+
+		self::assertSame(['message' => 'OpenStreetMap no respondió.'], $answer->getData());
+		self::assertSame([], $this->asked);
+	}
+
+	public function testARepeatedSearchIsAnsweredFromTheCacheForADay(): void {
+		$cache = new class() extends ArrayCache {
+			/** @var list<int> */
+			public array $seconds = [];
+
+			public function set($key, $value, $ttl = 0) {
+				$this->seconds[] = $ttl;
+
+				return parent::set($key, $value, $ttl);
+			}
+		};
+		$first = $this->ask('farmacia', $this->clients(self::answer()), caches: $this->caches($cache));
+
+		// A kept answer needs no turn.
+		$again = $this->ask('farmacia', $this->clients(self::answer()), caches: $this->caches($cache), pace: $this->paceIn('/no-such-folder'));
+
+		self::assertCount(4, $first->getData()['rows']);
+		self::assertSame($first->getData(), $again->getData());
+		self::assertCount(1, $this->asked);
+		self::assertSame([86400], $cache->seconds);
+
+		$this->ask('hospital', $this->clients(self::answer()), caches: $this->caches($cache));
+		self::assertCount(2, $this->asked, 'another text');
+		$this->ask('farmacia', $this->clients(self::answer()), body: ['south' => -33.6], caches: $this->caches($cache));
+		self::assertCount(3, $this->asked, 'another area');
+		$this->pointAt('https://other.invalid');
+		$this->ask('farmacia', $this->clients(self::answer()), caches: $this->caches($cache));
+		self::assertCount(4, $this->asked, 'another service');
+	}
+
+	/** What is kept is the service's answer, not the rows made from it. */
+	public function testAKeptAnswerIsReadAnew(): void {
+		$caches = $this->caches(new ArrayCache());
+		$taxonomy = $this->createStub(TaxonomyService::class);
+		$taxonomy->method('subcategoryIds')->willReturn(['sin_clasificar/otro' => 1]);
+		$answer = self::answer([self::saying()]);
+
+		$before = $this->ask('farmacia', $this->clients($answer), $taxonomy, caches: $caches);
+		$after = $this->ask('farmacia', $this->clients($answer), caches: $caches);
+
+		self::assertSame([1], array_column($before->getData()['rows'], 'subcategoryId'));
+		self::assertSame([$this->subcategoryIdBySlug('farmacia')], array_column($after->getData()['rows'], 'subcategoryId'));
+		self::assertCount(1, $this->asked);
+	}
+
+	public function testAFailedSearchIsAskedAgain(): void {
+		$caches = $this->caches(new ArrayCache());
+		foreach (['refused', 'other'] as $already => $how) {
+			$this->startStandIn($how);
+			foreach ([1, 2] as $time) {
+				$answer = $this->ask('farmacia', Server::get(IClientService::class), caches: $caches);
+
+				self::assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $answer->getStatus());
+				self::assertCount(2 * $already + $time, $this->received(), $how);
+			}
+		}
+	}
+
 	/** @return array<string, array{string}> */
 	public static function otherAddresses(): array {
 		return [
@@ -545,8 +693,19 @@ final class OsmSearchTest extends IntegrationTestCase {
 		}
 	}
 
-	/** @param array<string, mixed> $body what the browser sends in place of its usual area */
-	private function ask(string $text, IClientService $clients, ?TaxonomyService $taxonomy = null, array $body = []): JSONResponse {
+	/**
+	 * With no memory cache and no wait for a turn, unless the test is about them.
+	 *
+	 * @param array<string, mixed> $body what the browser sends in place of its usual area
+	 */
+	private function ask(
+		string $text,
+		IClientService $clients,
+		?TaxonomyService $taxonomy = null,
+		array $body = [],
+		?ICacheFactory $caches = null,
+		?OsmSearchPace $pace = null,
+	): JSONResponse {
 		$controller = new OsmSearchController(Server::get(IRequest::class), new OsmSearchService(
 			$clients,
 			Server::get(OsmSearchAddress::class),
@@ -555,6 +714,8 @@ final class OsmSearchTest extends IntegrationTestCase {
 			Server::get(IAppManager::class),
 			Server::get(LoggerInterface::class),
 			Server::get(FeatureMapper::class),
+			$caches ?? $this->caches(new NullCache()),
+			$pace ?? $this->createStub(OsmSearchPace::class),
 		), Server::get(OsmSearchAddress::class));
 
 		return $controller->search(...$body + ['text' => $text] + self::ON_SCREEN);
@@ -591,9 +752,75 @@ final class OsmSearchTest extends IntegrationTestCase {
 			return $response;
 		});
 		$clients = $this->createStub(IClientService::class);
-		$clients->method('newClient')->willReturn($client);
+		$clients->method('newClient')->willReturnCallback(function () use ($client): IClient {
+			$this->started = hrtime(true);
+
+			return $client;
+		});
 
 		return $clients;
+	}
+
+	private function caches(ICache $cache): ICacheFactory {
+		$caches = $this->createStub(ICacheFactory::class);
+		$caches->method('createDistributed')->willReturn($cache);
+
+		return $caches;
+	}
+
+	private function paceIn(string $folder): OsmSearchPace {
+		$temp = $this->createStub(ITempManager::class);
+		$temp->method('getTempBaseDir')->willReturn($folder);
+
+		return new OsmSearchPace($temp, Server::get(IConfig::class));
+	}
+
+	/**
+	 * Starts the same search in $count processes at the same moment, none of them with a memory cache.
+	 *
+	 * @return list<array{process: resource, output: resource}>
+	 */
+	private function atOnce(int $count): array {
+		$searches = [];
+		$inputs = [];
+		for ($i = 0; $i < $count; $i++) {
+			$process = proc_open(
+				[PHP_BINARY, '-d', 'apc.enable_cli=0', __DIR__ . '/../fixtures/osm-search.php'],
+				[['pipe', 'r'], ['pipe', 'w']],
+				$pipes,
+			);
+			$searches[] = ['process' => $process, 'output' => $pipes[1]];
+			$inputs[] = $pipes[0];
+		}
+		foreach ($searches as $search) {
+			self::assertSame("ready\n", fgets($search['output']));
+		}
+		foreach ($inputs as $input) {
+			fwrite($input, "go\n");
+		}
+
+		return $searches;
+	}
+
+	/**
+	 * @param list<array{process: resource, output: resource}> $searches
+	 * @return list<array{memoryCache: bool, started: ?int, seconds: float, status: int, message: ?string}>
+	 */
+	private function results(array $searches): array {
+		return array_map(static function (array $search): array {
+			$result = json_decode((string)fgets($search['output']), true, flags: JSON_THROW_ON_ERROR);
+			proc_close($search['process']);
+
+			return $result;
+		}, $searches);
+	}
+
+	/** @param list<int> $starts in nanoseconds, in any order */
+	private static function assertASecondApart(array $starts): void {
+		sort($starts);
+		for ($i = 1; $i < count($starts); $i++) {
+			self::assertGreaterThanOrEqual(1_000_000_000, $starts[$i] - $starts[$i - 1]);
+		}
 	}
 
 	/** The saved answer, or one with these results in it. */

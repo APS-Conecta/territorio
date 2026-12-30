@@ -20,6 +20,7 @@ use OCA\Territorio\Migration\EnsureSeedData;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Http;
 use OCP\Http\Client\IClientService;
+use OCP\ICacheFactory;
 use Psr\Log\LoggerInterface;
 use Throwable;
 use UnexpectedValueException;
@@ -38,6 +39,7 @@ class OsmSearchService {
 	private const MAX_SECONDS = 10;
 	private const MAX_BYTES = 2 * 1024 * 1024;
 	private const SAME_PLACE_METRES = 200;
+	private const KEEP_SECONDS = 24 * 60 * 60;
 
 	public function __construct(
 		private IClientService $clients,
@@ -47,6 +49,8 @@ class OsmSearchService {
 		private IAppManager $apps,
 		private LoggerInterface $logger,
 		private FeatureMapper $features,
+		private ICacheFactory $caches,
+		private OsmSearchPace $pace,
 	) {
 	}
 
@@ -90,7 +94,7 @@ class OsmSearchService {
 	}
 
 	/**
-	 * One request, with the parameters of spec #467 and no others.
+	 * One request, with the parameters of spec #467 and no others, unless a good answer was kept.
 	 *
 	 * @return array<mixed> the answer's features
 	 * @throws ServerFaultException
@@ -98,6 +102,15 @@ class OsmSearchService {
 	private function ask(string $text, BoundingBox $box): array {
 		try {
 			$url = OsmSearchAddress::check($this->address->get());
+
+			$cache = $this->caches->createDistributed('territorio-osm-search/');
+			// Hashed, so that no key shows what was typed. Every argument that changes the request is in it.
+			$key = hash('sha256', serialize([$url, func_get_args()]));
+			$kept = $cache->get($key);
+			if (is_array($kept)) {
+				return $kept;
+			}
+			$this->pace->wait();
 
 			$answer = $this->clients->newClient()->get($url . '/search', [
 				'query' => [
@@ -127,7 +140,12 @@ class OsmSearchService {
 
 			$features = json_decode($answer->getBody(), true, flags: JSON_THROW_ON_ERROR)['features'] ?? null;
 
-			return is_array($features) ? $features : throw new UnexpectedValueException();
+			if (!is_array($features)) {
+				throw new UnexpectedValueException();
+			}
+			$cache->set($key, $features, self::KEEP_SECONDS);
+
+			return $features;
 		} catch (Throwable $e) {
 			// Never the message, nor the exception: the HTTP client's repeats what was typed and what was answered.
 			$this->logger->warning(sprintf('An OpenStreetMap search failed: %s %d', $e::class, $e->getCode()));

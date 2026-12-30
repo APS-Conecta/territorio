@@ -6,8 +6,9 @@
  * catastro down a column, which is what checking a municipal list against this
  * one actually looks like.
  *
- * It is handed every live record and narrows them by its own search and Sector
- * list alone (`narrow()`), never by what Mapa hides, picks or types. The two
+ * It is handed every live record, or the selection brought from Análisis, and
+ * narrows them by its own search and Sector list alone (`narrow()`), never by
+ * what Mapa hides, picks or types. The two
  * rules are `filters.js`'s, so a Sector picked on either screen is the same one.
  *
  * Pure, and a module rather than component methods, for the reason a11y.js is a
@@ -71,7 +72,7 @@ const text = (value) => (value === null || value === undefined ? '' : String(val
 /**
  * What the Tabla's own search and Sector list leave, in Registry order.
  *
- * @param {Array} features every live record
+ * @param {Array} features every live record, or the selection brought from Análisis
  * @param {{ query: string, sectorId: string }} view what was typed and chosen on the Tabla
  * @param {Map} subcategories the index from `indexSubcategories()`
  */

@@ -6894,10 +6894,67 @@ def the_tabla_has_its_own_filters(page, failures):
             failures.append("«Ver todos» left the Tabla's search or Sector set (#469)")
         search.fill("   ")
         leaves("a search of spaces alone", everything, f"{total} registros")
+        search.fill("")
+        _a_hidden_row_is_on_the_map_while_open(page, school, failures)
     finally:
         for record in ours.values():
             _web_write(page, "DELETE", f"/apps/territorio/features/{record['id']}", {})
         _reload_map(page)
+
+
+def _a_hidden_row_is_on_the_map_while_open(page, name, failures):
+    """#475: with «Educación» hidden in «Capas», a Place of it opened from the Tabla has its
+    pin on the map and «Mover» on its card, while Mapa's list and export leave it out;
+    closing the card takes the pin away. On a phone «Mover» closes the card and the pin
+    stays to be dragged. `name` stands alone, so the map brought to it holds its pin only."""
+    pin, sidebar = page.locator(PIN), page.locator(SIDEBAR)
+    row = page.locator(TABLA).get_by_role(
+        "button", name=f"Abrir registro «{name}»", exact=True
+    )
+    mover = sidebar.get_by_role("button", name="Mover", exact=True)
+
+    def draws(pins, when):
+        if not settles(page, lambda: pin.count() == pins, timeout=6_000):
+            failures.append(
+                f"{when} the map drew {pin.count()} pins, not {pins} (#475)"
+            )
+
+    shown = page.viewport_size
+    toggle_layer(page, "Educación")
+    try:
+        _pane(page, "Tabla")
+        row.click()
+        draws(1, f"with {name!r} hidden and open")
+        if not settles(page, lambda: mover.count() == 1, timeout=5_000):
+            failures.append(f"the card of {name!r}, hidden and open, has no «Mover»")
+        page.screenshot(path=str(SHOTS / "tabla-hidden-row.png"), full_page=False)
+        if page.locator(ROWS).filter(has_text=name).count() != 0:
+            failures.append(f"opening {name!r} brought it back to Mapa's list (#475)")
+        written, _ = _exported(page)
+        if name in {feature["properties"]["name"] for feature in written}:
+            failures.append(f"opening {name!r} brought it back to the export (#475)")
+        dismiss(page)
+        draws(0, f"with {name!r} hidden and closed")
+
+        _pane(page, "Tabla")
+        page.set_viewport_size(PHONE)
+        row.click()
+        draws(1, f"at 390x844 with {name!r} hidden and open")
+        mover.click()
+        if not settles(
+            page,
+            lambda: sidebar.count() == 0 and page.locator(MOVING_PIN).count() == 1,
+            timeout=5_000,
+        ):
+            failures.append(
+                f"at 390x844 «Mover» on {name!r}, hidden, left no pin to drag (#475)"
+            )
+        page.keyboard.press("Escape")
+        draws(0, f"at 390x844 with «Mover» on {name!r} left")
+    finally:
+        page.set_viewport_size(shown)
+        toggle_layer(page, "Educación")
+    draws(1, f"with {name!r} shown again")
 
 
 def a_csv_imports_and_says_what_does_not_come_back_in(page, failures):
@@ -14431,6 +14488,40 @@ def analytics_has_its_own_filters(page, failures):
                 "Analytics inherited map search or counted geographic boundaries"
             )
         analysis = page.locator(".territorio-analisis")
+        to_the_map, to_the_tabla = (
+            analysis.get_by_role("button", name=name, exact=True)
+            for name in ("Ver en el mapa", "Ver en la tabla")
+        )
+        filters = page.locator(TABLA_FILTERS)
+        search = filters.get_by_label("Buscar en la tabla", exact=True)
+        chip = page.get_by_role(
+            "button", name="Quitar Resultados de Análisis", exact=True
+        )
+
+        def lists(what, names):
+            """The Tabla holds `names` under the chip, or with None every live record
+            and no chip (#475)."""
+            live = _live_names(page)
+            wanted = live if names is None else sorted(names)
+            noun = "registro" if len(wanted) == 1 else "registros"
+            said = f"{len(wanted)} {noun}" + (
+                "" if names is None else f" de {len(live)}"
+            )
+            count = page.locator(TABLA_COUNT)
+            if not settles(
+                page,
+                lambda: (
+                    _tabla_names(page) == wanted
+                    and count.inner_text() == said
+                    and chip.count() == (0 if names is None else 1)
+                ),
+                timeout=5_000,
+            ):
+                failures.append(
+                    f"{what} left {len(_tabla_names(page))} rows and {chip.count()} chips "
+                    f"in the Tabla, not {len(wanted)} rows as «{said}» (#475)"
+                )
+
         analysis.get_by_label("Buscar activos", exact=True).fill(token)
         if total() != 3:
             failures.append(
@@ -14514,7 +14605,7 @@ def analytics_has_its_own_filters(page, failures):
             failures.append(
                 f"«Dentro de» {zone['name']} counted {total()}, not the {len(inside)} Feature inside it"
             )
-        analysis.get_by_role("button", name="Ver en el mapa", exact=True).click()
+        to_the_map.click()
         drawn = [zone["name"], *inside]
 
         def shows_the_zone_and_its_features():
@@ -14529,6 +14620,9 @@ def analytics_has_its_own_filters(page, failures):
                 f"{page.locator(ROWS).count()} rows"
             )
         _pane(page, "Análisis")
+        to_the_tabla.click()
+        lists(f"«Ver en la tabla» inside {zone['name']}", inside)
+        _pane(page, "Análisis")
         analysis.get_by_role(
             "button", name=f"Quitar Dentro de: {zone['name']}", exact=True
         ).click()
@@ -14540,12 +14634,42 @@ def analytics_has_its_own_filters(page, failures):
         analysis.get_by_role(
             "button", name="Quitar Categoría: Salud", exact=True
         ).click()
+        # #475: the three, the one with no location included, whatever the Tabla was
+        # narrowed to before.
+        counted = [f"{token} {name}" for name in ("Farmacia", "Sin ubicación", "Zona")]
+        _pane(page, "Tabla")
+        search.fill("nada-de-esto")
+        sector = zones["Sector A"]["name"]
+        _pick(page, "Sector", sector, failures, "the Tabla's Sector list", filters)
+        _pane(page, "Análisis")
+        to_the_tabla.click()
+        lists("«Ver en la tabla»", counted)
+        if search.input_value() != "" or filters.get_by_text("Todos").count() != 1:
+            failures.append("«Ver en la tabla» left the Tabla's search or Sector set")
+        page.screenshot(path=str(SHOTS / "tabla-selection.png"), full_page=False)
+        search.fill("farmacia")
+        lists("«farmacia» typed over the selection", inside)
+        search.fill("")
+        # Mapa still holds the selection it was given before, and the Tabla its own.
+        _pane(page, "Mapa")
+        if not settles(page, shows_the_zone_and_its_features, timeout=5_000):
+            failures.append("«Ver en la tabla» changed the selection on Mapa (#475)")
+        _pane(page, "Tabla")
+        lists("back from Mapa, the Tabla", counted)
+        chip.click()
+        lists("removing «Resultados de Análisis»", None)
+        _pane(page, "Análisis")
+        to_the_tabla.click()
+        search.fill("nada-de-esto")
+        page.get_by_role("button", name="Ver todos", exact=True).click()
+        lists("«Ver todos» over a selection", None)
+        _pane(page, "Análisis")
         analysis.get_by_role("button", name="Sin ubicación", exact=False).click()
         if total() != 1:
             failures.append(
                 "the missing-location action did not select the unlocated asset"
             )
-        analysis.get_by_role("button", name="Ver en el mapa", exact=True).click()
+        to_the_map.click()
         page.wait_for_timeout(500)
         if not settles(page, lambda: page.locator(SEARCH).input_value() == "", 5_000):
             failures.append(
@@ -14564,15 +14688,29 @@ def analytics_has_its_own_filters(page, failures):
         _pane(page, "Análisis")
         if total() != 1:
             failures.append("Analytics lost its filter when visiting the map")
-        analysis.get_by_role("button", name="Exportar", exact=True).click()
-        with page.expect_download() as download:
-            page.get_by_role("dialog").get_by_role(
-                "button", name="Exportar", exact=True
-            ).click()
-        exported = json.loads(Path(download.value.path()).read_text())
-        names = [feature["properties"]["name"] for feature in exported["features"]]
+        if analysis.get_by_role("button", name="Exportar", exact=True).count() != 0:
+            failures.append("Análisis has an «Exportar» of its own (#475)")
+        _pane(page, "Mapa")
+        written, scope = _exported(page)
+        names = [feature["properties"]["name"] for feature in written]
         if names != [f"{token} Sin ubicación"]:
-            failures.append(f"Analytics exported a different selection: {names}")
+            failures.append(f"Mapa exported another selection than Análisis's: {names}")
+        said = f"selección de Análisis, Búsqueda: {token}, Ubicación: Sin ubicación"
+        if scope != said:
+            failures.append(f"the Export log is told {scope!r}, not {said!r} (#475)")
+        _pane(page, "Análisis")
+        analysis.get_by_label("Buscar activos", exact=True).fill("nada-de-esto")
+        if not settles(
+            page,
+            lambda: (
+                total() == 0 and to_the_map.is_disabled() and to_the_tabla.is_disabled()
+            ),
+            timeout=5_000,
+        ):
+            failures.append(
+                f"with {total()} places counted «Ver en la tabla» or «Ver en el mapa» is on"
+            )
+        analysis.get_by_label("Buscar activos", exact=True).fill(token)
         analysis.get_by_role("button", name="Limpiar filtros", exact=True).click()
         analysis.get_by_label("Buscar activos", exact=True).fill(token)
         page.screenshot(path=str(SHOTS / "analytics-desktop.png"), full_page=False)

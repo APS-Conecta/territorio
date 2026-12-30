@@ -20,6 +20,15 @@
 					:reduce="(option) => option.id"
 					:clearable="false"
 					@update:modelValue="$emit('update:view', { ...view, sectorId: $event })" />
+				<NcButton
+					v-if="selection !== null"
+					aria-label="Quitar Resultados de Análisis"
+					@click="$emit('update:view', { ...view, analysisFilter: null })">
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiClose" />
+					</template>
+					Resultados de Análisis
+				</NcButton>
 			</div>
 
 			<!--
@@ -72,7 +81,7 @@
 				</svg>
 			</template>
 			<template v-if="narrowed" #action>
-				<NcButton @click="$emit('update:view', { ...view, query: '', sectorId: '' })">
+				<NcButton @click="$emit('update:view', { ...view, query: '', sectorId: '', analysisFilter: null })">
 					Ver todos
 				</NcButton>
 			</template>
@@ -152,9 +161,11 @@
 </template>
 
 <script>
+import { mdiClose } from '@mdi/js'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import MenuButton from './MenuButton.vue'
@@ -164,10 +175,12 @@ import { indexSubcategories, sectorOptions } from '../taxonomy.js'
 export default {
 	name: 'TablaView',
 
-	components: { MenuButton, NcButton, NcCheckboxRadioSwitch, NcEmptyContent, NcSelect, NcTextField },
+	components: { MenuButton, NcButton, NcCheckboxRadioSwitch, NcEmptyContent, NcIconSvgWrapper, NcSelect, NcTextField },
 
 	props: {
 		features: { type: Array, required: true },
+		// The Features brought from Análisis, or null for none.
+		selection: { type: Array, default: null },
 		taxonomy: { type: Array, required: true },
 		divisions: { type: Array, default: () => [] },
 		selectedId: { type: Number, default: null },
@@ -177,7 +190,7 @@ export default {
 	emits: ['select', 'update:view'],
 
 	data() {
-		return { COLUMNS }
+		return { COLUMNS, mdiClose }
 	},
 
 	computed: {
@@ -194,12 +207,12 @@ export default {
 		},
 
 		narrowed() {
-			return this.view.query.trim() !== '' || this.view.sectorId !== ''
+			return this.selection !== null || this.view.query.trim() !== '' || this.view.sectorId !== ''
 		},
 
 		rows() {
 			return sortRows(
-				rowsFor(narrow(this.features, this.view, this.subcategories), this.subcategories, this.divisions),
+				rowsFor(narrow(this.selection ?? this.features, this.view, this.subcategories), this.subcategories, this.divisions),
 				this.view.key,
 				this.view.ascending,
 			)

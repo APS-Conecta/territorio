@@ -38,7 +38,8 @@
 		<Teleport v-if="found !== null && !found.street" :to="foundCardContent">
 			<div class="territorio-found-card__body">
 				<strong>{{ found.title }}</strong>
-				<NcButton variant="tertiary" aria-label="Cerrar" @click="$emit('closeFound')">
+				<!-- Stopped here and below: it closes the card, and Leaflet would take the click for one on the map, which moves the pin. -->
+				<NcButton variant="tertiary" aria-label="Cerrar" @click.stop="$emit('closeFound')">
 					<template #icon>
 						<NcIconSvgWrapper :path="mdiClose" />
 					</template>
@@ -49,7 +50,6 @@
 					· {{ found.address }}
 				</template>
 			</div>
-			<!-- Stopped here: it closes the card, and Leaflet would take the click for one on the map, which moves the pin. -->
 			<NcButton
 				class="territorio-found-card__add"
 				variant="primary"
@@ -958,7 +958,8 @@ export default {
 				return
 			}
 
-			const layer = L.GeoJSON.geometryToLayer(this.draftGeometry).addTo(this.map)
+			// Only read, it lets a click through to the records drawn below it: it lies above them all.
+			const layer = L.GeoJSON.geometryToLayer(this.draftGeometry, { interactive: this.draftEditable }).addTo(this.map)
 			// Drawn as what it IS, not as what is being done to it. A new polygon is
 			// filed as nothing yet and reads as figure — the definition of curated
 			// (CONTEXT.md) — but an opened Unidad Vecinal is on this layer too, and

@@ -631,8 +631,8 @@ export default {
 		},
 
 		/**
-		 * What the map and the list draw, the search box looks through and
-		 * Exportar carries. What is typed in the search box narrows none of them.
+		 * What the map and the list draw and the search box looks through.
+		 * What is typed in the search box narrows none of them.
 		 */
 		liveFiltered() {
 			return filterFeatures(this.mapFeatures, this.filter)
@@ -662,15 +662,17 @@ export default {
 
 		/**
 		 * What an export would carry: the live filtered set, without a hidden record
-		 * the map draws while it is open.
+		 * the map draws while it is open or the «Dentro de» Zone it draws around the
+		 * places Análisis counted.
 		 *
-		 * No retired filter is needed: `liveFiltered` derives from `features`,
+		 * No retired filter is needed: the set derives from `features`,
 		 * and `mergeInto` moves a record out of `features` the moment it is
 		 * retired, so the set updates on its own. The server refuses retired ids
 		 * anyway (`FeatureMapper::findByIds`, ADR-0005).
 		 */
 		exportableIds() {
-			return this.liveFiltered.map((feature) => feature.id)
+			const places = this.mapAnalysisFilter ? filterInventory(this.inventory, this.mapAnalysisFilter) : this.features
+			return filterFeatures(places, this.filter).map((feature) => feature.id)
 		},
 
 		/**
@@ -1005,11 +1007,21 @@ export default {
 			}
 		},
 
+		/**
+		 * Show a record's card or a new record's form in the sidebar, which «Imprimir» leaves.
+		 *
+		 * @param {object|null} draft the record's draft, or null when the Registry has none
+		 */
+		openDraft(draft) {
+			this.draft = draft
+			this.printing = false
+		},
+
 		select(id) {
 			this.selectedId = id
 			this.found = null
 			const feature = featureById(this.features, this.retiredFeatures, id)
-			this.draft = feature === undefined ? null : draftFrom(feature)
+			this.openDraft(feature === undefined ? null : draftFrom(feature))
 			this.editing = false
 			this.error = ''
 			this.gpsNote = ''
@@ -1106,7 +1118,7 @@ export default {
 			this.selectedId = null
 			this.error = ''
 			this.gpsNote = ''
-			this.draft = { ...blankDraft(), subcategoryId: defaultSubcategoryId(this.taxonomy), geometry }
+			this.openDraft({ ...blankDraft(), subcategoryId: defaultSubcategoryId(this.taxonomy), geometry })
 			this.settleNavigation()
 		},
 
@@ -1546,7 +1558,7 @@ export default {
 			this.selectedId = null
 			this.error = ''
 			this.gpsNote = ''
-			this.draft = { ...blankDraft(), subcategoryId: defaultSubcategoryId(this.taxonomy) }
+			this.openDraft({ ...blankDraft(), subcategoryId: defaultSubcategoryId(this.taxonomy) })
 		},
 
 		/**
@@ -1574,13 +1586,13 @@ export default {
 					this.selectedId = null
 					this.error = ''
 					this.gpsNote = `Ubicación por GPS (±${Math.round(accuracy ?? 0)} m): ${quality}.`
-					this.draft = {
+					this.openDraft({
 						...blankDraft(),
 						subcategoryId: defaultSubcategoryId(this.taxonomy),
 						lat: fix.coords.latitude.toFixed(7),
 						lon: fix.coords.longitude.toFixed(7),
 						locationQuality: quality,
-					}
+					})
 				},
 				() => showError('No se pudo obtener tu ubicación.'),
 			)

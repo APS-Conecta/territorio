@@ -34,12 +34,13 @@
 					{{ category.label }}
 					<span class="territorio-capas-control__count">{{ total }}</span>
 				</NcCheckboxRadioSwitch>
+				<!-- Stopped here: it closes the panel, and Leaflet would take the click for one on the map. -->
 				<NcButton
 					class="territorio-capas-control__edit"
 					variant="tertiary"
 					alignment="start"
 					wide
-					@click="editCategories">
+					@click.stop="editCategories">
 					Editar categorías
 				</NcButton>
 			</div>

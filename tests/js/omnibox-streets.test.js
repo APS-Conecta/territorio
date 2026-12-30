@@ -46,7 +46,7 @@ describe('where a pick takes the map', () => {
 })
 
 describe('what the keyboard can pick', () => {
-	/** Enter takes the highlighted row or nothing, never «the first match». */
+	/** Enter takes the highlighted row or asks OpenStreetMap, never «the first match». */
 	it('takes the active row only', () => {
 		const pick = methodOf(omnibox, 'selectActiveResult')
 		expect(pick).toContain('this.activeIndex >= 0')
@@ -89,6 +89,8 @@ describe('what the search says', () => {
 	it('writes every name as text, never as markup', () => {
 		expect(omnibox).not.toMatch(/v-html|innerHTML|insertAdjacentHTML/)
 		expect(omnibox).toContain('{{ result.name }}')
+		expect(omnibox).toContain('{{ result.title }}')
+		expect(map).toContain('{{ found.title }}')
 	})
 })
 

@@ -124,3 +124,22 @@ export function matchOmnibox(query, { assets = [], subcategories = new Map(), li
 
 	return results.slice(0, limit)
 }
+
+/**
+ * An OpenStreetMap result as the search box and its card name it: by its name, or by its
+ * address while it has none.
+ *
+ * @param {object} row One row of the server's answer (OsmResult::toClient()).
+ * @param {Map<number, object>} subcategories indexSubcategories()'s index.
+ * @return {object} The row with `title`, `kind` («Calle», or the place's Subcategory) and the
+ *         `address` that is still left to say.
+ */
+export function osmResult(row, subcategories) {
+	const kind = row.street ? 'Calle' : subcategories.get(row.subcategoryId)?.subcategoryLabel ?? ''
+	return {
+		...row,
+		title: row.name || row.address || kind,
+		kind,
+		address: row.name ? row.address : '',
+	}
+}

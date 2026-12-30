@@ -615,6 +615,16 @@ class TaxonomyService {
 		return $this->subcategoryIndex = $index;
 	}
 
+	/** @return array<string, int> the Subcategory ids, keyed by `category/subcategory` */
+	public function subcategoryIds(): array {
+		$ids = [];
+		foreach ($this->subcategoryIndex() as $id => $pair) {
+			$ids[$pair['category'] . '/' . $pair['subcategory']] = $id;
+		}
+
+		return $ids;
+	}
+
 	/** @param callable(): T $work @template T */
 	private function transactionally(callable $work): mixed {
 		$this->db->beginTransaction();

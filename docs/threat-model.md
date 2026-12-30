@@ -43,6 +43,7 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
 | ODS review: `POST /ods/preview`, `POST /ods/revise`, `POST /ods/commit` (`OdsController`) | every logged-in user | `#[NoAdminRequired]`; CSRF; `preview` takes a file sent in the request or one the caller can open in their own Nextcloud Files, shared ones included, up to 8 MiB (`ImportFiles`); `revise` and `commit` read the spreadsheet only from the preview kept in the caller's session and refuse without its current token; from the request, `revise` takes `row` and `subcategoryId`, and `commit` takes `decisions`; `commit` refuses when the Registry or the taxonomy changed since the preview (`OdsImportService::commit`) |
 | Export: `POST /export`, **`POST /export/contacts`** (`ExportController`) | every logged-in user | contact export: `#[PasswordConfirmationRequired(strict: true)]` plus a log row (ADR-0006, ADR-0012) |
 | Export log: `GET /export/history` (`ExportController::history`) | **admins only** | no `#[NoAdminRequired]`, deliberately (`lib/Controller/ExportController.php:64-68`) |
+| OpenStreetMap search: `POST /osm-search` (`OsmSearchController`) | every logged-in user | `#[NoAdminRequired]`; CSRF; a text of 1 to 200 characters and four degrees in range, and nothing else of the request is used; the limits of the fetch are under «Trust boundaries» |
 | Boundaries: `GET /boundaries`; changes: `GET /changes` | every logged-in user | `#[NoAdminRequired]` |
 | Admin settings: `PUT /settings/comuna` (`AdminSettingsController`) | **admins only** | no `#[NoAdminRequired]` and no `#[NoCSRFRequired]`, on purpose (see the `AdminSettingsController` class docblock) |
 | CLI `occ territorio:import` (`lib/Command/Import.php`) | server operators | shell access |
@@ -60,13 +61,25 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
   is markup the app owns, a constant in `src/basemap.js`, never stored text.
 - **The basemap is OpenStreetMap's tile service, loaded by every user's browser** (ADR-0021). No
   setting names it, so an administrator cannot point browsers at a host of their choosing: there is
-  no tile-injection or server-side-request surface from configuration, and the page's
+  no tile-injection surface from configuration, and the page's
   Content-Security-Policy allows images from that one host and adds nothing else.
 - **Tile privacy:** each tile request tells OpenStreetMap which tile is wanted and which instance
   asked. A tile coordinate places a viewport to roughly 300 m at zoom 17, and the instance's origin
   travels as `Referer` (`referrerPolicy: 'origin'`, which the Tile Usage Policy asks for). No record,
   name or contact detail does. This is accepted with the dependency; ADR-0021 rejects the
   alternative, a self-hosted archive.
+- **The search in OpenStreetMap is the app's one server-side request** (ADR-0004,
+  `lib/Service/OsmSearchService.php`), sent when a person asks. The host comes from the app setting
+  `osm_search_url`, which only an administrator can write and whose default is OpenStreetMap's public
+  service; the browser never names it. Nextcloud does not block a local address where the suite allows
+  local servers, so the setting can point the server at its own network: only `http` and `https` are
+  asked, no redirect is followed, and the request ends at 10 seconds or 2 MB. The answer is untrusted:
+  only a name, an address, a Subcategory and coordinates reach the browser, as text and numbers.
+- **Search privacy:** the typed text and one box leave the centre: the Comuna extent, or the area on
+  screen when no Comuna is set. A person may type a neighbour's name or address. The request comes from
+  the server's address, under a User-Agent that names the app and its version and not the centre. The
+  text is in neither the web server's log, since the route is a `POST`, nor in the app's: a failure logs
+  the kind of error alone.
 - **The platform (Nextcloud)** owns authentication, sessions, CSRF tokens and password confirmation.
 
 ## Accepted risks

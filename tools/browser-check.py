@@ -11768,6 +11768,8 @@ def a_category_in_use_is_refused_and_says_where_to_look(page, errors, failures):
 
 
 OMNIBOX_ITEM = ".territorio-omnibox__item"
+# Every row the arrows go through: the records, and what asks or answers under OpenStreetMap.
+OMNIBOX_OPTION = '.territorio-omnibox__dropdown [role="option"]'
 
 
 def _omnibox_pick(page, typed, title):
@@ -12492,7 +12494,7 @@ def the_redesigned_controls_work(page, errors, failures):
             "so what a screen reader is told went unchecked"
         )
     else:
-        total = page.locator(OMNIBOX_ITEM).count()
+        total = page.locator(OMNIBOX_OPTION).count()
 
         def announced():
             return page.evaluate(
@@ -12512,7 +12514,7 @@ def the_redesigned_controls_work(page, errors, failures):
                     list: list ? {role: list.getAttribute('role'), name: list.getAttribute('aria-label')} : null,
                 }
             }""",
-                [SEARCH, OMNIBOX_ITEM],
+                [SEARCH, OMNIBOX_OPTION],
             )
 
         if announced()["id"] is not None:
@@ -12870,6 +12872,228 @@ def _exported(page):
     page.keyboard.press("Escape")
     dialog.wait_for(state="hidden", timeout=10_000)
     return written, sent.value.post_data_json["scope"]
+
+
+# Three results of tests/fixtures/osm-valdivia.json (© OpenStreetMap contributors, ODbL), as the
+# server answers them: a place, a street and a house number with no name.
+def _osm_rows(page):
+    ids = {
+        (category["slug"], subcategory["slug"]): subcategory["id"]
+        for category in _served_taxonomy(page)
+        for subcategory in category["subcategories"]
+    }
+    pharmacy, other = ids["salud", "farmacia"], ids["sin_clasificar", "otro"]
+
+    def place(name, address, subcategory, lat, lon):
+        return {
+            "street": False,
+            "name": name,
+            "address": address,
+            "subcategoryId": subcategory,
+            "lat": lat,
+            "lon": lon,
+            "bounds": [[lat, lon], [lat, lon]],
+        }
+
+    return [
+        place("Farmacia Popular", "Chacabuco 445", pharmacy, -39.8128443, -73.2469367),
+        {
+            "street": True,
+            "name": "Avenida Ramón Picarte",
+            "address": "",
+            "subcategoryId": None,
+            "lat": -39.836756,
+            "lon": -73.2115971,
+            "bounds": [[-39.8381007, -73.213264], [-39.8354113, -73.2099302]],
+        },
+        place("", "General Lagos 1107", other, -39.8209719, -73.2494498),
+    ]
+
+
+def openstreetmap_is_asked_only_when_told(page, errors, failures):
+    """#477: typing asks nothing; Enter asks once, over the shared spinner; the answer is
+    listed under its linked credit, every row within the keyboard's reach. A place gets a pin
+    and a card, a street is fitted, and the Registry gains nothing. A failure says so in one
+    line, and «Reintentar» asks again, with «En tu mapa» still there. The answers are this
+    check's own: no run asks OpenStreetMap."""
+    url = "**/apps/territorio/osm-search"
+    typed = f"Rediseño {REDESIGN}"
+    before = registry_features(page)
+    rows = _osm_rows(page)
+    asked = []
+    page.route(url, lambda route: asked.append(route))
+    box = page.locator(SEARCH)
+    osm = page.locator(".territorio-omnibox__osm")
+    own = page.locator(".territorio-omnibox__own").locator(OMNIBOX_ITEM)
+    ask = osm.get_by_role("option", name=f"Buscar «{typed}» en OpenStreetMap")
+    pin, card = (
+        page.locator(".territorio-found-pin"),
+        page.locator(".territorio-found-card"),
+    )
+
+    def titles():
+        return osm.locator(".territorio-omnibox__item-title").all_inner_texts()
+
+    try:
+        page.evaluate(VIEW_RECORDER)
+        box.fill("")
+        box.press_sequentially(typed, delay=40)
+        if not settles(page, ask.is_visible, timeout=5_000):
+            failures.append(f"typing {typed!r} offered no row to ask OpenStreetMap")
+            return
+        if asked:
+            failures.append(f"typing asked OpenStreetMap {len(asked)} times")
+        records = own.count()
+
+        # A second Enter while the first is out asks nothing more.
+        box.press("Enter")
+        spinner = osm.get_by_role("img", name="Buscando en OpenStreetMap…", exact=True)
+        if not settles(page, lambda: spinner.is_visible() and asked, timeout=5_000):
+            failures.append(
+                "Enter with no row chosen showed no spinner, or asked nothing"
+            )
+            return
+        width = spinner.locator("svg").get_attribute("width")
+        if width != "38":
+            failures.append(f"the OpenStreetMap search's spinner is {width} px, not 38")
+        box.press("Enter")
+        asked[0].fulfill(json={"rows": rows})
+        wanted = ["Farmacia Popular", "Avenida Ramón Picarte", "General Lagos 1107"]
+        if not settles(page, lambda: titles() == wanted, timeout=5_000):
+            failures.append(f"the answer listed {titles()}, not {wanted}")
+            return
+        if len(asked) != 1:
+            failures.append(f"one search sent {len(asked)} requests")
+        sent = asked[0].request.post_data_json
+        if sent.pop("text") != typed or sorted(sent) != [
+            "east",
+            "north",
+            "south",
+            "west",
+        ]:
+            failures.append(f"the search sent {asked[0].request.post_data}")
+        kinds = osm.locator(".territorio-omnibox__item-subtitle").all_inner_texts()
+        if kinds != ["Farmacia · Chacabuco 445", "Calle", "Otro"]:
+            failures.append(f"the answer's rows are described as {kinds}")
+        credit = osm.get_by_role("link", name="© OpenStreetMap", exact=True)
+        if credit.get_attribute("href") != "https://www.openstreetmap.org/copyright":
+            failures.append(
+                "the answer has no credit linked to OpenStreetMap's copyright page"
+            )
+        if own.count() != records:
+            failures.append(f"the answer left {own.count()} records, not {records}")
+
+        # Every row, records first, is reached by the arrow and brought into view.
+        in_view = """(row) => {
+            const [at, list] = [row, row.closest('[role=listbox]')].map((part) => part.getBoundingClientRect())
+            return at.top >= list.top - 1 && at.bottom <= list.bottom + 1
+        }"""
+        reached = []
+        for _ in range(records + len(rows)):
+            box.press("ArrowDown")
+            active = page.locator(f"#{box.get_attribute('aria-activedescendant')}")
+            if not settles(
+                page, lambda row=active: row.evaluate(in_view), timeout=2_000
+            ):
+                failures.append(
+                    f"the arrow went to {active.inner_text()!r}, out of view"
+                )
+            reached.append(
+                active.locator(".territorio-omnibox__item-title").inner_text()
+            )
+        if reached[records:] != wanted or len(set(reached)) != records + len(rows):
+            failures.append(f"the arrows went through {reached}")
+
+        # Up from the last row to the first of OpenStreetMap's: the place.
+        for _ in rows[1:]:
+            box.press("ArrowUp")
+        box.press("Enter")
+        if not settles(
+            page, lambda: pin.count() == 1 and card.is_visible(), timeout=5_000
+        ):
+            failures.append("choosing a place showed no pin with its card")
+            return
+        said = card.inner_text().split("\n")
+        if [line for line in said if line.strip()] != [
+            "Farmacia Popular",
+            "Farmacia · Chacabuco 445",
+        ]:
+            failures.append(f"the place's card says {said}")
+        if page.locator(OMNIBOX_OPTION).count():
+            failures.append("choosing a place left the list open over the map")
+
+        def is_at(lat, lon):
+            view = _last_view(page)
+            return view and all(
+                abs(a - b) < 0.001 for a, b in zip(_centre(view), (lat, lon))
+            )
+
+        if not settles(
+            page, lambda: is_at(rows[0]["lat"], rows[0]["lon"]), timeout=5_000
+        ):
+            failures.append(f"choosing a place left the map on {_last_view(page)}")
+        page.screenshot(path=str(SHOTS / "osm-place.png"), full_page=False)
+        page.emulate_media(media="print")
+        if pin.is_visible() or card.is_visible():
+            failures.append(
+                "the place's pin or card is on paper, which is the Registry's"
+            )
+        page.emulate_media(media="screen")
+        card.get_by_role("button", name="Cerrar", exact=True).click()
+        if not settles(page, lambda: pin.count() + card.count() == 0, timeout=5_000):
+            failures.append("«Cerrar» left the place's pin or card on the map")
+
+        # The arrow opens the list again, with the answer still in it.
+        box.press("ArrowDown")
+        osm.get_by_role("option", name="Avenida Ramón Picarte").click()
+        if not settles(
+            page, lambda: is_at(rows[1]["lat"], rows[1]["lon"]), timeout=5_000
+        ):
+            failures.append(f"choosing a street left the map on {_last_view(page)}")
+        if pin.count():
+            failures.append("choosing a street put a pin on the map")
+        if registry_features(page) != before:
+            failures.append("searching OpenStreetMap changed the Registry")
+
+        # A failure: one line, the records still offered, and «Reintentar».
+        del asked[:]
+        box.fill(f"{typed} ")
+        ask.click()
+        with expected_console_errors(errors, 500):
+            settles(page, lambda: len(asked) == 1, timeout=5_000)
+            asked[0].fulfill(
+                status=500, json={"message": "OpenStreetMap no respondió."}
+            )
+            failed = osm.get_by_text("OpenStreetMap no respondió.")
+            if not settles(page, failed.is_visible, timeout=5_000):
+                failures.append("a failed search did not say so")
+        page.screenshot(path=str(SHOTS / "osm-failed.png"), full_page=False)
+        if own.count() != records:
+            failures.append(
+                f"a failed search left {own.count()} records, not {records}"
+            )
+        retry = osm.get_by_role("button", name="Reintentar", exact=True)
+        retry.focus()
+        retry.press("Enter")
+        if not settles(page, lambda: len(asked) == 2, timeout=5_000):
+            failures.append("«Reintentar» asked nothing")
+            return
+        asked[1].fulfill(json={"rows": []})
+        if not settles(
+            page, osm.get_by_text("Sin resultados.").is_visible, timeout=5_000
+        ):
+            failures.append("an answer with no rows did not say «Sin resultados.»")
+        if not box.evaluate("(input) => input === document.activeElement"):
+            failures.append("«Reintentar» left the focus outside the search box")
+        own.first.click()
+        if not settles(page, page.locator(SIDEBAR).is_visible, timeout=5_000):
+            failures.append(
+                "after a failed search a record of «En tu mapa» did not open"
+            )
+        dismiss(page)
+    finally:
+        page.unroute(url)
+        box.fill("")
 
 
 def _list_and_pins(page):
@@ -14595,6 +14819,7 @@ def main():
         run(the_redesigned_controls_work, page, errors, failures)
         run(the_map_has_one_search_box_and_a_more_menu, page, failures)
         run(typing_on_the_map_narrows_nothing, page, failures)
+        run(openstreetmap_is_asked_only_when_told, page, errors, failures)
         run(the_map_controls_wear_the_theme, page, failures)
         run(the_panels_and_views_wear_the_theme, page, errors, failures)
         run(an_ods_import_is_reviewed_before_it_writes, page, failures)

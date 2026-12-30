@@ -10,8 +10,8 @@ use JsonSerializable;
 /**
  * Where the map opens for a Comuna: the box of the part of it where people live
  * (ADR-0021, "Where the map opens"). It decides a person's first opening view while
- * the live records' bounds are empty or zero-size, and nothing else; there is no pan
- * lock.
+ * the live records' bounds are empty or zero-size, and the box an OpenStreetMap search
+ * asks first; there is no pan lock.
  *
  * Built only through {@see of()} and {@see forCut()}, and refused rather than
  * repaired when it is not a box: a pair of corners swapped, or longitude
@@ -66,15 +66,12 @@ final class ComunaExtent implements JsonSerializable {
 		return $row === null ? null : self::of(...$row);
 	}
 
-	/**
-	 * Leaflet's fitBounds order, [[south, west], [north, east]].
-	 *
-	 * @return array{array{float, float}, array{float, float}}
-	 */
+	public function box(): BoundingBox {
+		return $this->box;
+	}
+
+	/** @return array{array{float, float}, array{float, float}} */
 	public function jsonSerialize(): array {
-		return [
-			[$this->box->minLat(), $this->box->minLon()],
-			[$this->box->maxLat(), $this->box->maxLon()],
-		];
+		return $this->box->corners();
 	}
 }

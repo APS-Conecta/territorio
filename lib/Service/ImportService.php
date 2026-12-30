@@ -299,12 +299,9 @@ class ImportService {
 	 * @return array{0: array<string, array<string, mixed>>, 1: int}
 	 */
 	private function prepare(array $rows): array {
-		// The shared flat index (L1-20), inverted into the matching shape — one
-		// taxonomy derivation per request instead of Import's private copy.
-		$subcategories = [];
-		foreach ($this->taxonomy->subcategoryIndex() as $id => $pair) {
-			$subcategories[$pair['category'] . '/' . $pair['subcategory']] = $id;
-		}
+		// The ids a row's `category/subcategory` is matched on, from the shared
+		// flat index (L1-20): one taxonomy derivation per request.
+		$subcategories = $this->taxonomy->subcategoryIds();
 		$byLabel = $this->subcategoryLabels();
 		$fallback = $subcategories[implode('/', EnsureSeedData::FALLBACK)] ?? null;
 		if ($fallback === null) {

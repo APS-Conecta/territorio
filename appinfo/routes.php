@@ -30,6 +30,9 @@ return [
 		// The Boundary features in a box. Everything else in the app leaves them out.
 		['name' => 'boundary#inView', 'url' => '/boundaries', 'verb' => 'GET'],
 
+		// Streets and places in OpenStreetMap, when a person asks for them (ADR-0004).
+		['name' => 'osmSearch#search', 'url' => '/osm-search', 'verb' => 'POST'],
+
 		// Exports (ADR-0006). Two routes for one operation because
 		// #[PasswordConfirmationRequired] is an attribute on a method: the
 		// confirmed one is the only one that can carry contact details, and the

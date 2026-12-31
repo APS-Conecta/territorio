@@ -43,8 +43,23 @@ class OsmSearchService {
 	public const MAX_RESULTS = 40;
 	private const MAX_ROWS = 10;
 	private const MAX_SECONDS = 10;
-	/** For each of the two requests of a text, which the next one typed makes useless. */
-	private const MAX_SECONDS_TYPING = 3;
+	/** For all the requests of a text being typed, which the next one makes useless, and for each of them. */
+	private const MAX_SECONDS_TYPING = 6;
+	private const MAX_SECONDS_PLACES = 3;
+	/** The rows kept for the country's best, so that distance never hides a place typed by its name. */
+	private const MAX_FAR = 3;
+	/** What is listed after every other place: stops, car parks, access roads and paths carry the name of what they lead to. */
+	private const LISTED_LAST = [
+		'osm.highway.bus_stop',
+		'osm.public_transport.platform',
+		'osm.public_transport.stop_position',
+		'osm.amenity.parking',
+		'osm.amenity.parking_entrance',
+		'osm.highway.service',
+		'osm.highway.footway',
+		'osm.highway.path',
+		'osm.highway.steps',
+	];
 	private const MAX_BYTES = 2 * 1024 * 1024;
 	private const SAME_PLACE_METRES = 200;
 	private const KEEP_SECONDS = 24 * 60 * 60;
@@ -92,26 +107,62 @@ class OsmSearchService {
 		$results = array_filter(array_map(OsmResult::read(...), $this->ask($text, $region->box(), $without)));
 		$results = array_filter($results, static fn (OsmResult $result): bool => $region->holds($result->lon(), $result->lat()));
 
-		return ['rows' => $this->rowsByCity($results), 'ids' => null];
+		return ['rows' => $this->rowsByCity(OsmResult::joinStreets($this->withoutRecorded($results), byCity: true)), 'ids' => null];
 	}
 
 	/**
-	 * Those the Place search finds for a text still being typed: the nearest first, then the country's, each with its city.
+	 * Those the Place search finds for a text still being typed, each with its city: the Comuna extent's first, then
+	 * those of a box a degree wider on each side, then the country's best, and last the Comuna's stops, car parks and paths.
+	 *
+	 * Only those every typed word fits ({@see OsmResult::fits()}), unless none does. A request that fails loses its own part alone.
 	 *
 	 * @return list<array<string, mixed>>
 	 * @throws ServerFaultException when it gives no usable answer, or there is none to ask
 	 */
 	public function searchPlaces(string $text, BoundingBox $onScreen): array {
-		$found = [];
-		foreach ([...$this->askPlaces($text, $this->nearest($onScreen)), ...$this->askPlaces($text, null)] as $feature) {
-			$result = OsmResult::read($feature);
-			if ($result !== null) {
-				// The country's answer repeats some of the nearest.
-				$found[$result->id] ??= $result;
-			}
+		$until = hrtime(true) / 1e9 + self::MAX_SECONDS_TYPING;
+		$box = $this->nearest($onScreen);
+		$wider = BoundingBox::fromBounds(
+			max(-90, $box->minLat() - 1),
+			max(-180, $box->minLon() - 1),
+			min(90, $box->maxLat() + 1),
+			min(180, $box->maxLon() + 1),
+		);
+		$ofComuna = $this->askPlaces($text, $box, $until);
+		$around = $this->askPlaces($text, $wider, $until);
+		$ofChile = $this->askPlaces($text, null, $until);
+		if ($ofComuna === null && $around === null && $ofChile === null) {
+			throw new ServerFaultException('unavailable');
+		}
+		// An answer repeats some of the one before: each is kept where it came first.
+		$near = ($ofComuna ?? []) + ($around ?? []);
+		$found = $near + ($ofChile ?? []);
+
+		$fits = static fn (OsmResult $result): bool => $result->fits($text);
+		$fitting = array_filter($found, $fits);
+		$results = $this->nearestFirst($fitting, $near);
+		if (count($results) < self::MAX_ROWS) {
+			$last = array_filter($this->askPlaces($text, $box, $until, last: true) ?? [], $fits);
+			$fitting += $last;
+			$results = OsmResult::joinStreets([...$results, ...$this->withoutRecorded($last)], byCity: true);
 		}
 
-		return $this->rowsByCity($found);
+		return $this->rowsByCity($fitting === [] ? $this->nearestFirst($found, $near) : $results);
+	}
+
+	/**
+	 * The results to list: those of $near, and up to MAX_FAR of the rest, for which room is kept.
+	 *
+	 * @param array<string, OsmResult> $results
+	 * @param array<string, OsmResult> $near by their ids
+	 * @return list<OsmResult>
+	 */
+	private function nearestFirst(array $results, array $near): array {
+		$results = OsmResult::joinStreets($this->withoutRecorded($results), byCity: true);
+		$isNear = static fn (OsmResult $result): bool => isset($near[$result->id]);
+		$far = array_slice(array_filter($results, static fn (OsmResult $result): bool => !$isNear($result)), 0, self::MAX_FAR);
+
+		return [...array_slice(array_filter($results, $isNear), 0, self::MAX_ROWS - count($far)), ...$far];
 	}
 
 	/** The box asked first: the Comuna extent, or the area on screen when there is none. */
@@ -122,14 +173,13 @@ class OsmSearchService {
 	/**
 	 * The rows of an area with several cities, where a name is another street in each: every row says its own.
 	 *
-	 * @param array<OsmResult> $results
+	 * @param list<OsmResult> $results
 	 * @return list<array<string, mixed>>
 	 */
 	private function rowsByCity(array $results): array {
-		$results = OsmResult::joinStreets($this->withoutRecorded($results), byCity: true);
 		$rows = $this->rows($results);
 		foreach ($rows as $index => $row) {
-			$rows[$index]['city'] = $results[$index]->city;
+			$rows[$index]['city'] = $results[$index]->shownCity();
 		}
 
 		return $rows;
@@ -159,6 +209,9 @@ class OsmSearchService {
 	 * @return array<OsmResult>
 	 */
 	private function withoutRecorded(array $results): array {
+		if ($results === []) {
+			return [];
+		}
 		$recorded = [];
 		foreach ($this->features->namesAndBoxes() as ['name' => $name, 'box' => $box]) {
 			$recorded[Text::fold($name)][] = $box;
@@ -223,30 +276,41 @@ class OsmSearchService {
 	 * One request to the Place search, for Chile alone.
 	 *
 	 * @param ?BoundingBox $box null for the whole country
-	 * @return array<mixed> the answer's features
-	 * @throws ServerFaultException
+	 * @param float $until when the text's time ends
+	 * @param bool $last asks for what LISTED_LAST names and nothing else, which is left out otherwise
+	 * @return ?array<string, OsmResult> by their ids; null when it gives no usable answer
 	 */
-	private function askPlaces(string $text, ?BoundingBox $box): array {
+	private function askPlaces(string $text, ?BoundingBox $box, float $until, bool $last = false): ?array {
 		try {
-			return $this->features(OsmSearchAddress::check($this->address->ofPlaces()) . '/api', [
-				'query' => [
+			$seconds = min(self::MAX_SECONDS_PLACES, $until - hrtime(true) / 1e9);
+			if ($seconds < 0.001) {
+				// The HTTP client counts whole milliseconds and takes 0 for no limit.
+				throw new UnexpectedValueException();
+			}
+			$features = $this->features(OsmSearchAddress::check($this->address->ofPlaces()) . '/api', [
+				// Written out, because Photon takes `exclude` repeated and the values of `include` in one.
+				'query' => http_build_query([
 					'q' => $text,
 					'countrycode' => 'CL',
 					'lang' => 'es',
 					// The whole line of a street.
 					'geometry' => 'true',
-				] + ($box === null ? ['limit' => self::MAX_ROWS] : [
-					// Room for a street's pieces, and for the places the Registry holds.
-					'limit' => 2 * self::MAX_ROWS,
+					// In a box, room for a street's pieces, and for the places the Registry holds.
+					'limit' => $box === null || $last ? self::MAX_ROWS : 2 * self::MAX_ROWS,
+				] + ($box === null ? [] : [
 					'bbox' => implode(',', [$box->minLon(), $box->minLat(), $box->maxLon(), $box->maxLat()]),
-				]),
-				'timeout' => self::MAX_SECONDS_TYPING,
+				])) . ($last ? '&include=' . implode(',', self::LISTED_LAST) : '&exclude=' . implode('&exclude=', self::LISTED_LAST)),
+				'timeout' => $seconds,
 				// It is on the suite's own network. Only this request may reach one.
 				'nextcloud' => ['allow_local_address' => true],
 			]);
+			$results = array_filter(array_map(OsmResult::read(...), $features));
+
+			return array_column($results, null, 'id');
 		} catch (Throwable $e) {
 			$this->logFailure('A Place search', $e);
-			throw new ServerFaultException('unavailable');
+
+			return null;
 		}
 	}
 

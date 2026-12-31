@@ -1,6 +1,7 @@
 SPDX-FileCopyrightText: OpenStreetMap contributors, https://www.openstreetmap.org/copyright
 SPDX-License-Identifier: ODbL-1.0
 
-Eight answers of Photon 1.3.0 holding all of Chile, saved on 2026-12-31 from OpenStreetMap's data of
-2026-12-27: what it gives for four texts in Valdivia's Comuna extent and in the whole country. No test
-asks a real Place search.
+What Photon 1.3.0 holding all of Chile gave for nine texts, saved on 2026-12-31 from OpenStreetMap's data of
+2026-12-27: in Valdivia's Comuna extent, in a box a degree wider on each side and in the whole country, with no
+stops, car parks, access roads or paths, and those alone in the Comuna extent (`last`). No test asks a real
+Place search.

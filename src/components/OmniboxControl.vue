@@ -96,30 +96,25 @@
 			</div>
 
 			<div
-				v-for="group in osmGroups"
-				ref="osmGroups"
-				:key="group.name"
+				v-if="canAskOsm"
+				ref="osmGroup"
 				role="group"
-				:aria-label="group.name"
+				aria-label="OpenStreetMap"
 				class="territorio-omnibox__osm">
-				<div v-if="group.answer !== null" class="territorio-omnibox__heading">
+				<div v-if="osm !== null || osmRows.length > 0" class="territorio-omnibox__heading">
 					<a
-						v-if="group.answer !== osmRegion"
 						href="https://www.openstreetmap.org/copyright"
 						target="_blank"
 						rel="noopener noreferrer">© OpenStreetMap</a>
-					<template v-else>
-						{{ group.name }}
-					</template>
 				</div>
 				<div
-					v-for="(result, index) in group.answer?.rows"
-					:id="`${listId}-option-${group.first + index}`"
+					v-for="(result, index) in osmRows"
+					:id="`${listId}-option-${results.length + index}`"
 					:key="index"
 					role="option"
 					class="territorio-omnibox__item"
-					:class="{ 'territorio-omnibox__item--highlighted': activeIndex === group.first + index }"
-					:aria-selected="activeIndex === group.first + index ? 'true' : 'false'"
+					:class="{ 'territorio-omnibox__item--highlighted': activeIndex === results.length + index }"
+					:aria-selected="activeIndex === results.length + index ? 'true' : 'false'"
 					@click="chooseOsm(result)">
 					<div class="territorio-omnibox__item-icon" aria-hidden="true">
 						<NcIconSvgWrapper :path="result.street ? mdiRoadVariant : mdiMapMarkerOutline" />
@@ -135,14 +130,14 @@
 					</div>
 				</div>
 				<div role="status">
-					<Spinner v-if="group.answer?.state === 'waiting'" label="Buscando en OpenStreetMap…" />
-					<div v-else-if="group.answer?.state === 'failed'" class="territorio-omnibox__empty">
+					<Spinner v-if="osm?.state === 'waiting'" label="Buscando en OpenStreetMap…" />
+					<div v-else-if="osm?.state === 'failed'" class="territorio-omnibox__empty">
 						OpenStreetMap no respondió.
-						<NcButton variant="tertiary" @click="askOsm(group.ask)">
+						<NcButton variant="tertiary" @click="askOsm">
 							Reintentar
 						</NcButton>
 					</div>
-					<div v-else-if="group.answer?.rows.length === 0" class="territorio-omnibox__empty">
+					<div v-else-if="osm?.rows.length === 0" class="territorio-omnibox__empty">
 						Sin resultados.
 					</div>
 				</div>
@@ -153,7 +148,7 @@
 					class="territorio-omnibox__ask"
 					:class="{ 'territorio-omnibox__item--highlighted': activeIndex === optionCount - 1 }"
 					:aria-selected="activeIndex === optionCount - 1 ? 'true' : 'false'"
-					@click="askOsm('searchOsm')">
+					@click="askOsm">
 					<NcIconSvgWrapper :path="mdiMagnify" />
 					<span class="territorio-omnibox__ask-text">Buscar «{{ query.trim() }}» en OpenStreetMap</span>
 				</div>
@@ -208,12 +203,6 @@ export default {
 			default: null,
 		},
 
-		/** The same for the rest of the region; null until asked, which is after `osm` is answered. */
-		osmRegion: {
-			type: Object,
-			default: null,
-		},
-
 		/** Whether OpenStreetMap can be asked at all: no row of its own while the search is off. */
 		canAskOsm: {
 			type: Boolean,
@@ -221,7 +210,7 @@ export default {
 		},
 	},
 
-	emits: ['update:modelValue', 'selectAsset', 'searchOsm', 'searchOsmRegion', 'selectOsm', 'clear'],
+	emits: ['update:modelValue', 'selectAsset', 'searchOsm', 'selectOsm', 'clear'],
 
 	setup() {
 		return { mdiClose, mdiMagnify, mdiMapMarker, mdiMapMarkerOutline, mdiRoadVariant }
@@ -280,22 +269,9 @@ export default {
 			return this.results.length + this.osmRows.length + (this.canAskOsm && this.osm === null ? 1 : 0)
 		},
 
-		/** OpenStreetMap's groups: what each asked and with which event, and its `first` row among all the options. None while the search is off. */
-		osmGroups() {
-			if (!this.canAskOsm) {
-				return []
-			}
-			const first = this.results.length
-			const typed = this.places.length === 0 ? null : { state: 'answered', rows: this.places }
-			const comuna = { name: 'OpenStreetMap', answer: this.osm ?? typed, ask: 'searchOsm', first }
-			return this.osmRegion === null
-				? [comuna]
-				: [comuna, { name: 'Resto de la región', answer: this.osmRegion, ask: 'searchOsmRegion', first: first + this.osm.rows.length }]
-		},
-
-		/** The rows of both groups, in the order the arrows go through them. */
+		/** The rows under «© OpenStreetMap»: its own answer's once asked, those found while typing before. */
 		osmRows() {
-			return this.osmGroups.flatMap((group) => group.answer?.rows ?? [])
+			return this.osm?.rows ?? this.places
 		},
 
 		/**
@@ -338,15 +314,7 @@ export default {
 		async osm(osm) {
 			if (osm !== null) {
 				await this.$nextTick()
-				this.$refs.osmGroups?.[0]?.scrollIntoView({ block: 'nearest' })
-			}
-		},
-
-		// So does the region's, unless it would push away rows of the Comuna someone is reading.
-		async osmRegion(osmRegion) {
-			if (osmRegion !== null && this.osm.rows.length === 0) {
-				await this.$nextTick()
-				this.$refs.osmGroups?.at(-1)?.scrollIntoView({ block: 'nearest' })
+				this.$refs.osmGroup?.scrollIntoView({ block: 'nearest' })
 			}
 		},
 	},
@@ -401,7 +369,7 @@ export default {
 			if (osmIndex < 0) {
 				this.chooseResult(this.results[index])
 			} else if (this.activeIndex >= 0 && osmIndex === this.osmRows.length) {
-				this.askOsm('searchOsm')
+				this.askOsm()
 			} else if (this.pending) {
 				this.activeIndex = -1
 				this.enterWaits = true
@@ -410,13 +378,12 @@ export default {
 			}
 		},
 
-		/** @param {string} event 'searchOsm' or, for the region alone, 'searchOsmRegion' */
-		askOsm(event) {
+		askOsm() {
 			this.activeIndex = -1
 			this.enterWaits = false
 			// «Reintentar» leaves with the failure it stands beside, and would take the focus with it.
 			this.$refs.inputRef.focus()
-			this.$emit(event)
+			this.$emit('searchOsm')
 		},
 
 		chooseOsm(result) {

@@ -13248,6 +13248,13 @@ def _osm_titles(group):
     return group.locator(".territorio-omnibox__item-title").all_inner_texts()
 
 
+def _osm_lists(page, titles, when, failures):
+    """Wait until the rows under «© OpenStreetMap» are titled `titles`."""
+    osm = page.locator(".territorio-omnibox__osm")
+    if not settles(page, lambda: _osm_titles(osm) == titles, timeout=5_000):
+        failures.append(f"{when} listed {_osm_titles(osm)}, not {titles}")
+
+
 def _subcategory_ids(page):
     """Each Subcategory's id, by its Category's slug and its own."""
     return {
@@ -13268,6 +13275,7 @@ def _osm_rows(page):
             "street": False,
             "name": name,
             "address": address,
+            "city": "Valdivia",
             "subcategoryId": subcategory,
             "lat": lat,
             "lon": lon,
@@ -13281,6 +13289,7 @@ def _osm_rows(page):
             "street": True,
             "name": "Avenida Ramón Picarte",
             "address": "",
+            "city": "Valdivia",
             "subcategoryId": None,
             "lat": -39.836756,
             "lon": -73.2115971,
@@ -13357,7 +13366,11 @@ def openstreetmap_is_asked_only_when_told(page, errors, failures):
         ]:
             failures.append(f"the search sent {asked[0].request.post_data}")
         kinds = osm.locator(".territorio-omnibox__item-subtitle").all_inner_texts()
-        if kinds != ["Farmacia · Chacabuco 445", "Calle", "Otro"]:
+        if kinds != [
+            "Farmacia · Chacabuco 445, Valdivia",
+            "Calle · Valdivia",
+            "Otro · Valdivia",
+        ]:
             failures.append(f"the answer's rows are described as {kinds}")
         credit = osm.get_by_role("link", name="© OpenStreetMap", exact=True)
         if credit.get_attribute("href") != "https://www.openstreetmap.org/copyright":
@@ -13396,7 +13409,7 @@ def openstreetmap_is_asked_only_when_told(page, errors, failures):
         said = card.inner_text().split("\n")
         if [line for line in said if line.strip()] != [
             "Farmacia Popular",
-            "Farmacia · Chacabuco 445",
+            "Farmacia · Chacabuco 445, Valdivia",
             "Agregar al mapa",
         ]:
             failures.append(f"the place's card says {said}")
@@ -13856,16 +13869,15 @@ def the_search_in_openstreetmap_can_be_switched_off(page, errors, failures):
     box.fill("")
 
 
-def the_rest_of_the_region_follows_a_short_answer(page, errors, failures):
-    """#481: with fewer than ten results in the Comuna the app asks once more, for the region,
-    leaving out what it has, and lists the answer last, with each city. While it waits and when
-    it alone fails, the Comuna's rows stay and open. Its «Reintentar» asks for the region alone.
-    With none in the Comuna, its answer comes into view; with some, they stay in view.
-    A place of its answer is added like any other, and both answers go.
-    Another text drops an answer still on its way, and ten results in the Comuna ask no more."""
+def openstreetmap_answers_in_one_list(page, errors, failures):
+    """#508: one click asks once, and the rows of the Comuna and of the rest of Chile are one list
+    under «© OpenStreetMap», each with its city. When only the rest of Chile failed, the rows found
+    stay and open beside the failure, and «Reintentar» asks for everything again. A place of
+    another city is added with its address alone, and the answer goes. Another text drops an
+    answer still on its way."""
     typed = f"Rediseño {REDESIGN}"
-    rows, ids = _osm_rows(page), ["N4585585509", "W718220078", "W491983016"]
-    # One of the answer saved for Valdivia's region (© OpenStreetMap contributors, ODbL).
+    rows = _osm_rows(page)
+    # One of the results saved for all of Chile (© OpenStreetMap contributors, ODbL).
     hospital = {
         **rows[0],
         "subcategoryId": _subcategory_ids(page)["salud", "establecimiento"],
@@ -13878,175 +13890,75 @@ def the_rest_of_the_region_follows_a_short_answer(page, errors, failures):
     asked = []
     page.route(OSM_SEARCH_URL, lambda route: asked.append(route))
     box = page.locator(SEARCH)
-    groups = page.locator('.territorio-omnibox__dropdown [role="group"]')
-    comuna = page.get_by_role("group", name="OpenStreetMap", exact=True)
-    region = page.get_by_role("group", name="Resto de la región", exact=True)
+    osm = page.locator(".territorio-omnibox__osm")
+    failed = osm.get_by_text("OpenStreetMap no respondió.")
     card = page.locator(".territorio-found-card")
 
     def asks(count):
-        return settles(page, lambda: len(asked) == count, timeout=5_000)
+        if settles(page, lambda: len(asked) == count, timeout=5_000):
+            return True
+        failures.append(f"{len(asked)} searches were sent, not {count} (#508)")
+        return False
 
     try:
         _ask_openstreetmap(page, typed)
         if not asks(1):
-            failures.append(f"the last row sent {len(asked)} searches, not one")
             return
-        asked[0].fulfill(json={"rows": rows, "ids": ids})
-        if not asks(2):
-            failures.append("three results in the Comuna asked nothing of the region")
-            return
-        sent = asked[1].request.post_data_json
-        if [sent.get(key) for key in ("text", "reach", "exclude")] != [
-            typed,
-            "region",
-            ids,
-        ]:
-            failures.append(f"the region was asked with {sent}")
-        spinner = region.get_by_role(
-            "img", name="Buscando en OpenStreetMap…", exact=True
-        )
-        if not settles(page, spinner.is_visible, timeout=5_000):
-            failures.append("the region's group showed no spinner while it waited")
-        if _osm_titles(comuna) != OSM_TITLES:
-            failures.append(
-                f"while the region was asked the Comuna's rows were {_osm_titles(comuna)}"
-            )
-
-        # Only the region fails: the Comuna's rows stay, and one opens.
-        with expected_console_errors(errors, 500):
-            asked[1].fulfill(
-                status=500, json={"message": "OpenStreetMap no respondió."}
-            )
-            failed = region.get_by_text("OpenStreetMap no respondió.")
-            if not settles(page, failed.is_visible, timeout=5_000):
-                failures.append("the region's failure did not say so in its group")
-        page.screenshot(path=str(SHOTS / "osm-region-failed.png"), full_page=False)
-        if _osm_titles(comuna) != OSM_TITLES:
-            failures.append(
-                f"the region's failure left the Comuna's rows as {_osm_titles(comuna)}"
-            )
-        comuna.get_by_role("option", name="Farmacia Popular").click()
+        asked[0].fulfill(json={"rows": rows, "failed": True})
+        _osm_lists(page, OSM_TITLES, "the answer with a failure", failures)
+        if not failed.is_visible():
+            failures.append("a failure of the rest of Chile did not say so (#508)")
+        page.screenshot(path=str(SHOTS / "osm-chile-failed.png"), full_page=False)
+        osm.get_by_role("option", name="Farmacia Popular").click()
         if not settles(page, card.is_visible, timeout=5_000):
-            failures.append("after the region failed, a row of the Comuna did not open")
+            failures.append("a row beside the failure did not open (#508)")
 
-        # The arrow opens the list again; «Reintentar» asks for the region alone.
+        # The arrow opens the list again.
         box.press("ArrowDown")
-        region.get_by_role("button", name="Reintentar", exact=True).click()
-        if not asks(3):
-            failures.append("the region's «Reintentar» asked nothing")
+        osm.get_by_role("button", name="Reintentar", exact=True).click()
+        if not asks(2):
             return
-        asked[2].fulfill(json={"rows": [hospital], "ids": None})
-        if not settles(
-            page, lambda: _osm_titles(region) == [hospital["name"]], timeout=5_000
-        ):
-            failures.append(f"the region's answer listed {_osm_titles(region)}")
-            return
-        named = groups.evaluate_all(
-            "(all) => all.map((group) => group.getAttribute('aria-label'))"
-        )
-        if named != ["En tu mapa", "OpenStreetMap", "Resto de la región"]:
-            failures.append(f"the search box's groups are {named}")
-        if _osm_titles(comuna) != OSM_TITLES:
-            failures.append(
-                f"the region's answer left the Comuna's rows as {_osm_titles(comuna)}"
-            )
-        if not region.get_by_text("Resto de la región", exact=True).is_visible():
-            failures.append("the region's rows have no heading")
-        page.screenshot(path=str(SHOTS / "osm-region.png"), full_page=False)
+        asked[1].fulfill(json={"rows": [*rows, hospital], "failed": False})
+        _osm_lists(page, [*OSM_TITLES, hospital["name"]], "«Reintentar»", failures)
+        if failed.count():
+            failures.append("a whole answer still says it failed (#508)")
+        headings = page.locator(".territorio-omnibox__heading").all_inner_texts()
+        if headings != ["En tu mapa", "© OpenStreetMap"]:
+            failures.append(f"the search box's headings are {headings} (#508)")
+        page.screenshot(path=str(SHOTS / "osm-chile.png"), full_page=False)
 
-        # Up from no row goes to the last one: the region's.
+        # Up from no row goes to the last one.
         box.press("ArrowUp")
         box.press("Enter")
         said = "Establecimiento de salud · Gabriela Mistral 715, Paillaco"
         if not settles(page, card.get_by_text(said).is_visible, timeout=5_000):
-            failures.append(
-                f"the region's row, chosen with the keyboard, did not open {said!r}"
-            )
-
-        # Added to the map, its address goes without the city, and both answers are dropped.
+            failures.append(f"the last row did not open {said!r} (#508)")
+            return
         card.get_by_role("button", name="Agregar al mapa", exact=True).click()
         address = form_field(page, "Dirección").input_value()
         if address != hospital["address"]:
-            failures.append(f"the region's place is added with the address {address!r}")
-        save(page, failures, "the region's place")
+            failures.append(f"a place is added with the address {address!r} (#508)")
+        save(page, failures, "a place of another city")
         box.focus()
-        ask = comuna.get_by_role("option", name=f"Buscar «{typed}» en OpenStreetMap")
-        if not settles(page, ask.is_visible, timeout=5_000) or region.count():
-            failures.append("adding the region's place left the answers listed")
+        ask = osm.get_by_role("option", name=f"Buscar «{typed}» en OpenStreetMap")
+        if not settles(page, ask.is_visible, timeout=5_000) or _osm_titles(osm):
+            failures.append("adding a place left the answer listed (#508)")
         dismiss(page)
 
-        # With none in the Comuna, the region's answer comes into view.
+        # An answer on its way when the text changes is dropped: the last row is back.
         _ask_openstreetmap(page, typed)
-        if not asks(4):
-            failures.append("a second text asked nothing")
-            return
-        asked[3].fulfill(json={"rows": [], "ids": []})
-        if not asks(5):
-            failures.append("no result in the Comuna asked nothing of the region")
-            return
-        three = [{**hospital, "name": f"Hospital {n}"} for n in range(3)]
-        asked[4].fulfill(json={"rows": three, "ids": None})
-        last = region.get_by_role("option", name="Hospital 2")
-        if not settles(
-            page,
-            lambda: last.is_visible() and last.evaluate(OMNIBOX_IN_VIEW),
-            timeout=5_000,
-        ):
-            failures.append("the region's answer to an empty Comuna is out of view")
-
-        # With nine there, it leaves them where they are.
-        _ask_openstreetmap(page, typed)
-        if not asks(6):
-            failures.append("a search after the region's answer asked nothing")
-            return
-        nine = [{**rows[0], "name": f"Farmacia {n}"} for n in range(9)]
-        asked[5].fulfill(json={"rows": nine, "ids": ids})
-        if not asks(7):
-            failures.append("nine results in the Comuna asked nothing of the region")
-            return
-        asked[6].fulfill(json={"rows": three, "ids": None})
-        if not settles(page, lambda: len(_osm_titles(region)) == 3, timeout=5_000):
-            failures.append(f"beside nine, the region listed {_osm_titles(region)}")
-        first = comuna.get_by_role("option", name="Farmacia 0")
-        if not first.evaluate(OMNIBOX_IN_VIEW):
-            failures.append("the region's answer pushed the Comuna's rows out of view")
-
-        # An answer on its way when the text changes is dropped.
-        _ask_openstreetmap(page, typed)
-        if not asks(8):
-            failures.append("a third text asked nothing")
-            return
-        asked[7].fulfill(json={"rows": rows, "ids": ids})
-        if not asks(9):
-            failures.append("a third text asked nothing of the region")
+        if not asks(3):
             return
         box.fill(f"{typed} ")
         with page.expect_response(OSM_SEARCH_URL):
-            asked[8].fulfill(json={"rows": [hospital], "ids": None})
-
-        # Ten results ask no more: the next search is the Comuna's.
+            asked[2].fulfill(json={"rows": rows, "failed": False})
         ask.click()
-        if not asks(10):
-            failures.append("a fourth text asked nothing")
+        if not asks(4):
             return
-        ten = [{**rows[0], "name": f"Farmacia {n}"} for n in range(10)]
-        asked[9].fulfill(json={"rows": ten, "ids": ids})
-        if not settles(page, lambda: len(_osm_titles(comuna)) == 10, timeout=5_000):
-            failures.append(f"ten results in the Comuna listed {_osm_titles(comuna)}")
-        if region.count():
-            failures.append(
-                f"ten results in the Comuna show the region's group: {_osm_titles(region)}"
-            )
-        _ask_openstreetmap(page, typed)
-        if not asks(11):
-            failures.append(
-                f"a search after ten results left {len(asked)} searches, not 11"
-            )
-            return
-        asked[10].fulfill(json={"rows": ten, "ids": None})
-        reaches = [route.request.post_data_json.get("reach") for route in asked]
-        if reaches != [None, "region", "region", *[None, "region"] * 3, None, None]:
-            failures.append(f"the searches reached {reaches}")
+        if _osm_titles(osm):
+            failures.append("the answer to an earlier text was listed (#508)")
+        asked[3].fulfill(json={"rows": [hospital], "failed": False})
+        _osm_lists(page, [hospital["name"]], "the next text", failures)
     finally:
         page.unroute(OSM_SEARCH_URL)
         box.fill("")
@@ -14277,14 +14189,13 @@ def streets_and_places_are_found_while_typing(browser, failures):
         return None
 
     def lists(titles, when):
-        if not settles(page, lambda: _osm_titles(osm) == titles, timeout=5_000):
-            failures.append(f"{when} listed {_osm_titles(osm)}, not {titles} (#505)")
+        _osm_lists(page, titles, when, failures)
 
     try:
         if not _open_map_with_place_search(page, "http://places.invalid:2322/"):
             failures.append("the map does not say there is a Place search (#505)")
             return
-        rows = [{**row, "city": "Valdivia"} for row in _osm_rows(page)]
+        rows = _osm_rows(page)
         rows[0]["name"] = found
         titles = [rows[0]["name"], *OSM_TITLES[1:]]
 
@@ -16599,7 +16510,7 @@ def main():
         run(a_found_place_is_added_with_its_form_filled_in, page, failures)
         run(a_street_is_marked_until_the_next_thing_is_shown, page, failures)
         run(the_search_in_openstreetmap_can_be_switched_off, page, errors, failures)
-        run(the_rest_of_the_region_follows_a_short_answer, page, errors, failures)
+        run(openstreetmap_answers_in_one_list, page, errors, failures)
         streets_and_places_are_found_while_typing(browser, failures)
         run(the_map_controls_wear_the_theme, page, failures)
         run(the_panels_and_views_wear_the_theme, page, errors, failures)

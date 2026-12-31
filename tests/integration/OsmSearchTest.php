@@ -56,8 +56,8 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 	/** @var list<array{string, array<string, mixed>}> what the app asked the HTTP client for */
 	private array $asked = [];
-	/** When it last did, right after the turn. */
-	private ?int $started = null;
+	/** @var list<int> when it did, each right after its turn */
+	private array $started = [];
 
 	/** @var ?resource the stand-in's process, while a test runs one */
 	private $standIn = null;
@@ -105,93 +105,78 @@ final class OsmSearchTest extends IntegrationTestCase {
 	}
 
 	/** @dataProvider boxes */
-	public function testTheRequestCarriesTheSpecsParametersAndNoOthers(?string $cut, string $viewbox): void {
+	public function testTheTwoRequestsCarryTheSpecsParametersAndNoOthers(?string $cut, string $viewbox): void {
 		if ($cut !== null) {
 			Server::get(ComunaConfig::class)->set(Comuna::of($cut, 'Valdivia'));
 		}
 
 		$this->search('  farmacia ', self::answer([]));
 
-		self::assertCount(1, $this->asked);
-		self::assertSame('https://nominatim.invalid/search', $this->asked[0][0]);
-		self::assertSame([
+		$chile = [
 			'q' => 'farmacia',
 			'format' => 'geocodejson',
 			'addressdetails' => 1,
 			'polygon_geojson' => 1,
 			'countrycodes' => 'cl',
 			'accept-language' => 'es',
-			'viewbox' => $viewbox,
-			'bounded' => 1,
 			'limit' => 40,
-		], $this->asked[0][1]['query']);
+		];
+		self::assertSame(array_fill(0, 2, 'https://nominatim.invalid/search'), array_column($this->asked, 0));
+		self::assertSame([$chile + ['viewbox' => $viewbox, 'bounded' => 1], $chile], array_column(array_column($this->asked, 1), 'query'));
 	}
 
-	/** @return array<string, array{string, string}> */
-	public static function regions(): array {
+	/** @return array<string, array{?string, list<array<string, mixed>>, int}> the Comuna, what is found in it or on screen, and how many requests leave */
+	public static function fewAndMany(): array {
 		return [
-			// Los Ríos: Corral's west, Río Bueno's south, Panguipulli's east and Mariquina's north.
-			'the twelve Comunas of Los Ríos' => ['14101', '-73.726,-40.681,-71.592,-39.287'],
-			// Isla de Pascua's west and north, Santo Domingo's south, Los Andes's east.
-			'Valparaíso, as far as Isla de Pascua' => ['05101', '-109.45,-33.957,-69.989,-27.054'],
+			'ten rows in the Comuna' => ['14101', self::places(10), 1],
+			'nine rows in the Comuna' => ['14101', self::places(9), 2],
+			'eighteen results that are two streets of the Comuna' => ['14101', self::picarte(), 2],
+			'ten rows on screen, with no Comuna' => [null, self::places(10), 1],
+			'nine rows on screen, with no Comuna' => [null, self::places(9), 2],
 		];
 	}
 
-	/** @dataProvider regions */
-	public function testTheRegionIsAskedInItsOwnBoxWithoutWhatTheComunaGave(string $cut, string $viewbox): void {
-		Server::get(ComunaConfig::class)->set(Comuna::of($cut));
+	/** @dataProvider fewAndMany */
+	public function testAllOfChileIsAskedWhenFewerThanTenRowsAreFoundNearby(?string $cut, array $found, int $requests): void {
+		if ($cut !== null) {
+			Server::get(ComunaConfig::class)->set(Comuna::of($cut));
+		}
 
-		$ids = $this->search('hospital', self::answer())->getData()['ids'];
-		self::assertSame(['N4585585509', 'W480861539', 'W718220078', 'W491983016'], $ids);
-		$this->ask('hospital', $this->clients(self::answer([])), body: ['reach' => 'region', 'exclude' => $ids]);
+		$this->search('farmacia', self::answer($found));
 
-		[$comuna, $region] = array_column(array_column($this->asked, 1), 'query');
-		self::assertSame($viewbox, $region['viewbox']);
-		self::assertSame('N4585585509,W480861539,W718220078,W491983016', $region['exclude_place_ids']);
-		self::assertSame(array_diff_key($comuna, ['viewbox' => 1]), array_diff_key($region, ['viewbox' => 1, 'exclude_place_ids' => 1]));
+		self::assertCount($requests, $this->asked);
 	}
 
-	/** Nothing to leave out: the request says nothing about it. */
-	public function testARegionAskedAfterAnEmptyComunaLeavesNothingOut(): void {
+	/** One of Valdivia's comes in both answers. In Santiago a row says the comuna, and so does one that comes with no city. */
+	public function testTheComunasRowsComeFirstAndThenTheRestOfChilesEachOnceAndWithItsCity(): void {
 		Server::get(ComunaConfig::class)->set(Comuna::of('14101'));
+		$saved = json_decode((string)file_get_contents(__DIR__ . '/../fixtures/osm-hospital.json'), true);
 
-		self::assertSame([], $this->search('hospital', self::answer([]))->getData()['ids']);
-		$this->ask('hospital', $this->clients(self::answer([])), body: ['reach' => 'region', 'exclude' => []]);
+		$answer = $this->ask('hospital', $this->clients(json_encode($saved['comuna']), json_encode($saved['chile'])))->getData();
 
-		self::assertArrayNotHasKey('exclude_place_ids', $this->asked[1][1]['query']);
-	}
-
-	/** Those past the cut to ten too: the region's answer would otherwise repeat them. */
-	public function testTheComunasAnswerCarriesTheIdOfEverythingTheServiceReturned(): void {
-		Server::get(ComunaConfig::class)->set(Comuna::of('14101'));
-		$places = array_map(static fn (int $n): array => self::saying(['osm_type' => 'relation', 'osm_id' => $n]), range(1, 12));
-
-		$answer = $this->search('farmacia', self::answer($places))->getData();
-
-		self::assertCount(10, $answer['rows']);
-		self::assertSame(array_map(static fn (int $n): string => "R$n", range(1, 12)), $answer['ids']);
-	}
-
-	/** La Serena and Santiago are inside the box that reaches Isla de Pascua, and in no Comuna extent of the region. */
-	public function testARegionResultOutsideEveryComunaExtentIsDroppedAndTheRestSayTheirCity(): void {
-		Server::get(ComunaConfig::class)->set(Comuna::of('05101'));
-		$saved = (string)file_get_contents(__DIR__ . '/../fixtures/osm-valparaiso.json');
-
-		$rows = $this->ask('hospital', $this->clients($saved), body: ['reach' => 'region'])->getData()['rows'];
-
+		self::assertFalse($answer['failed']);
 		self::assertSame([
-			['Hospital Carlos Van Buren', 'San Ignacio 725', 'Valparaíso'],
-			['Hospital', '', 'Cabildo'],
-		], array_map(static fn (array $row): array => [$row['name'], $row['address'], $row['city']], $rows));
+			['Hospital Regional de Valdivia', 'Valdivia'],
+			['Clínica Alemana Valdivia', 'Valdivia'],
+			['SurMédica', 'Valdivia'],
+			['Hospital Militar de Santiago', 'La Reina'],
+			['Hospital Base San Jose de Osorno', 'Osorno'],
+			['Hospital San Borja Arriarán', 'Santiago'],
+			['Hospital Carlos Van Buren', 'Valparaíso'],
+			['Hospital de Paillaco', 'Paillaco'],
+			['Hospital', 'San Bernardo'],
+			['Hospital', 'Paine'],
+		], self::namesAndCities($answer['rows']));
+		self::assertSame('W128031984,W832118050,W822509761', $this->asked[1][1]['query']['exclude_place_ids']);
 	}
 
-	public function testWithNoComunaThereIsNoRegionToAsk(): void {
-		self::assertNull($this->search('hospital', self::answer())->getData()['ids']);
+	/** The rows of the Comuna are not lost with it. */
+	public function testWhenAllOfChileAloneFailsTheComunasRowsStayAndTheAnswerSaysSo(): void {
+		$answer = $this->ask('farmacia', $this->clients(self::answer(), 'no JSON'));
 
-		$region = $this->ask('hospital', $this->clients(self::answer()), body: ['reach' => 'region']);
-
-		self::assertSame([], $region->getData()['rows']);
-		self::assertCount(1, $this->asked);
+		self::assertSame(Http::STATUS_OK, $answer->getStatus());
+		self::assertTrue($answer->getData()['failed']);
+		self::assertCount(4, $answer->getData()['rows']);
 	}
 
 	/** Read from the service's side: the request names the app, and nothing of the centre. */
@@ -217,6 +202,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 				'street' => false,
 				'name' => 'Farmacia Popular',
 				'address' => 'Chacabuco 445',
+				'city' => 'Valdivia',
 				'subcategoryId' => $this->subcategoryIdBySlug('farmacia'),
 				'lat' => -39.8128443,
 				'lon' => -73.2469367,
@@ -228,6 +214,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 				'street' => false,
 				'name' => 'FARMACIA',
 				'address' => 'Arturo Prat',
+				'city' => 'Máfil',
 				'subcategoryId' => $this->unclassifiedId(),
 				'lat' => -39.66491615,
 				'lon' => -72.95080795,
@@ -238,6 +225,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 				'street' => true,
 				'name' => 'Avenida Ramón Picarte',
 				'address' => '',
+				'city' => 'Valdivia',
 				'subcategoryId' => null,
 				'lat' => -39.83675600,
 				'lon' => -73.2115971,
@@ -259,6 +247,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 				'street' => false,
 				'name' => '',
 				'address' => 'General Lagos 1107',
+				'city' => 'Valdivia',
 				'subcategoryId' => $this->unclassifiedId(),
 				'lat' => -39.8209719,
 				'lon' => -73.2494498,
@@ -280,7 +269,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 	}
 
 	/** Neither case nor accents tell two streets apart, and a place is no piece of the street it is called after. */
-	public function testOnlyStreetsAreJoinedAndByTheirNameAlone(): void {
+	public function testOnlyStreetsAreJoinedAndWhateverTheirCaseAndAccents(): void {
 		[$street, $piece, $other] = self::picarte();
 		$piece['properties']['geocoding']['name'] = 'AVENIDA RAMON PICARTE';
 		$other['properties']['geocoding']['name'] = 'Arturo Prat';
@@ -297,25 +286,39 @@ final class OsmSearchTest extends IntegrationTestCase {
 		self::assertSame([2, 0, 2], array_map(count(...), array_column($rows, 'line')));
 	}
 
-	/** A name is another street in each city of the region: pieces are joined within one, and each row keeps its own city. */
-	public function testInTheRegionAStreetIsJoinedWithinItsCityAlone(): void {
-		Server::get(ComunaConfig::class)->set(Comuna::of('14101'));
-		$piece = static fn (string $name, string $city, array $line): array => ['geometry' => ['type' => 'LineString', 'coordinates' => $line]]
-			+ self::saying(['type' => 'street', 'name' => $name, 'city' => $city]);
+	/** @return array<string, array{bool}> */
+	public static function searches(): array {
+		return ['when a person asks' => [false], 'while typing' => [true]];
+	}
+
+	/**
+	 * A name is another street in each city, and in each comuna of Santiago, whose city is «Santiago» for all.
+	 *
+	 * @dataProvider searches
+	 */
+	public function testAStreetIsJoinedWithinTheCityItsRowSays(bool $typing): void {
+		$this->placesAt(self::PLACES);
+		$piece = static function (int $id, string $name, array $where, array $line) use ($typing): array {
+			$said = ['osm_type' => $typing ? 'W' : 'way', 'osm_id' => $id, 'osm_key' => 'highway', 'osm_value' => 'residential', 'type' => 'street', 'name' => $name] + $where;
+
+			return ['properties' => $typing ? $said : ['geocoding' => $said], 'geometry' => ['type' => 'LineString', 'coordinates' => $line]];
+		};
 		$pieces = [
-			$piece('Arturo Prat', 'Paillaco', [[-72.875, -40.072], [-72.873, -40.071]]),
-			$piece('Arturo Prat', 'La Unión', [[-73.084, -40.294], [-73.082, -40.293]]),
-			$piece('ARTURO PRAT', 'PAILLACO', [[-72.873, -40.071], [-72.870, -40.069]]),
-			$piece('Arturo Prat', 'La Union', [[-73.082, -40.293], [-73.080, -40.291]]),
-			self::saying(['name' => 'Farmacia Prat', 'city' => 'Valdivia']),
+			$piece(1, 'Arturo Prat', ['district' => 'La Florida', 'city' => 'Santiago'], [[-70.598, -33.522], [-70.596, -33.521]]),
+			$piece(2, 'Arturo Prat', ['district' => 'San Miguel', 'city' => 'Santiago'], [[-70.652, -33.496], [-70.651, -33.495]]),
+			$piece(3, 'ARTURO PRAT', ['district' => 'LA FLORIDA', 'city' => 'Santiago'], [[-70.596, -33.521], [-70.593, -33.519]]),
+			$piece(4, 'Arturo Prat', ['district' => 'Centro', 'city' => 'La Unión'], [[-73.084, -40.294], [-73.082, -40.293]]),
+			$piece(5, 'Arturo Prat', ['district' => 'Villa Prat', 'city' => 'La Union'], [[-73.082, -40.293], [-73.080, -40.291]]),
 		];
 
-		$rows = $this->ask('Prat', $this->clients(self::answer($pieces)), body: ['reach' => 'region'])->getData()['rows'];
+		$found = self::answer($pieces);
+
+		$rows = $this->ask('Prat', $this->clients($found, $found, $found, self::answer([])), typing: $typing)->getData()['rows'];
 
 		self::assertSame([
-			['Arturo Prat', 'Paillaco', [[-40.072, -72.875], [-40.069, -72.870]], [[[-40.072, -72.875], [-40.071, -72.873]], [[-40.071, -72.873], [-40.069, -72.870]]]],
+			['Arturo Prat', 'La Florida', [[-33.522, -70.598], [-33.519, -70.593]], [[[-33.522, -70.598], [-33.521, -70.596]], [[-33.521, -70.596], [-33.519, -70.593]]]],
+			['Arturo Prat', 'San Miguel', [[-33.496, -70.652], [-33.495, -70.651]], [[[-33.496, -70.652], [-33.495, -70.651]]]],
 			['Arturo Prat', 'La Unión', [[-40.294, -73.084], [-40.291, -73.080]], [[[-40.294, -73.084], [-40.293, -73.082]], [[-40.293, -73.082], [-40.291, -73.080]]]],
-			['Farmacia Prat', 'Valdivia', [[-39.8128443, -73.2469367], [-39.8128443, -73.2469367]], []],
 		], array_map(static fn (array $row): array => [$row['name'], $row['city'], $row['bounds'], $row['line']], $rows));
 	}
 
@@ -373,9 +376,8 @@ final class OsmSearchTest extends IntegrationTestCase {
 		$postcode = self::saying(['name' => '5100861', 'type' => 'postcode']);
 		unset($postcode['properties']['geocoding']['osm_type'], $postcode['properties']['geocoding']['osm_id']);
 		$nowhere = ['geometry' => ['type' => 'Point', 'coordinates' => ['-73.2', null]]] + self::saying();
-		$places = array_map(static fn (int $n): array => self::saying(['name' => "Farmacia $n"]), range(1, 11));
 
-		$rows = $this->search('5100861', self::answer([$postcode, $nowhere, 'text', ...$places]))->getData()['rows'];
+		$rows = $this->search('5100861', self::answer([$postcode, $nowhere, 'text', ...self::places(11)]))->getData()['rows'];
 
 		self::assertSame(array_map(static fn (int $n): string => "Farmacia $n", range(1, 10)), array_column($rows, 'name'));
 	}
@@ -418,22 +420,18 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 	public function testOnlyThePlaceOfThatNameIsLeftOutAndBeforeTheCutToTen(): void {
 		$this->place('Farmacia 1', self::north(0));
-		$places = array_map(static fn (int $n): array => self::saying(['name' => "Farmacia $n"]), range(1, 11));
 
-		$rows = $this->search('farmacia', self::answer($places))->getData()['rows'];
+		$rows = $this->search('farmacia', self::answer(self::places(11)))->getData()['rows'];
 
 		self::assertSame(array_map(static fn (int $n): string => "Farmacia $n", range(2, 11)), array_column($rows, 'name'));
 	}
 
-	/** Left out of the region's answer too, where each of the rest keeps its own city. */
-	public function testAPlaceTheRegistryHoldsIsLeftOutOfTheRegionToo(): void {
-		Server::get(ComunaConfig::class)->set(Comuna::of('14101'));
+	public function testAPlaceTheRegistryHoldsIsLeftOutOfAllOfChilesAnswerToo(): void {
 		$this->place('Farmacia 1', self::north(0));
-		$places = [self::saying(['name' => 'Farmacia 1', 'city' => 'Valdivia']), self::saying(['name' => 'Farmacia 2', 'city' => 'Corral'])];
 
-		$rows = $this->ask('farmacia', $this->clients(self::answer($places)), body: ['reach' => 'region'])->getData()['rows'];
+		$rows = $this->ask('farmacia', $this->clients(self::answer([]), self::answer(self::places(2))))->getData()['rows'];
 
-		self::assertSame([['Farmacia 2', 'Corral']], self::namesAndCities($rows));
+		self::assertSame(['Farmacia 2'], array_column($rows, 'name'));
 	}
 
 	/** A street is gone to and never added, so a record of its name hides nothing. */
@@ -499,7 +497,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 	/** ADR-0004: the service's policy counts all the application's users together. */
 	public function testTwoSearchesAtOnceLeaveASecondApartWithNoMemoryCache(): void {
-		$this->startStandIn('plain');
+		$this->startStandIn('ten');
 
 		$searches = $this->results($this->atOnce(2));
 
@@ -509,9 +507,16 @@ final class OsmSearchTest extends IntegrationTestCase {
 		self::assertASecondApart(array_column($searches, 'started'));
 	}
 
+	public function testTheTwoRequestsOfOneSearchLeaveASecondApart(): void {
+		$this->ask('farmacia', $this->clients(self::answer()), pace: Server::get(OsmSearchPace::class));
+
+		self::assertCount(2, $this->started);
+		self::assertASecondApart($this->started);
+	}
+
 	/** Eight turns do not fit in the five seconds a search may wait. */
 	public function testASearchThatFindsTheQueueTooLongFailsAtOnce(): void {
-		$this->startStandIn('plain');
+		$this->startStandIn('ten');
 
 		$searches = $this->results($this->atOnce(8));
 
@@ -530,7 +535,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 	/** A busy machine can keep a process from running when its turn comes. */
 	public function testASearchThatSleepsThroughItsTurnWaitsForAnother(): void {
-		$this->startStandIn('plain');
+		$this->startStandIn('ten');
 		$searches = $this->atOnce(2);
 		$read = array_column($searches, 'output');
 		self::assertSame(1, stream_select($read, $write, $except, 30), 'both left at once');
@@ -539,12 +544,12 @@ final class OsmSearchTest extends IntegrationTestCase {
 		foreach ($searches as $search) {
 			proc_terminate($search['process'], SIGSTOP);
 		}
-		$this->ask('farmacia', $this->clients(self::answer()), pace: Server::get(OsmSearchPace::class));
+		$this->ask('farmacia', $this->clients(self::answer(self::places(10))), pace: Server::get(OsmSearchPace::class));
 		foreach ($searches as $search) {
 			proc_terminate($search['process'], SIGCONT);
 		}
 
-		self::assertASecondApart([$this->started, ...array_column($this->results($searches), 'started')]);
+		self::assertASecondApart([...$this->started, ...array_column($this->results($searches), 'started')]);
 	}
 
 	/** @return array<string, array{int, int, int}> */
@@ -559,13 +564,13 @@ final class OsmSearchTest extends IntegrationTestCase {
 	/** @dataProvider keptTurns */
 	public function testANextTurnThatIsFarOffHoldsNobody(int $ahead, int $status, int $asked): void {
 		$folder = (string)Server::get(ITempManager::class)->getTemporaryFolder();
-		$this->ask('farmacia', $this->clients(self::answer()), pace: $this->paceIn($folder));
+		$this->ask('farmacia', $this->clients(self::answer(self::places(10))), pace: $this->paceIn($folder));
 		[$file] = glob("$folder/*");
 		file_put_contents($file, sprintf('%020d', hrtime(true) + $ahead));
 		$this->asked = [];
 
 		$start = hrtime(true);
-		$answer = $this->ask('farmacia', $this->clients(self::answer()), pace: $this->paceIn($folder));
+		$answer = $this->ask('farmacia', $this->clients(self::answer(self::places(10))), pace: $this->paceIn($folder));
 
 		self::assertLessThan(1, (hrtime(true) - $start) / 1e9);
 		self::assertSame($status, $answer->getStatus());
@@ -597,22 +602,18 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 		self::assertCount(4, $first->getData()['rows']);
 		self::assertSame($first->getData(), $again->getData());
-		self::assertCount(1, $this->asked);
-		self::assertSame([86400], $cache->seconds);
+		self::assertCount(2, $this->asked);
+		self::assertSame([86400, 86400], $cache->seconds);
 
 		$this->ask('hospital', $this->clients(self::answer()), caches: $this->caches($cache));
-		self::assertCount(2, $this->asked, 'another text');
+		self::assertCount(4, $this->asked, 'another text');
 		$this->ask('farmacia', $this->clients(self::answer()), body: ['south' => -33.6], caches: $this->caches($cache));
-		self::assertCount(3, $this->asked, 'another area');
+		self::assertCount(5, $this->asked, 'another area, and all of Chile without the same results');
+		$this->ask('farmacia', $this->clients(self::answer(self::places(1))), body: ['south' => -33.7], caches: $this->caches($cache));
+		self::assertCount(7, $this->asked, 'another area, and all of Chile without other results');
 		$this->pointAt('https://other.invalid');
 		$this->ask('farmacia', $this->clients(self::answer()), caches: $this->caches($cache));
-		self::assertCount(4, $this->asked, 'another service');
-
-		Server::get(ComunaConfig::class)->set(Comuna::of('14101'));
-		foreach ([[['N1'], 5, 'the region'], [['N1'], 5, 'the same ids'], [['N1', 'W2'], 6, 'other ids']] as [$ids, $asked, $what]) {
-			$this->ask('farmacia', $this->clients(self::answer()), body: ['reach' => 'region', 'exclude' => $ids], caches: $this->caches($cache));
-			self::assertCount($asked, $this->asked, $what);
-		}
+		self::assertCount(9, $this->asked, 'another service');
 	}
 
 	/** What is kept is the service's answer, not the rows made from it. */
@@ -627,7 +628,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 		self::assertSame([1], array_column($before->getData()['rows'], 'subcategoryId'));
 		self::assertSame([$this->subcategoryIdBySlug('farmacia')], array_column($after->getData()['rows'], 'subcategoryId'));
-		self::assertCount(1, $this->asked);
+		self::assertCount(2, $this->asked);
 	}
 
 	public function testAFailedSearchIsAskedAgain(): void {
@@ -988,7 +989,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 			['message' => 'La dirección debe empezar con http:// o https://, sin usuario, contraseña, «?» ni «#».'],
 			$answer->getData(),
 		);
-		$this->search('farmacia', self::answer());
+		$this->search('farmacia', self::answer(self::places(10)));
 		self::assertSame(['https://nominatim.invalid/search'], array_column($this->asked, 0));
 	}
 
@@ -1005,7 +1006,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 		self::assertSame(Http::STATUS_OK, $answer->getStatus());
 		self::assertSame(['address' => 'http://10.0.0.7:8080/nominatim'], $answer->getData());
-		$this->search('farmacia', self::answer());
+		$this->search('farmacia', self::answer(self::places(10)));
 		self::assertSame(['http://10.0.0.7:8080/nominatim/search'], array_column($this->asked, 0));
 	}
 
@@ -1013,7 +1014,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 	public function testWithNothingSetThePublicServiceIsAsked(): void {
 		Server::get(IAppConfig::class)->deleteKey('territorio', OsmSearchService::KEY_URL);
 
-		$this->search('farmacia', self::answer());
+		$this->search('farmacia', self::answer(self::places(10)));
 
 		self::assertSame(['https://nominatim.openstreetmap.org/search'], array_column($this->asked, 0));
 	}
@@ -1078,31 +1079,12 @@ final class OsmSearchTest extends IntegrationTestCase {
 		];
 	}
 
-	/** @return array<string, array{array<string, mixed>, int}> */
-	public static function bodies(): array {
-		return self::questions() + [
-			'another reach' => [['reach' => 'chile'], Http::STATUS_UNPROCESSABLE_ENTITY],
-			'forty ids of the three kinds' => [
-				['exclude' => ['N1', 'W' . str_repeat('9', 19), ...array_fill(0, 38, 'R3')]],
-				Http::STATUS_OK,
-			],
-			'one id more' => [['exclude' => array_fill(0, 41, 'N1')], Http::STATUS_UNPROCESSABLE_ENTITY],
-			'a text for the ids' => [['exclude' => 'N1'], Http::STATUS_UNPROCESSABLE_ENTITY],
-			'an id of another kind' => [['exclude' => ['N1', 'X2']], Http::STATUS_UNPROCESSABLE_ENTITY],
-			'an id with no letter' => [['exclude' => [907385]], Http::STATUS_UNPROCESSABLE_ENTITY],
-			'an id with no digits' => [['exclude' => ['N']], Http::STATUS_UNPROCESSABLE_ENTITY],
-			'an id too long' => [['exclude' => ['N' . str_repeat('9', 20)]], Http::STATUS_UNPROCESSABLE_ENTITY],
-			'an id with more after it' => [['exclude' => ["N1\n"]], Http::STATUS_UNPROCESSABLE_ENTITY],
-			'two ids in one' => [['exclude' => ['N1,W2']], Http::STATUS_UNPROCESSABLE_ENTITY],
-		];
-	}
-
-	/** @dataProvider bodies */
+	/** @dataProvider questions */
 	public function testOnlyWhatTheRouteTakesIsAsked(array $body, int $status): void {
 		$answer = $this->ask('farmacia', $this->clients(self::answer()), body: $body);
 
 		self::assertSame($status, $answer->getStatus());
-		self::assertCount($status === Http::STATUS_OK ? 1 : 0, $this->asked);
+		self::assertCount($status === Http::STATUS_OK ? 2 : 0, $this->asked);
 	}
 
 	/** @dataProvider questions */
@@ -1233,7 +1215,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 		});
 		$clients = $this->createStub(IClientService::class);
 		$clients->method('newClient')->willReturnCallback(function () use ($client): IClient {
-			$this->started = hrtime(true);
+			$this->started[] = hrtime(true);
 
 			return $client;
 		});
@@ -1323,6 +1305,11 @@ final class OsmSearchTest extends IntegrationTestCase {
 			json_decode(self::answer(), true)['features'][0],
 			['properties' => ['geocoding' => $said]],
 		);
+	}
+
+	/** @return list<array<string, mixed>> $count pharmacies, «Farmacia 1» and on. Ten are rows enough for one request. */
+	private static function places(int $count): array {
+		return array_map(static fn (int $n): array => self::saying(['osm_id' => $n, 'name' => "Farmacia $n"]), range(1, $count));
 	}
 
 	/** What places a record $metres north of the saved answer's first result, at 111,320 m a degree. */

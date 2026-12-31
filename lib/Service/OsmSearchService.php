@@ -15,7 +15,6 @@ use OCA\Territorio\Db\FeatureMapper;
 use OCA\Territorio\Domain\BoundingBox;
 use OCA\Territorio\Domain\ComunaExtent;
 use OCA\Territorio\Domain\OsmResult;
-use OCA\Territorio\Domain\RegionExtent;
 use OCA\Territorio\Exception\ServerFaultException;
 use OCA\Territorio\Migration\EnsureSeedData;
 use OCP\App\IAppManager;
@@ -40,7 +39,7 @@ class OsmSearchService {
 	public const PUBLIC_SERVICE = 'https://nominatim.openstreetmap.org';
 	public const MAX_TEXT = 200;
 	/** The most results the service gives to one request, and so the most ids it is told to leave out. */
-	public const MAX_RESULTS = 40;
+	private const MAX_RESULTS = 40;
 	private const MAX_ROWS = 10;
 	private const MAX_SECONDS = 10;
 	/** For all the requests of a text being typed, which the next one makes useless, and for each of them. */
@@ -78,36 +77,27 @@ class OsmSearchService {
 	}
 
 	/**
-	 * The streets and places found in the Comuna extent, or in the area on screen when there is none.
+	 * The streets and places found in the Comuna extent, or in the area on screen when there is none, and then
+	 * those of all of Chile when they make fewer than MAX_ROWS rows. `failed` when only that second request did:
+	 * the rows found are kept.
 	 *
-	 * `ids` is all the service returned, for {@see searchRegion()} to leave out; null when there is
-	 * no region to ask next.
-	 *
-	 * @return array{rows: list<array<string, mixed>>, ids: ?list<string>} rows as {@see OsmResult::toClient()} builds them
-	 * @throws ServerFaultException when the service gives no usable answer
+	 * @return array{rows: list<array<string, mixed>>, failed: bool} rows as {@see OsmResult::toClient()} builds them
+	 * @throws ServerFaultException when the first request gives none
 	 */
 	public function search(string $text, BoundingBox $onScreen): array {
-		$results = array_filter(array_map(OsmResult::read(...), $this->ask($text, $this->nearest($onScreen))));
-
-		return ['rows' => $this->rows(OsmResult::joinStreets($this->withoutRecorded($results))), 'ids' => RegionExtent::forCut($this->comuna->get()->cut) === null ? null : array_column($results, 'id')];
-	}
-
-	/**
-	 * Those found in the Region extent, each with its city; none when there is no region.
-	 *
-	 * @param list<string> $without the OpenStreetMap ids to leave out
-	 * @return array{rows: list<array<string, mixed>>, ids: null}
-	 * @throws ServerFaultException when the service gives no usable answer
-	 */
-	public function searchRegion(string $text, array $without): array {
-		$region = RegionExtent::forCut($this->comuna->get()->cut);
-		if ($region === null) {
-			return ['rows' => [], 'ids' => null];
+		$found = $this->ask($text, $this->nearest($onScreen));
+		$results = OsmResult::joinStreets($this->withoutRecorded($found));
+		$failed = false;
+		if (count($results) < self::MAX_ROWS) {
+			try {
+				$found += $this->ask($text, null, array_keys($found));
+				$results = OsmResult::joinStreets($this->withoutRecorded($found));
+			} catch (ServerFaultException) {
+				$failed = true;
+			}
 		}
-		$results = array_filter(array_map(OsmResult::read(...), $this->ask($text, $region->box(), $without)));
-		$results = array_filter($results, static fn (OsmResult $result): bool => $region->holds($result->lon(), $result->lat()));
 
-		return ['rows' => $this->rowsByCity(OsmResult::joinStreets($this->withoutRecorded($results), byCity: true)), 'ids' => null];
+		return ['rows' => $this->rows($results), 'failed' => $failed];
 	}
 
 	/**
@@ -144,10 +134,10 @@ class OsmSearchService {
 		if (count($results) < self::MAX_ROWS) {
 			$last = array_filter($this->askPlaces($text, $box, $until, last: true) ?? [], $fits);
 			$fitting += $last;
-			$results = OsmResult::joinStreets([...$results, ...$this->withoutRecorded($last)], byCity: true);
+			$results = OsmResult::joinStreets([...$results, ...$this->withoutRecorded($last)]);
 		}
 
-		return $this->rowsByCity($fitting === [] ? $this->nearestFirst($found, $near) : $results);
+		return $this->rows($fitting === [] ? $this->nearestFirst($found, $near) : $results);
 	}
 
 	/**
@@ -158,7 +148,7 @@ class OsmSearchService {
 	 * @return list<OsmResult>
 	 */
 	private function nearestFirst(array $results, array $near): array {
-		$results = OsmResult::joinStreets($this->withoutRecorded($results), byCity: true);
+		$results = OsmResult::joinStreets($this->withoutRecorded($results));
 		$isNear = static fn (OsmResult $result): bool => isset($near[$result->id]);
 		$far = array_slice(array_filter($results, static fn (OsmResult $result): bool => !$isNear($result)), 0, self::MAX_FAR);
 
@@ -168,21 +158,6 @@ class OsmSearchService {
 	/** The box asked first: the Comuna extent, or the area on screen when there is none. */
 	private function nearest(BoundingBox $onScreen): BoundingBox {
 		return ComunaExtent::forCut($this->comuna->get()->cut)?->box() ?? $onScreen;
-	}
-
-	/**
-	 * The rows of an area with several cities, where a name is another street in each: every row says its own.
-	 *
-	 * @param list<OsmResult> $results
-	 * @return list<array<string, mixed>>
-	 */
-	private function rowsByCity(array $results): array {
-		$rows = $this->rows($results);
-		foreach ($rows as $index => $row) {
-			$rows[$index]['city'] = $results[$index]->shownCity();
-		}
-
-		return $rows;
 	}
 
 	/**
@@ -227,11 +202,12 @@ class OsmSearchService {
 	/**
 	 * One request, with the parameters of spec #467 and no others, unless a good answer was kept.
 	 *
+	 * @param ?BoundingBox $box null for the whole country
 	 * @param list<string> $without the OpenStreetMap ids to leave out
-	 * @return array<mixed> the answer's features
-	 * @throws ServerFaultException
+	 * @return array<string, OsmResult> by their ids
+	 * @throws ServerFaultException when the service gives no usable answer
 	 */
-	private function ask(string $text, BoundingBox $box, array $without = []): array {
+	private function ask(string $text, ?BoundingBox $box, array $without = []): array {
 		try {
 			$url = OsmSearchAddress::check($this->address->get());
 
@@ -240,7 +216,7 @@ class OsmSearchService {
 			$key = hash('sha256', serialize([$url, func_get_args()]));
 			$kept = $cache->get($key);
 			if (is_array($kept)) {
-				return $kept;
+				return self::read($kept);
 			}
 			$this->pace->wait();
 
@@ -252,10 +228,11 @@ class OsmSearchService {
 					'polygon_geojson' => 1,
 					'countrycodes' => 'cl',
 					'accept-language' => 'es',
+					'limit' => self::MAX_RESULTS,
+				] + ($box === null ? [] : [
 					'viewbox' => implode(',', [$box->minLon(), $box->minLat(), $box->maxLon(), $box->maxLat()]),
 					'bounded' => 1,
-					'limit' => self::MAX_RESULTS,
-				] + ($without === [] ? [] : ['exclude_place_ids' => implode(',', $without)]),
+				]) + ($without === [] ? [] : ['exclude_place_ids' => implode(',', $without)]),
 				// The policy asks for the application's own name; the centre's never leaves.
 				'headers' => ['User-Agent' => sprintf(
 					'Territorio/%s (+https://github.com/APS-Conecta/territorio)',
@@ -265,7 +242,7 @@ class OsmSearchService {
 			]);
 			$cache->set($key, $features, self::KEEP_SECONDS);
 
-			return $features;
+			return self::read($features);
 		} catch (Throwable $e) {
 			$this->logFailure('An OpenStreetMap search', $e);
 			throw new ServerFaultException('OpenStreetMap no respondió.');
@@ -287,7 +264,7 @@ class OsmSearchService {
 				// The HTTP client counts whole milliseconds and takes 0 for no limit.
 				throw new UnexpectedValueException();
 			}
-			$features = $this->features(OsmSearchAddress::check($this->address->ofPlaces()) . '/api', [
+			return self::read($this->features(OsmSearchAddress::check($this->address->ofPlaces()) . '/api', [
 				// Written out, because Photon takes `exclude` repeated and the values of `include` in one.
 				'query' => http_build_query([
 					'q' => $text,
@@ -303,10 +280,7 @@ class OsmSearchService {
 				'timeout' => $seconds,
 				// It is on the suite's own network. Only this request may reach one.
 				'nextcloud' => ['allow_local_address' => true],
-			]);
-			$results = array_filter(array_map(OsmResult::read(...), $features));
-
-			return array_column($results, null, 'id');
+			]));
 		} catch (Throwable $e) {
 			$this->logFailure('A Place search', $e);
 
@@ -336,6 +310,11 @@ class OsmSearchService {
 		}
 
 		return $features;
+	}
+
+	/** @return array<string, OsmResult> by their ids */
+	private static function read(array $features): array {
+		return array_column(array_filter(array_map(OsmResult::read(...), $features)), null, 'id');
 	}
 
 	/** Never the message, nor the exception: the HTTP client's repeats what was typed and what was answered. */

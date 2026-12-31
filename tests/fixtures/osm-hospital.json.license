@@ -1,0 +1,6 @@
+SPDX-FileCopyrightText: OpenStreetMap contributors, https://www.openstreetmap.org/copyright
+SPDX-License-Identifier: ODbL-1.0
+
+Results of searches for «hospital», saved by hand from nominatim.openstreetmap.org on 2026-12-29: the three of
+Valdivia's Comuna extent (`comuna`), and an answer for all of Chile put together by hand from the results of
+several areas (`chile`), one of Valdivia's among them. No test asks the service.

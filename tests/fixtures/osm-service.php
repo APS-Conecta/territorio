@@ -32,6 +32,15 @@ switch ($how) {
 		// Spaces after the JSON make up the size the address asks for.
 		echo str_pad($answer, (int)$size);
 		break;
+	case 'ten':
+		// Rows enough for one search to be one request.
+		$ten = json_decode($answer, true);
+		$ten['features'] = array_map(static fn (int $n): array => array_replace_recursive(
+			$ten['features'][0],
+			['properties' => ['geocoding' => ['osm_id' => $n]]],
+		), range(1, 10));
+		echo json_encode($ten);
+		break;
 	default:
 		echo $answer;
 }

@@ -118,9 +118,10 @@ class OsmSearchService {
 			min(90, $box->maxLat() + 1),
 			min(180, $box->maxLon() + 1),
 		);
-		$ofComuna = $this->askPlaces($text, $box, $until);
-		$around = $this->askPlaces($text, $wider, $until);
-		$ofChile = $this->askPlaces($text, null, $until);
+		$logged = false;
+		$ofComuna = $this->askPlaces($text, $box, $until, $logged);
+		$around = $this->askPlaces($text, $wider, $until, $logged);
+		$ofChile = $this->askPlaces($text, null, $until, $logged);
 		if ($ofComuna === null && $around === null && $ofChile === null) {
 			throw new ServerFaultException('unavailable');
 		}
@@ -132,7 +133,7 @@ class OsmSearchService {
 		$fitting = array_filter($found, $fits);
 		$results = $this->nearestFirst($fitting, $near);
 		if (count($results) < self::MAX_ROWS) {
-			$last = array_filter($this->askPlaces($text, $box, $until, last: true) ?? [], $fits);
+			$last = array_filter($this->askPlaces($text, $box, $until, $logged, last: true) ?? [], $fits);
 			$fitting += $last;
 			$results = OsmResult::joinStreets([...$results, ...$this->withoutRecorded($last)]);
 		}
@@ -254,10 +255,11 @@ class OsmSearchService {
 	 *
 	 * @param ?BoundingBox $box null for the whole country
 	 * @param float $until when the text's time ends
+	 * @param bool $logged whether one of the text's requests failed before, as only the first to fail is logged
 	 * @param bool $last asks for what LISTED_LAST names and nothing else, which is left out otherwise
 	 * @return ?array<string, OsmResult> by their ids; null when it gives no usable answer
 	 */
-	private function askPlaces(string $text, ?BoundingBox $box, float $until, bool $last = false): ?array {
+	private function askPlaces(string $text, ?BoundingBox $box, float $until, bool &$logged, bool $last = false): ?array {
 		try {
 			$seconds = min(self::MAX_SECONDS_PLACES, $until - hrtime(true) / 1e9);
 			if ($seconds < 0.001) {
@@ -282,7 +284,10 @@ class OsmSearchService {
 				'nextcloud' => ['allow_local_address' => true],
 			]));
 		} catch (Throwable $e) {
-			$this->logFailure('A Place search', $e);
+			if (!$logged) {
+				$this->logFailure('A Place search', $e);
+				$logged = true;
+			}
 
 			return null;
 		}

@@ -51,7 +51,8 @@ final class OsmResult {
 		public readonly ?string $subcategory,
 		public readonly string $name,
 		private readonly string $address,
-		public readonly string $city,
+		private readonly string $district,
+		private readonly string $city,
 		public readonly BoundingBox $box,
 		/** @var list<list<array{float, float}>> a street's, in one or more parts, each position as [longitude, latitude] */
 		private readonly array $lines,
@@ -73,6 +74,7 @@ final class OsmResult {
 			self::SUBCATEGORIES[self::text($said, 'osm_key') . '=' . self::text($said, 'osm_value')] ?? null,
 			self::text($said, 'name'),
 			trim(self::text($said, 'street') . ' ' . self::text($said, 'housenumber')),
+			self::text($said, 'district'),
 			self::text($said, 'city'),
 			BoundingBox::around(array_merge(...$lines)),
 			$lines,
@@ -110,10 +112,33 @@ final class OsmResult {
 			$this->subcategory,
 			$this->name,
 			$this->address,
+			$this->district,
 			$this->city,
 			BoundingBox::around(array_merge(...$lines)),
 			$lines,
 		);
+	}
+
+	/** The city its row says. In Santiago, whose city the service gives as «Santiago» or not at all, the comuna: its district. */
+	public function shownCity(): string {
+		return in_array($this->city, ['', 'Santiago'], true) && $this->district !== '' ? $this->district : $this->city;
+	}
+
+	/** Whether each word of $typed begins a word of its name, street, number, comuna or city, ignoring case and accents. */
+	public function fits(string $typed): bool {
+		$own = ' ' . implode(' ', self::words("$this->name $this->address $this->district $this->city"));
+		foreach (self::words($typed) as $word) {
+			if (!str_contains($own, ' ' . $word)) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/** @return list<string> */
+	private static function words(string $text): array {
+		return preg_split('/[^\p{L}\p{N}]+/u', Text::fold($text), flags: PREG_SPLIT_NO_EMPTY);
 	}
 
 	/** The point itself, or the middle of an outline. */

@@ -433,7 +433,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 		$rows = $this->ask('farmacia', $this->clients(self::answer($places)), body: ['reach' => 'region'])->getData()['rows'];
 
-		self::assertSame([['Farmacia 2', 'Corral']], array_map(static fn (array $row): array => [$row['name'], $row['city']], $rows));
+		self::assertSame([['Farmacia 2', 'Corral']], self::namesAndCities($rows));
 	}
 
 	/** A street is gone to and never added, so a record of its name hides nothing. */
@@ -643,26 +643,46 @@ final class OsmSearchTest extends IntegrationTestCase {
 		}
 	}
 
-	/** @dataProvider boxes */
-	public function testTypingAsksThePlaceSearchForTheComunaAndThenForChile(?string $cut, string $box): void {
+	/** @return array<string, array{?string, array<string, float>, string, string}> */
+	public static function boxesWhileTyping(): array {
+		return [
+			'the Comuna extent' => ['14101', [], '-73.412,-40.032,-72.92,-39.636', '-74.412,-41.032,-71.92,-38.636'],
+			'the area on screen, with no Comuna' => [null, [], '-70.61,-33.55,-70.56,-33.5', '-71.61,-34.55,-69.56,-32.5'],
+			// Photon refuses a box past the edges of the world.
+			'the whole world on screen' => [null, ['south' => -89.5, 'west' => -180, 'north' => 90, 'east' => 179.5], '-180,-89.5,179.5,90', '-180,-90,180,90'],
+		];
+	}
+
+	/** @dataProvider boxesWhileTyping */
+	public function testTypingAsksForTheComunaThenAroundItThenForChileAndLastForStopsAndCarParks(?string $cut, array $onScreen, string $box, string $wider): void {
 		if ($cut !== null) {
 			Server::get(ComunaConfig::class)->set(Comuna::of($cut, 'Valdivia'));
 		}
+		$this->placesAt(self::PLACES);
 
-		$this->type('  farm ', self::answer([]));
+		$this->ask('  farm ', $this->clients(self::answer([])), body: $onScreen, typing: true);
 
-		$chile = ['q' => 'farm', 'countrycode' => 'CL', 'lang' => 'es', 'geometry' => 'true'];
-		self::assertSame(array_fill(0, 2, 'http://places.invalid:2322/api'), array_column($this->asked, 0));
-		self::assertSame(
-			[$chile + ['limit' => 20, 'bbox' => $box], $chile + ['limit' => 10]],
-			array_column(array_column($this->asked, 1), 'query'),
-		);
+		$chile = 'q=farm&countrycode=CL&lang=es&geometry=true';
+		$without = '&exclude=osm.highway.bus_stop&exclude=osm.public_transport.platform&exclude=osm.public_transport.stop_position'
+			. '&exclude=osm.amenity.parking&exclude=osm.amenity.parking_entrance&exclude=osm.highway.service'
+			. '&exclude=osm.highway.footway&exclude=osm.highway.path&exclude=osm.highway.steps';
+		$alone = '&include=osm.highway.bus_stop,osm.public_transport.platform,osm.public_transport.stop_position,osm.amenity.parking,'
+			. 'osm.amenity.parking_entrance,osm.highway.service,osm.highway.footway,osm.highway.path,osm.highway.steps';
+		self::assertSame(array_fill(0, 4, 'http://places.invalid:2322/api'), array_column($this->asked, 0));
+		self::assertSame([
+			"$chile&limit=20&bbox=$box$without",
+			"$chile&limit=20&bbox=$wider$without",
+			"$chile&limit=10$without",
+			"$chile&limit=10&bbox=$box$alone",
+		], array_map(urldecode(...), array_column(array_column($this->asked, 1), 'query')));
 	}
 
 	/** @return array<string, array{string, list<array{string, string, string, string}>}> each row's name, address, city and Subcategory, «calle» for a street */
 	public static function typed(): array {
 		$hospital = 'salud/establecimiento';
 		$pharmacy = 'salud/farmacia';
+		$school = 'educacion/colegio';
+		$busStop = 'movilidad_transporte/paradero';
 		$other = 'sin_clasificar/otro';
 
 		return [
@@ -674,42 +694,81 @@ final class OsmSearchTest extends IntegrationTestCase {
 				['Farmacia K-Sol', 'Avenida Ramón Picarte 2621', 'Valdivia', $pharmacy],
 				['Farmacia Municipal Zona Sur Dr. Carlos Lorca Tobar', 'Avenida Ramón Picarte 2582', 'Valdivia', $pharmacy],
 				['Farmacias del Dr. Simi', 'Montes Claros', 'Valdivia', $pharmacy],
-				['Farmax 741', 'Camilo Henríquez 780', 'Valdivia', $pharmacy],
-				['Farmacias del Dr. Simi', 'Arauco 371', 'Valdivia', $pharmacy],
-				['Farmacias Ahumada', 'Camilo Henríquez 310', 'Valdivia', $pharmacy],
+				['Farma', 'Maipú', 'Penco', $pharmacy],
+				['Farmacéutica J. Mendoza', '', 'Coronel', 'calle'],
+				['Farmacias del Dr. Simi', "Avenida Libertador Bernardo O'Higgins", 'Santiago', $pharmacy],
 			]],
-			// One avenue in eight pieces, and then the country's. The town of Pica is in no city.
+			// One avenue in eight pieces, the country's three, and then the Comuna's bus stops.
 			'picar' => ['picar', [
 				['Avenida Ramón Picarte', '', 'Valdivia', 'calle'],
-				['Picaro', 'Avenida Vitacura', 'Santiago', $other],
-				['Picaro', 'Avenida Vitacura', 'Santiago', $other],
+				['Picaro', 'Avenida Vitacura', 'Las Condes', $other],
+				['Picaro', 'Avenida Vitacura', 'Las Condes', $other],
 				['Picarquín', '', 'Mostazal', $other],
-				['Picarte', '', 'Santiago', 'calle'],
-				['Picarte', '', 'Valparaíso', 'calle'],
-				['Pica', '', '', $other],
-				['Parque Hacienda Picarquín', '', 'Mostazal', $other],
-				['Cerro Picarte', '', 'San José de Maipo', $other],
-				['La Picardía', '', 'Los Ángeles', $other],
+				['P76 - Picarte / Fuentes - Baquedano', 'Avenida Ramón Picarte', 'Valdivia', $busStop],
+				['P73 - Picarte / Pedro Montt', 'Avenida Ramón Picarte', 'Valdivia', $busStop],
+				['P71 - Picarte / Condell', 'Avenida Ramón Picarte', 'Valdivia', $busStop],
+				['P817 - Picarte / René Schneider', 'Avenida Ramón Picarte', 'Valdivia', $busStop],
+				['P79 - Picarte / Huemul', 'Avenida Ramón Picarte', 'Valdivia', $busStop],
+				['P84 - Picarte / Carlos Hilker', 'Avenida Ramón Picarte', 'Valdivia', $busStop],
 			]],
-			// Both answers hold it.
+			// The three answers hold it.
 			'general lagos 1107' => ['general lagos 1107', [['', 'General Lagos 1107', 'Valdivia', $other]]],
-			'hospital de quilp' => ['hospital de quilp', [
-				['Potreros Hospital Veterinario', '', 'Valdivia', $other],
-				['Ex Hospital Veterinario e Instituto de Ciencia Animal', 'Avenida Zoltan Nagy Yantstsky', 'Valdivia', $other],
-				['Potreros Ex-Hospital veterinario', '', 'Valdivia', $other],
+			// The Comuna's hostel, «Hostal», is a loose match. No bus stop and no car park.
+			'hospital' => ['hospital', [
 				['Hospital Regional de Valdivia', 'Santiago Bueras 1003', 'Valdivia', $hospital],
-				['Registro Civil SO Hospital Valdivia', 'Santiago Bueras', 'Valdivia', $other],
 				['Hospital Clínico Veterinario UACH', 'Hospital Veterinario UACH', 'Valdivia', $other],
-				['Escuela Hospitalaria Valdivia', 'Tornagaleones', 'Valdivia', 'educacion/colegio'],
-				['Quilapán', '', 'Valdivia', 'calle'],
-				['Las Quilas', '', 'Valdivia', 'calle'],
-				['Quillahue', '', 'Valdivia', 'calle'],
+				['Potreros Hospital Veterinario', '', 'Valdivia', $other],
+				['Potreros Ex-Hospital veterinario', '', 'Valdivia', $other],
+				['Registro Civil SO Hospital Valdivia', 'Santiago Bueras', 'Valdivia', $other],
+				['Ex Hospital Veterinario e Instituto de Ciencia Animal', 'Avenida Zoltan Nagy Yantstsky', 'Valdivia', $other],
+				['Escuela Hospitalaria Valdivia', 'Tornagaleones', 'Valdivia', $school],
+				['Hospital', 'Viana', 'Viña del Mar', $other],
+				['Hospital', '', 'Paine', $other],
+				['Hospital', '', 'Cabildo', $other],
+			]],
+			'hospital alt' => ['hospital alt', [
+				['Hospital de Panguipulli', 'Sor Mercedes 342', 'Panguipulli', $hospital],
+				['Hospital Padre Bernabé de Lucerna, Panguipulli', 'Sor Mercedes', 'Panguipulli', $hospital],
+				['Hospital Alto Hospicio', 'Alemania 3240', 'Alto Hospicio', $hospital],
+				['Hospital Sótero del Río', 'Avenida Concha y Toro', 'Puente Alto', $other],
+				['Hospital Las Higueras', 'Avenida Alto Horno 777', 'Talcahuano', $hospital],
+				['Hospital alt. 1618', 'Carlos Haverbeck', 'Valdivia', $busStop],
+			]],
+			'hospital osorno' => ['hospital osorno', [
+				['Hospital Base San Jose de Osorno', 'Guillermo Bühler 1765', 'Osorno', $hospital],
+				['Registro Civil SO Hospital Osorno', 'Guillermo Buhler 1765', 'Osorno', $other],
+				['Escuela Hospitalaria - Hospital Base San José de Osorno', 'Avenida Guillermo Bühler', 'Osorno', $school],
+				['Hospital Cruz del Norte', 'Avenida Osorno', 'María Elena', $hospital],
+			]],
+			'hospital de quilp' => ['hospital de quilp', [
+				['Hospital de Quilpué', 'San Martín 1270', 'Quilpué', $hospital],
+				['Hospital de Quilpué - Unidad de Salud Mental', 'Serrano 1060', 'Quilpué', $hospital],
+			]],
+			// The city comes after the streets of its name nearby. OpenStreetMap has it twice, once with no city.
+			'punta arenas' => ['punta arenas', [
+				['Hospedaje Punta Arenas', 'Perú 654', 'Valdivia', $other],
+				['Punta Arenas', '', 'Osorno', 'calle'],
+				['Punta Arenas', '', 'Temuco', 'calle'],
+				['Punta Arenas', '', 'Río Negro', 'calle'],
+				['Plaza Punta Arenas', '', 'Río Negro', $other],
+				['Punta Arenas', '', 'Punta Arenas', $other],
+				['Punta Arenas', '', '', $other],
+				['Punta Arenas', '', 'Ancud', $other],
+			]],
+			// No word begins like that: the loose matches.
+			'farmasia' => ['farmasia', [
+				['FARMACIA', 'Arturo Prat', 'Máfil', $other],
+				['Farmavida', 'Patricio Lynch 183', 'Freire', $pharmacy],
+				['farmas', 'Blanco Encalada 476', 'Pitrufquén', $pharmacy],
+				['Farmacia', 'Vilama 425E', 'San Pedro de Atacama', $pharmacy],
+				['Farmacia', 'Avenida María Rozas Velásquez', 'Quinta Normal', $pharmacy],
+				['Farmacia', 'Avenida Alessandri', 'Viña del Mar', $pharmacy],
 			]],
 		];
 	}
 
 	/** @dataProvider typed */
-	public function testTheComunasRowsComeFirstAndThenTheCountrysEachWithItsCity(string $text, array $expected): void {
+	public function testTheNearestRowsComeFirstAndThenTheCountrysEachWithItsCity(string $text, array $expected): void {
 		$index = Server::get(TaxonomyService::class)->subcategoryIndex();
 
 		$rows = $this->type($text, ...self::photon($text))->getData()['rows'];
@@ -722,15 +781,88 @@ final class OsmSearchTest extends IntegrationTestCase {
 		], $rows));
 	}
 
-	public function testAPlaceFarAwayIsListedWhenTheComunaHasNone(): void {
-		[, $chile] = self::photon('hospital de quilp');
-
-		$rows = $this->type('hospital de quilp', self::answer([]), $chile)->getData()['rows'];
+	/** In Santiago the service's city is «Santiago» for every comuna. La Florida's extent reaches into two of its neighbours. */
+	public function testInSantiagoARowSaysTheComuna(): void {
+		$rows = $this->type('hospital', ...self::photon('hospital', 'photon-la-florida.json'))->getData()['rows'];
 
 		self::assertSame([
-			['Hospital de Quilpué', 'San Martín 1270', 'Quilpué'],
-			['Hospital de Quilpué - Unidad de Salud Mental', 'Serrano 1060', 'Quilpué'],
-		], array_map(static fn (array $row): array => [$row['name'], $row['address'], $row['city']], $rows));
+			['Hospital Doctor Luis Tisné', 'Peñalolén'],
+			['Hospital Clínico Metropolitano de La Florida Doctora Eloísa Díaz Insunza', 'La Florida'],
+			['Hospital Clinico Veterinario', 'La Florida'],
+			['Hospital Josefina Martínez', 'Puente Alto'],
+			['Escuela Hospitalaria Doctora Eloisa Diaz Insunza', 'La Florida'],
+			['Hospital', 'Viña del Mar'],
+			['Hospital', 'Paine'],
+			['Hospitales', 'Independencia'],
+			['Hospital', 'Cabildo'],
+			['Hospital Las Higueras', 'Talcahuano'],
+		], self::namesAndCities($rows));
+	}
+
+	/** Greater Santiago's own Puente Alto and San Bernardo sometimes come with a district and no city. */
+	public function testARowWithNoCitySaysItsDistrict(): void {
+		[, , $chile] = self::photon('hospital alt');
+
+		$rows = $this->type('hospital peral', self::answer([]), self::answer([]), $chile, self::answer([]))->getData()['rows'];
+
+		self::assertSame([['Hospital Psiquiatrico El Peral', 'Puente Alto']], self::namesAndCities($rows));
+	}
+
+	public function testWordsFitInAnyOrderWithoutAccentsOrCapitals(): void {
+		$rows = $this->type('OSORNÓ, base hospitál', ...self::photon('hospital osorno'))->getData()['rows'];
+
+		self::assertSame([
+			['Hospital Base San Jose de Osorno', 'Osorno'],
+			['Escuela Hospitalaria - Hospital Base San José de Osorno', 'Osorno'],
+		], self::namesAndCities($rows));
+	}
+
+	/** An access road and a footway of one name, after the place they lead to. */
+	public function testWhatIsListedLastIsOneRowPerStreetToo(): void {
+		$rows = $this->type('veterinario uach', ...self::photon('hospital'))->getData()['rows'];
+
+		self::assertSame([
+			['Hospital Clínico Veterinario UACH', 'Valdivia'],
+			['Hospital Veterinario UACH', 'Valdivia'],
+		], self::namesAndCities($rows));
+	}
+
+	public function testABusStopTypedInFullIsListedWithNoLooseMatch(): void {
+		$rows = $this->type('hospital alt 1618', ...self::photon('hospital alt'))->getData()['rows'];
+
+		self::assertSame([['Hospital alt. 1618', 'Valdivia']], self::namesAndCities($rows));
+	}
+
+	/** @return array<string, array{int, string, list<array{string, string}>}> the request that fails, the text, and the rows left */
+	public static function oneFailure(): array {
+		$around = [['Punta Arenas', 'Osorno'], ['Punta Arenas', 'Temuco'], ['Punta Arenas', 'Río Negro'], ['Plaza Punta Arenas', 'Río Negro']];
+		$guesthouse = ['Hospedaje Punta Arenas', 'Valdivia'];
+		$chile = [['Punta Arenas', 'Punta Arenas'], ['Punta Arenas', ''], ['Punta Arenas', 'Ancud']];
+
+		return [
+			// The wider box holds the Comuna's too.
+			"the Comuna's" => [0, 'punta arenas', [...$around, $guesthouse, ...$chile]],
+			"the wider box's" => [1, 'punta arenas', [$guesthouse, ...$chile]],
+			"the country's" => [2, 'punta arenas', [$guesthouse, ...$around]],
+			'the last' => [3, 'hospital alt', [
+				['Hospital de Panguipulli', 'Panguipulli'],
+				['Hospital Padre Bernabé de Lucerna, Panguipulli', 'Panguipulli'],
+				['Hospital Alto Hospicio', 'Alto Hospicio'],
+				['Hospital Sótero del Río', 'Puente Alto'],
+				['Hospital Las Higueras', 'Talcahuano'],
+			]],
+		];
+	}
+
+	/** @dataProvider oneFailure */
+	public function testARequestThatFailsLosesItsOwnRowsAlone(int $failed, string $text, array $expected): void {
+		$answers = self::photon($text);
+		$answers[$failed] = 'no JSON';
+
+		$answer = $this->type($text, ...$answers);
+
+		self::assertSame(Http::STATUS_OK, $answer->getStatus());
+		self::assertSame($expected, self::namesAndCities($answer->getData()['rows']));
 	}
 
 	/** Eight pieces of the avenue, whose corners are those of all of them. */
@@ -741,11 +873,11 @@ final class OsmSearchTest extends IntegrationTestCase {
 		self::assertEqualsWithDelta([[-39.8446214, -73.2384849], [-39.8153717, -73.2018516]], $avenue['bounds'], 1e-9);
 	}
 
-	/** The country's answer repeats a piece the Comuna's gave: the street's line has it once. */
-	public function testAPieceInBothAnswersIsDrawnOnce(): void {
+	/** The wider box's answer and the country's repeat a piece the Comuna's gave: the street's line has it once. */
+	public function testAPieceInEveryAnswerIsDrawnOnce(): void {
 		[$comuna] = self::photon('picar');
 
-		$rows = $this->type('picar', $comuna, $comuna)->getData()['rows'];
+		$rows = $this->type('picar', $comuna, $comuna, $comuna, self::answer([]))->getData()['rows'];
 
 		self::assertSame([8], array_map(count(...), array_column($rows, 'line')));
 	}
@@ -756,8 +888,15 @@ final class OsmSearchTest extends IntegrationTestCase {
 		$names = array_column($this->type('farm', ...self::photon('farm'))->getData()['rows'], 'name');
 
 		self::assertNotContains('Farmacia Popular', $names);
-		// Its place goes to the eleventh.
-		self::assertSame([10, 'FARMACIA'], [count($names), end($names)]);
+		// Its place goes to the Comuna's eighth, and the country keeps its three.
+		self::assertSame([10, 'Farmax 741', 'Farma'], [count($names), $names[6], $names[7]]);
+	}
+
+	/** It is under «En tu mapa»: the loose matches would only hide it. */
+	public function testWhenTheRegistryHoldsAllThatFitsNothingLooseIsListed(): void {
+		$this->place('Farmacia Popular', self::north(0));
+
+		self::assertSame([], $this->type('farmacia popular', ...self::photon('farm'))->getData()['rows']);
 	}
 
 	public function testWithNoPlaceSearchNobodyIsAskedWhileTyping(): void {
@@ -787,7 +926,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 		self::assertSame(Http::STATUS_OK, $this->ask('farmacia', Server::get(IClientService::class), typing: true)->getStatus());
 
 		self::assertSame(
-			['/plain/api?q=farmacia', '/plain/api?q=farmacia'],
+			array_fill(0, 4, '/plain/api?q=farmacia'),
 			array_map(static fn (array $received): string => strtok($received['uri'], '&'), $this->received()),
 		);
 	}
@@ -798,10 +937,11 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 		$this->assertFailsQuietly(typing: true);
 
-		self::assertCount(1, $this->received(), 'a redirect was followed, or a failure asked on');
+		self::assertCount(3, $this->received(), 'a redirect was followed, or the stops were asked for after three failures');
 	}
 
-	public function testAPlaceSearchThatStaysSilentIsGivenUpOnAfterThreeSeconds(): void {
+	/** Three for each request, and none is sent once the six of the text are over. */
+	public function testAPlaceSearchThatStaysSilentIsGivenUpOnAfterSixSeconds(): void {
 		$silent = stream_socket_server('tcp://127.0.0.1:0');
 		$this->placesAt('http://' . stream_socket_get_name($silent, false));
 
@@ -810,7 +950,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 		$seconds = (hrtime(true) - $start) / 1e9;
 
 		fclose($silent);
-		self::assertGreaterThan(2.5, $seconds);
+		self::assertGreaterThan(5.5, $seconds);
 		self::assertLessThan(8, $seconds);
 	}
 
@@ -890,6 +1030,9 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 	/** Over HTTP, since who may call a route is the platform's to decide. */
 	public function testOnlyAnAdministratorReadsOrSavesTheAddress(): void {
+		// The web server keeps the settings it read for three seconds, so those of the tests before: a delete makes it forget them.
+		$this->request('DELETE', '/ocs/v2.php/apps/provisioning_api/api/v1/config/apps/territorio/' . self::KEY_PLACES_URL);
+
 		$password = bin2hex(random_bytes(16));
 		Server::get(IUserManager::class)->createUser(self::STAFF, $password);
 		$staff = ['auth' => [self::STAFF, $password], 'http_errors' => false];
@@ -967,7 +1110,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 		$this->placesAt(self::PLACES);
 
 		self::assertSame($status, $this->ask('farm', $this->clients(self::answer()), body: $body, typing: true)->getStatus());
-		self::assertCount($status === Http::STATUS_OK ? 2 : 0, $this->asked);
+		self::assertCount($status === Http::STATUS_OK ? 4 : 0, $this->asked);
 	}
 
 	public function testAnySignedInPersonAsksThroughTheRoutesAndNobodyElse(): void {
@@ -989,7 +1132,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 		}
 	}
 
-	/** The one plain answer of every failure and its one line, with the log at its most talkative. */
+	/** The one plain answer of every failure and the one line of each request that failed, with the log at its most talkative. */
 	private function assertFailsQuietly(bool $typing = false): void {
 		$this->setSystemValue('loglevel', 0);
 		$log = Server::get(IConfig::class)->getSystemValueString('logfile')
@@ -1002,7 +1145,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 		self::assertSame(['message' => $typing ? 'unavailable' : 'OpenStreetMap no respondió.'], $answer->getData());
 		clearstatcache();
 		$logged = (string)file_get_contents($log, offset: $before);
-		self::assertSame(1, substr_count($logged, $typing ? 'A Place search failed' : 'An OpenStreetMap search failed'));
+		self::assertSame($typing ? 3 : 1, substr_count($logged, $typing ? 'A Place search failed' : 'An OpenStreetMap search failed'));
 		foreach (['Rosa', 'Secreta', '4711', 'Service text'] as $secret) {
 			self::assertStringNotContainsString($secret, $logged);
 		}
@@ -1050,11 +1193,16 @@ final class OsmSearchTest extends IntegrationTestCase {
 		return $this->ask($text, $this->clients(...$answers), typing: true);
 	}
 
-	/** @return array{string, string} what Photon gave for $text in the Comuna extent and in the whole country */
-	private static function photon(string $text): array {
-		$saved = json_decode((string)file_get_contents(__DIR__ . '/../fixtures/photon-valdivia.json'), true)[$text];
+	/** @return list<string> what Photon gave for $text in the Comuna extent, a degree around it and the whole country, and the Comuna's stops, car parks and paths */
+	private static function photon(string $text, string $saved = 'photon-valdivia.json'): array {
+		$answers = json_decode((string)file_get_contents(__DIR__ . "/../fixtures/$saved"), true)[$text];
 
-		return array_map(static fn (array $answer): string => json_encode($answer, JSON_THROW_ON_ERROR), [$saved['comuna'], $saved['chile']]);
+		return array_map(static fn (string $asked): string => json_encode($answers[$asked], JSON_THROW_ON_ERROR), ['comuna', 'wider', 'chile', 'last']);
+	}
+
+	/** @return list<array{string, string}> */
+	private static function namesAndCities(array $rows): array {
+		return array_map(static fn (array $row): array => [$row['name'], $row['city']], $rows);
 	}
 
 	private function settings(): AdminSettingsController {

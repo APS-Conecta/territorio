@@ -87,10 +87,11 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
   page shows and only an administrator can change, with `occ`; the map's page says only whether there is
   one. Nextcloud's block of local addresses is lifted for this request alone, so that setting can point the
   server at any host and port it reaches, with a `GET` for a path that ends in `/api`. The address passes
-  the same check when it is asked, no redirect is followed, and each of the two requests of a text ends at
-  3 seconds or 2 MB. They wait for no turn, so a person who types holds a PHP worker for 6 seconds at most
-  each time. Without that setting, or with `osm_search_url` empty, nobody is asked. Its answer is as
-  untrusted as OpenStreetMap's, and the same fields of it reach the browser, the ids aside.
+  the same check when it is asked, no redirect is followed, and each of the three or four requests of a text
+  ends at 3 seconds or 2 MB, and all of them at 6 seconds. They wait for no turn, so a person who types holds
+  a PHP worker for 6 seconds at most each time. Without that setting, or with `osm_search_url` empty, nobody
+  is asked. Its answer is as untrusted as OpenStreetMap's, and the same fields of it reach the browser, the
+  ids aside.
 - **Search privacy:** a person may type a neighbour's name or address. While typing it goes to the Place
   search alone, in the suite's own network. When a person asks OpenStreetMap, the text and one box leave
   the centre: the Comuna extent, or the area on screen when no Comuna is set. When the Comuna gives few

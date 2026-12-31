@@ -13238,6 +13238,7 @@ def _exported(page):
 
 
 OSM_SEARCH_URL = "**/apps/territorio/osm-search"
+PLACE_SEARCH_URL = "**/apps/territorio/place-search"
 # The titles of `_osm_rows`: a house number with no name goes by its address.
 OSM_TITLES = ["Farmacia Popular", "Avenida Ramón Picarte", "General Lagos 1107"]
 
@@ -13291,7 +13292,7 @@ def _osm_rows(page):
 
 
 def openstreetmap_is_asked_only_when_told(page, errors, failures):
-    """#477: typing asks nothing; Enter asks once, over the shared spinner; the answer is
+    """#477: typing asks it nothing; Enter asks once, over the shared spinner; the answer is
     listed under its linked credit, every row within the keyboard's reach. A place gets a pin
     and a card, a street is fitted, and the Registry gains nothing. A failure says so in one
     line, and «Reintentar» asks again, with «En tu mapa» still there. The answers are this
@@ -14052,6 +14053,188 @@ def the_rest_of_the_region_follows_a_short_answer(page, errors, failures):
         box.fill("")
         dismiss(page)
         retire_in_the_registry(page, hospital["name"])
+
+
+def _open_map_with_place_search(page, address):
+    """Set the Place search's address, or take it away when empty, and reload the map until its page
+    says so: the web workers keep the settings they read for some seconds."""
+    if address:
+        occ("config:app:set", "territorio", "place_search_url", "--value", address)
+    else:
+        occ("config:app:delete", "territorio", "place_search_url")
+
+    def says_so():
+        page.goto(f"{BASE}/apps/territorio/", wait_until="domcontentloaded")
+        state = page.locator("#initial-state-territorio-placeSearch")
+        return json.loads(base64.b64decode(state.input_value())) == bool(address)
+
+    said = settles(page, says_so, timeout=5_000)
+    page.wait_for_selector('[data-testid="map-canvas"]', timeout=30_000)
+    return said
+
+
+# Every title the search box lists under «© OpenStreetMap», from here on.
+OSM_TITLES_SEEN = """() => {
+    window.osmTitlesSeen = new Set()
+    new MutationObserver(() => {
+        for (const title of document.querySelectorAll('.territorio-omnibox__osm .territorio-omnibox__item-title')) {
+            window.osmTitlesSeen.add(title.textContent.trim())
+        }
+    }).observe(document.body, { childList: true, characterData: true, subtree: true })
+}"""
+
+
+def streets_and_places_are_found_while_typing(browser, failures):
+    """#505: from the third letter, once the keys rest, the centre's own Place search is asked, and
+    its rows show under «© OpenStreetMap» with their city, before the row that asks OpenStreetMap.
+    They stay until the next text's arrive, and an answer that comes late is never listed. A row
+    opens as any other, and leaves once it is recorded. A failure says nothing: the records and the
+    last row are there. The answers are this check's own."""
+    page = _own_page(browser)
+    page.clock.install()
+    typed, found = f"Rediseño {REDESIGN}", f"Farmacia Prat {RUN}"
+    asked, live = [], []
+    page.route(PLACE_SEARCH_URL, lambda route: asked.append(route))
+    page.route(OSM_SEARCH_URL, lambda route: live.append(route))
+    box = page.locator(SEARCH)
+    osm = page.locator(".territorio-omnibox__osm")
+    own = page.locator(".territorio-omnibox__own").locator(OMNIBOX_ITEM)
+    card = page.locator(".territorio-found-card")
+
+    def texts():
+        return [route.request.post_data_json["text"] for route in asked]
+
+    def last_row(text):
+        return osm.get_by_role("option", name=f"Buscar «{text}» en OpenStreetMap")
+
+    def asks(text):
+        """Type `text` at once; the request it sends, or None."""
+        sent = len(asked)
+        box.fill(text)
+        if settles(page, lambda: texts()[sent:] == [text], timeout=5_000):
+            return asked[-1]
+        failures.append(f"typing {text!r} asked for {texts()[sent:]} (#505)")
+        return None
+
+    def lists(titles, when):
+        if not settles(page, lambda: _osm_titles(osm) == titles, timeout=5_000):
+            failures.append(f"{when} listed {_osm_titles(osm)}, not {titles} (#505)")
+
+    try:
+        if not _open_map_with_place_search(page, "http://places.invalid:2322/"):
+            failures.append("the map does not say there is a Place search (#505)")
+            return
+        rows = [{**row, "city": "Valdivia"} for row in _osm_rows(page)]
+        rows[0]["name"] = found
+        titles = [rows[0]["name"], *OSM_TITLES[1:]]
+
+        # The page's clock moves only when told, so that no slow key looks like a rest.
+        page.clock.pause_at(page.evaluate("() => Date.now() + 1000"))
+        box.press_sequentially(typed[:2])
+        page.clock.run_for(2_000)
+        box.press_sequentially(typed[2:8])
+        page.clock.run_for(250)
+        settles(page, lambda: len(asked) > 0, timeout=5_000)
+        box.press_sequentially(typed[8:])
+        page.clock.run_for(250)
+        settles(page, lambda: len(asked) > 1, timeout=5_000)
+        page.clock.resume()
+        if texts() != [typed[:8], typed]:
+            failures.append(
+                f"typing {typed!r} with one rest asked for {texts()} (#505)"
+            )
+            return
+        sent = sorted(asked[-1].request.post_data_json)
+        if sent != ["east", "north", "south", "text", "west"]:
+            failures.append(f"typing sent {sent} (#505)")
+
+        # The first text's answer comes last.
+        page.evaluate(OSM_TITLES_SEEN)
+        asked[1].fulfill(json={"rows": rows})
+        lists(titles, "the Place search's answer")
+        late = f"Respuesta tardía {RUN}"
+        asked[0].fulfill(json={"rows": [{**rows[0], "name": late}]})
+        kinds = osm.locator(".territorio-omnibox__item-subtitle").all_inner_texts()
+        if kinds != [
+            "Farmacia · Chacabuco 445, Valdivia",
+            "Calle · Valdivia",
+            "Otro · Valdivia",
+        ]:
+            failures.append(
+                f"the rows found while typing are described as {kinds} (#505)"
+            )
+        options = osm.get_by_role("option").all_inner_texts()
+        if len(options) != 4 or f"Buscar «{typed}»" not in options[-1]:
+            failures.append(f"OpenStreetMap's group holds {options} (#505)")
+        if not osm.get_by_role("link", name="© OpenStreetMap", exact=True).is_visible():
+            failures.append("the rows found while typing have no credit (#505)")
+        page.screenshot(path=str(SHOTS / "osm-typing.png"), full_page=False)
+
+        # The next text's answer is on its way: the rows stay. When it comes, a row marked below the
+        # records is let go, since another may stand there, and a record is not.
+        for text, arrow, answer in (
+            (typed[:-1], "ArrowUp", rows[:2]),
+            (typed[:-2], "ArrowDown", rows),
+        ):
+            before = _osm_titles(osm)
+            if (route := asks(text)) is None:
+                return
+            if _osm_titles(osm) != before or not last_row(text).is_visible():
+                failures.append(
+                    f"while the next answer came, {_osm_titles(osm)} was listed, not {before} (#505)"
+                )
+            box.press(arrow)
+            route.fulfill(json={"rows": answer})
+            lists([row["name"] or row["address"] for row in answer], "the next answer")
+            marked = box.get_attribute("aria-activedescendant")
+            if (marked is None) != (arrow == "ArrowUp"):
+                failures.append(
+                    f"after {arrow} and a new answer, {marked} is marked (#505)"
+                )
+        if late in page.evaluate("() => [...window.osmTitlesSeen]"):
+            failures.append("the answer to an earlier text was listed (#505)")
+
+        # A failure is no news: the records, and the row that asks OpenStreetMap, which works.
+        text = typed[:-3]
+        if (route := asks(text)) is None:
+            return
+        route.fulfill(status=503, json={"message": "unavailable"})
+        lists([], "a failed Place search")
+        if (said := osm.inner_text().split("\n"))[
+            0
+        ] != f"Buscar «{text}» en OpenStreetMap":
+            failures.append(f"after a failure OpenStreetMap's group says {said} (#505)")
+        if own.count() == 0:
+            failures.append("a failed Place search took the records away (#505)")
+        page.screenshot(path=str(SHOTS / "osm-typing-failed.png"), full_page=False)
+        last_row(text).click()
+        if not settles(page, lambda: len(live) == 1, timeout=5_000):
+            failures.append("after a failure the last row asked nothing (#505)")
+            return
+        live[0].fulfill(json={"rows": rows})
+        lists(titles, "OpenStreetMap, asked after a failure,")
+
+        # A row opens its card. Recorded, it leaves the list with the next answer.
+        text = typed[:-4]
+        if (route := asks(text)) is None:
+            return
+        route.fulfill(json={"rows": rows})
+        osm.get_by_role("option", name=rows[0]["name"]).click()
+        if not settles(page, card.get_by_text(kinds[0]).is_visible, timeout=5_000):
+            failures.append("a row found while typing opened no card (#505)")
+            return
+        card.get_by_role("button", name="Agregar al mapa", exact=True).click()
+        save(page, failures, "the place found while typing")
+        if not settles(page, lambda: texts()[-2:] == [text, text], timeout=5_000):
+            failures.append("a place just recorded is not asked about again (#505)")
+            return
+        asked[-1].fulfill(json={"rows": rows[1:]})
+        box.focus()
+        lists(titles[1:], "the answer after recording a place")
+    finally:
+        retire_in_the_registry(page, found)
+        _open_map_with_place_search(page, "")
+        page.context.close()
 
 
 def _list_and_pins(page):
@@ -16254,6 +16437,7 @@ def main():
         run(a_street_is_marked_until_the_next_thing_is_shown, page, failures)
         run(the_search_in_openstreetmap_can_be_switched_off, page, errors, failures)
         run(the_rest_of_the_region_follows_a_short_answer, page, errors, failures)
+        streets_and_places_are_found_while_typing(browser, failures)
         run(the_map_controls_wear_the_theme, page, failures)
         run(the_panels_and_views_wear_the_theme, page, errors, failures)
         run(an_ods_import_is_reviewed_before_it_writes, page, failures)

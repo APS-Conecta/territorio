@@ -10,8 +10,10 @@ namespace OCA\Territorio\Domain;
 use APS\Common\Text;
 
 /**
- * An OpenStreetMap result (CONTEXT.md), read out of one feature of Nominatim's geocodejson answer:
+ * An OpenStreetMap result (CONTEXT.md), read out of one feature of Nominatim's geocodejson answer or
+ * of Photon's, which says the same with no `geocoding` around it and a letter for the type:
  * https://nominatim.org/release-docs/latest/api/Output/#geocodejson
+ * https://github.com/komoot/photon/blob/master/docs/api-v1.md
  *
  * Depends on no OCP class, so it tests in bare PHP.
  */
@@ -39,7 +41,7 @@ final class OsmResult {
 		'highway=bus_stop' => 'movilidad_transporte/paradero',
 	];
 
-	private const ID_LETTERS = ['node' => 'N', 'way' => 'W', 'relation' => 'R'];
+	private const ID_LETTERS = ['node' => 'N', 'way' => 'W', 'relation' => 'R', 'N' => 'N', 'W' => 'W', 'R' => 'R'];
 
 	private function __construct(
 		/** Its OpenStreetMap id, as the service takes it back: N, W or R and digits. */
@@ -58,7 +60,7 @@ final class OsmResult {
 
 	/** Null for a result with no OpenStreetMap object behind it, such as a postcode, or with no position. */
 	public static function read(mixed $feature): ?self {
-		$said = (array)($feature['properties']['geocoding'] ?? null);
+		$said = (array)($feature['properties']['geocoding'] ?? $feature['properties'] ?? null);
 		$letter = self::ID_LETTERS[self::text($said, 'osm_type')] ?? null;
 		$lines = self::lines([$feature['geometry']['coordinates'] ?? null]);
 		if ($letter === null || !is_int($said['osm_id'] ?? null) || $lines === []) {

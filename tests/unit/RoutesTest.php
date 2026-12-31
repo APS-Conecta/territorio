@@ -40,6 +40,7 @@ final class RoutesTest extends TestCase {
 			'import#revert',
 			'boundary#inView',
 			'osmSearch#search',
+			'osmSearch#places',
 			'export#plain',
 			'export#withContacts',
 			'export#history',

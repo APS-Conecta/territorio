@@ -37,9 +37,10 @@ use OCP\Server;
 use Psr\Log\LoggerInterface;
 
 /**
- * The search a person runs in OpenStreetMap (ADR-0004), asked through its route's controller.
+ * The searches in OpenStreetMap (ADR-0004), asked through their routes' controller: the one a person
+ * runs, and the one of the centre's own Place search while typing.
  *
- * Nothing here asks the real service: an answer is one saved by hand, or comes from a stand-in on
+ * Nothing here asks a real service: an answer is one saved by hand, or comes from a stand-in on
  * this machine, and the instance's own address is a name that never resolves (the Makefile's
  * instance-up).
  */
@@ -48,6 +49,9 @@ final class OsmSearchTest extends IntegrationTestCase {
 	private const STAFF = 'osm-search-staff';
 	/** Typed where a failure could leak it into the log. */
 	private const TYPED = 'Rosa Secreta 4711';
+	/** The setting and its value as the suite writes them (APS-Conecta/gestion-aio#782). */
+	private const KEY_PLACES_URL = 'place_search_url';
+	private const PLACES = 'http://places.invalid:2322/';
 	private const MAX_BYTES = 2 * 1024 * 1024;
 
 	/** @var list<array{string, array<string, mixed>}> what the app asked the HTTP client for */
@@ -73,6 +77,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 		parent::tearDown();
 		$config = Server::get(IAppConfig::class);
 		$config->setValueString('territorio', OsmSearchService::KEY_URL, $this->address);
+		$config->deleteKey('territorio', self::KEY_PLACES_URL);
 		$config->deleteKey('territorio', ComunaConfig::KEY_CUT);
 		$config->deleteKey('territorio', ComunaConfig::KEY_NAME);
 		foreach ($this->system as $key => $value) {
@@ -638,6 +643,177 @@ final class OsmSearchTest extends IntegrationTestCase {
 		}
 	}
 
+	/** @dataProvider boxes */
+	public function testTypingAsksThePlaceSearchForTheComunaAndThenForChile(?string $cut, string $box): void {
+		if ($cut !== null) {
+			Server::get(ComunaConfig::class)->set(Comuna::of($cut, 'Valdivia'));
+		}
+
+		$this->type('  farm ', self::answer([]));
+
+		$chile = ['q' => 'farm', 'countrycode' => 'CL', 'lang' => 'es', 'geometry' => 'true'];
+		self::assertSame(array_fill(0, 2, 'http://places.invalid:2322/api'), array_column($this->asked, 0));
+		self::assertSame(
+			[$chile + ['limit' => 20, 'bbox' => $box], $chile + ['limit' => 10]],
+			array_column(array_column($this->asked, 1), 'query'),
+		);
+	}
+
+	/** @return array<string, array{string, list<array{string, string, string, string}>}> each row's name, address, city and Subcategory, «calle» for a street */
+	public static function typed(): array {
+		$hospital = 'salud/establecimiento';
+		$pharmacy = 'salud/farmacia';
+		$other = 'sin_clasificar/otro';
+
+		return [
+			'farm' => ['farm', [
+				['Farmacias del Dr. Simi', 'Avenida Ramón Picarte 2661', 'Valdivia', $pharmacy],
+				['Farmacia Prat', 'Letelier 236', 'Valdivia', $pharmacy],
+				['Farmacia Popular', 'Chacabuco 445', 'Valdivia', $pharmacy],
+				['Farmacias Ahumada', 'Avenida Ramón Picarte 442', 'Valdivia', $pharmacy],
+				['Farmacia K-Sol', 'Avenida Ramón Picarte 2621', 'Valdivia', $pharmacy],
+				['Farmacia Municipal Zona Sur Dr. Carlos Lorca Tobar', 'Avenida Ramón Picarte 2582', 'Valdivia', $pharmacy],
+				['Farmacias del Dr. Simi', 'Montes Claros', 'Valdivia', $pharmacy],
+				['Farmax 741', 'Camilo Henríquez 780', 'Valdivia', $pharmacy],
+				['Farmacias del Dr. Simi', 'Arauco 371', 'Valdivia', $pharmacy],
+				['Farmacias Ahumada', 'Camilo Henríquez 310', 'Valdivia', $pharmacy],
+			]],
+			// One avenue in eight pieces, and then the country's. The town of Pica is in no city.
+			'picar' => ['picar', [
+				['Avenida Ramón Picarte', '', 'Valdivia', 'calle'],
+				['Picaro', 'Avenida Vitacura', 'Santiago', $other],
+				['Picaro', 'Avenida Vitacura', 'Santiago', $other],
+				['Picarquín', '', 'Mostazal', $other],
+				['Picarte', '', 'Santiago', 'calle'],
+				['Picarte', '', 'Valparaíso', 'calle'],
+				['Pica', '', '', $other],
+				['Parque Hacienda Picarquín', '', 'Mostazal', $other],
+				['Cerro Picarte', '', 'San José de Maipo', $other],
+				['La Picardía', '', 'Los Ángeles', $other],
+			]],
+			// Both answers hold it.
+			'general lagos 1107' => ['general lagos 1107', [['', 'General Lagos 1107', 'Valdivia', $other]]],
+			'hospital de quilp' => ['hospital de quilp', [
+				['Potreros Hospital Veterinario', '', 'Valdivia', $other],
+				['Ex Hospital Veterinario e Instituto de Ciencia Animal', 'Avenida Zoltan Nagy Yantstsky', 'Valdivia', $other],
+				['Potreros Ex-Hospital veterinario', '', 'Valdivia', $other],
+				['Hospital Regional de Valdivia', 'Santiago Bueras 1003', 'Valdivia', $hospital],
+				['Registro Civil SO Hospital Valdivia', 'Santiago Bueras', 'Valdivia', $other],
+				['Hospital Clínico Veterinario UACH', 'Hospital Veterinario UACH', 'Valdivia', $other],
+				['Escuela Hospitalaria Valdivia', 'Tornagaleones', 'Valdivia', 'educacion/colegio'],
+				['Quilapán', '', 'Valdivia', 'calle'],
+				['Las Quilas', '', 'Valdivia', 'calle'],
+				['Quillahue', '', 'Valdivia', 'calle'],
+			]],
+		];
+	}
+
+	/** @dataProvider typed */
+	public function testTheComunasRowsComeFirstAndThenTheCountrysEachWithItsCity(string $text, array $expected): void {
+		$index = Server::get(TaxonomyService::class)->subcategoryIndex();
+
+		$rows = $this->type($text, ...self::photon($text))->getData()['rows'];
+
+		self::assertSame($expected, array_map(static fn (array $row): array => [
+			$row['name'],
+			$row['address'],
+			$row['city'],
+			$row['street'] ? 'calle' : $index[$row['subcategoryId']]['category'] . '/' . $index[$row['subcategoryId']]['subcategory'],
+		], $rows));
+	}
+
+	public function testAPlaceFarAwayIsListedWhenTheComunaHasNone(): void {
+		[, $chile] = self::photon('hospital de quilp');
+
+		$rows = $this->type('hospital de quilp', self::answer([]), $chile)->getData()['rows'];
+
+		self::assertSame([
+			['Hospital de Quilpué', 'San Martín 1270', 'Quilpué'],
+			['Hospital de Quilpué - Unidad de Salud Mental', 'Serrano 1060', 'Quilpué'],
+		], array_map(static fn (array $row): array => [$row['name'], $row['address'], $row['city']], $rows));
+	}
+
+	/** Eight pieces of the avenue, whose corners are those of all of them. */
+	public function testAStreetFoundWhileTypingIsOneRowWithItsWholeLine(): void {
+		$avenue = $this->type('picar', ...self::photon('picar'))->getData()['rows'][0];
+
+		self::assertSame([3, 4, 3, 3, 5, 2, 8, 2], array_map(count(...), $avenue['line']));
+		self::assertEqualsWithDelta([[-39.8446214, -73.2384849], [-39.8153717, -73.2018516]], $avenue['bounds'], 1e-9);
+	}
+
+	/** The country's answer repeats a piece the Comuna's gave: the street's line has it once. */
+	public function testAPieceInBothAnswersIsDrawnOnce(): void {
+		[$comuna] = self::photon('picar');
+
+		$rows = $this->type('picar', $comuna, $comuna)->getData()['rows'];
+
+		self::assertSame([8], array_map(count(...), array_column($rows, 'line')));
+	}
+
+	public function testAPlaceTheRegistryHoldsIsLeftOutWhileTyping(): void {
+		$this->place('Farmacia Popular', self::north(0));
+
+		$names = array_column($this->type('farm', ...self::photon('farm'))->getData()['rows'], 'name');
+
+		self::assertNotContains('Farmacia Popular', $names);
+		// Its place goes to the eleventh.
+		self::assertSame([10, 'FARMACIA'], [count($names), end($names)]);
+	}
+
+	public function testWithNoPlaceSearchNobodyIsAskedWhileTyping(): void {
+		$answer = $this->ask('farm', $this->clients(self::answer()), typing: true);
+
+		self::assertSame(Http::STATUS_SERVICE_UNAVAILABLE, $answer->getStatus());
+		self::assertSame(['message' => 'unavailable'], $answer->getData());
+		self::assertSame([], $this->asked);
+	}
+
+	/** «Dirección del servicio» is the one switch of both searches. */
+	public function testWithTheSearchOffNobodyIsAskedWhileTyping(): void {
+		$this->settings()->saveOsmSearch('');
+
+		self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $this->type('farm', self::answer())->getStatus());
+		self::assertSame([], $this->asked);
+	}
+
+	/** Nextcloud refuses a local address, and lets the Place search alone reach one. */
+	public function testOnlyThePlaceSearchMayBeAtALocalAddress(): void {
+		$address = $this->standIn('plain');
+		$this->setSystemValue('allow_local_remote_servers', false);
+		Server::get(IAppConfig::class)->setValueString('territorio', OsmSearchService::KEY_URL, $address);
+		$this->placesAt($address);
+
+		self::assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $this->ask('farmacia', Server::get(IClientService::class))->getStatus());
+		self::assertSame(Http::STATUS_OK, $this->ask('farmacia', Server::get(IClientService::class), typing: true)->getStatus());
+
+		self::assertSame(
+			['/plain/api?q=farmacia', '/plain/api?q=farmacia'],
+			array_map(static fn (array $received): string => strtok($received['uri'], '&'), $this->received()),
+		);
+	}
+
+	/** @dataProvider failures */
+	public function testAFailureWhileTypingIsOneWordAndLogsNothingTyped(string $how): void {
+		$this->placesAt($this->standIn($how));
+
+		$this->assertFailsQuietly(typing: true);
+
+		self::assertCount(1, $this->received(), 'a redirect was followed, or a failure asked on');
+	}
+
+	public function testAPlaceSearchThatStaysSilentIsGivenUpOnAfterThreeSeconds(): void {
+		$silent = stream_socket_server('tcp://127.0.0.1:0');
+		$this->placesAt('http://' . stream_socket_get_name($silent, false));
+
+		$start = hrtime(true);
+		$this->assertFailsQuietly(typing: true);
+		$seconds = (hrtime(true) - $start) / 1e9;
+
+		fclose($silent);
+		self::assertGreaterThan(2.5, $seconds);
+		self::assertLessThan(8, $seconds);
+	}
+
 	/** @return array<string, array{string}> */
 	public static function otherAddresses(): array {
 		return [
@@ -728,6 +904,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 		$map = (string)$this->request('GET', '/index.php/apps/territorio/', $staff)->getBody();
 		self::assertTrue(self::initialState($map, 'osmSearch'), "a colleague's save switched the search off");
 		self::assertStringNotContainsString('osmSearchAddress', $map);
+		self::assertFalse(self::initialState($map, 'placeSearch'), 'typing would ask a Place search the instance does not have');
 
 		$settings = (string)$this->request('GET', '/index.php/settings/admin/territorio')->getBody();
 		self::assertSame('https://nominatim.invalid', self::initialState($settings, 'osmSearchAddress'));
@@ -740,8 +917,8 @@ final class OsmSearchTest extends IntegrationTestCase {
 		}
 	}
 
-	/** @return array<string, array{array<string, mixed>, int}> */
-	public static function bodies(): array {
+	/** @return array<string, array{array<string, mixed>, int}> what both searches take */
+	public static function questions(): array {
 		return [
 			'the longest text' => [['text' => str_repeat('ñ', 200)], Http::STATUS_OK],
 			'one character more' => [['text' => str_repeat('ñ', 201)], Http::STATUS_UNPROCESSABLE_ENTITY],
@@ -755,6 +932,12 @@ final class OsmSearchTest extends IntegrationTestCase {
 			'a text for a number' => [['south' => '-33.55&email=x'], Http::STATUS_UNPROCESSABLE_ENTITY],
 			'no number' => [['east' => null], Http::STATUS_UNPROCESSABLE_ENTITY],
 			'not a number' => [['north' => NAN], Http::STATUS_UNPROCESSABLE_ENTITY],
+		];
+	}
+
+	/** @return array<string, array{array<string, mixed>, int}> */
+	public static function bodies(): array {
+		return self::questions() + [
 			'another reach' => [['reach' => 'chile'], Http::STATUS_UNPROCESSABLE_ENTITY],
 			'forty ids of the three kinds' => [
 				['exclude' => ['N1', 'W' . str_repeat('9', 19), ...array_fill(0, 38, 'R3')]],
@@ -779,7 +962,15 @@ final class OsmSearchTest extends IntegrationTestCase {
 		self::assertCount($status === Http::STATUS_OK ? 1 : 0, $this->asked);
 	}
 
-	public function testAnySignedInPersonAsksThroughTheRouteAndNobodyElse(): void {
+	/** @dataProvider questions */
+	public function testOnlyWhatTheRouteTakesIsAskedWhileTyping(array $body, int $status): void {
+		$this->placesAt(self::PLACES);
+
+		self::assertSame($status, $this->ask('farm', $this->clients(self::answer()), body: $body, typing: true)->getStatus());
+		self::assertCount($status === Http::STATUS_OK ? 2 : 0, $this->asked);
+	}
+
+	public function testAnySignedInPersonAsksThroughTheRoutesAndNobodyElse(): void {
 		$password = bin2hex(random_bytes(16));
 		Server::get(IUserManager::class)->createUser(self::STAFF, $password);
 		$body = ['json' => ['text' => 'farmacia'] + self::ON_SCREEN, 'http_errors' => false];
@@ -789,24 +980,29 @@ final class OsmSearchTest extends IntegrationTestCase {
 		self::assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $staff->getStatusCode());
 		self::assertSame(['message' => 'OpenStreetMap no respondió.'], json_decode((string)$staff->getBody(), true));
 
-		$nobody = $this->request('POST', '/index.php/apps/territorio/osm-search', $body + ['auth' => null]);
-		self::assertSame(Http::STATUS_UNAUTHORIZED, $nobody->getStatusCode());
+		$staff = $this->request('POST', '/index.php/apps/territorio/place-search', $body + ['auth' => [self::STAFF, $password]]);
+		self::assertSame(Http::STATUS_SERVICE_UNAVAILABLE, $staff->getStatusCode());
+
+		foreach (['osm-search', 'place-search'] as $route) {
+			$nobody = $this->request('POST', "/index.php/apps/territorio/$route", $body + ['auth' => null]);
+			self::assertSame(Http::STATUS_UNAUTHORIZED, $nobody->getStatusCode(), $route);
+		}
 	}
 
-	/** The one plain answer of every failure, with the log at its most talkative. */
-	private function assertFailsQuietly(): void {
+	/** The one plain answer of every failure and its one line, with the log at its most talkative. */
+	private function assertFailsQuietly(bool $typing = false): void {
 		$this->setSystemValue('loglevel', 0);
 		$log = Server::get(IConfig::class)->getSystemValueString('logfile')
 			?: Server::get(IConfig::class)->getSystemValueString('datadirectory') . '/nextcloud.log';
 		$before = is_file($log) ? (int)filesize($log) : 0;
 
-		$answer = $this->ask(self::TYPED, Server::get(IClientService::class));
+		$answer = $this->ask(self::TYPED, Server::get(IClientService::class), typing: $typing);
 
-		self::assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $answer->getStatus());
-		self::assertSame(['message' => 'OpenStreetMap no respondió.'], $answer->getData());
+		self::assertSame($typing ? Http::STATUS_SERVICE_UNAVAILABLE : Http::STATUS_INTERNAL_SERVER_ERROR, $answer->getStatus());
+		self::assertSame(['message' => $typing ? 'unavailable' : 'OpenStreetMap no respondió.'], $answer->getData());
 		clearstatcache();
 		$logged = (string)file_get_contents($log, offset: $before);
-		self::assertStringContainsString('An OpenStreetMap search failed', $logged);
+		self::assertSame(1, substr_count($logged, $typing ? 'A Place search failed' : 'An OpenStreetMap search failed'));
 		foreach (['Rosa', 'Secreta', '4711', 'Service text'] as $secret) {
 			self::assertStringNotContainsString($secret, $logged);
 		}
@@ -824,6 +1020,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 		array $body = [],
 		?ICacheFactory $caches = null,
 		?OsmSearchPace $pace = null,
+		bool $typing = false,
 	): JSONResponse {
 		$controller = new OsmSearchController(Server::get(IRequest::class), new OsmSearchService(
 			$clients,
@@ -837,11 +1034,27 @@ final class OsmSearchTest extends IntegrationTestCase {
 			$pace ?? $this->createStub(OsmSearchPace::class),
 		), Server::get(OsmSearchAddress::class));
 
-		return $controller->search(...$body + ['text' => $text] + self::ON_SCREEN);
+		$body += ['text' => $text] + self::ON_SCREEN;
+
+		return $typing ? $controller->places(...$body) : $controller->search(...$body);
 	}
 
 	private function search(string $text, string $answer, ?TaxonomyService $taxonomy = null): JSONResponse {
 		return $this->ask($text, $this->clients($answer), $taxonomy);
+	}
+
+	/** What typing $text comes to, with a Place search that gives these answers in turn. */
+	private function type(string $text, string ...$answers): JSONResponse {
+		$this->placesAt(self::PLACES);
+
+		return $this->ask($text, $this->clients(...$answers), typing: true);
+	}
+
+	/** @return array{string, string} what Photon gave for $text in the Comuna extent and in the whole country */
+	private static function photon(string $text): array {
+		$saved = json_decode((string)file_get_contents(__DIR__ . '/../fixtures/photon-valdivia.json'), true)[$text];
+
+		return array_map(static fn (array $answer): string => json_encode($answer, JSON_THROW_ON_ERROR), [$saved['comuna'], $saved['chile']]);
 	}
 
 	private function settings(): AdminSettingsController {
@@ -859,14 +1072,14 @@ final class OsmSearchTest extends IntegrationTestCase {
 		return json_decode((string)base64_decode($found[1], true), true);
 	}
 
-	/** An HTTP client that writes down what it is asked and replies with $answer. */
-	private function clients(string $answer): IClientService {
-		$response = $this->createStub(IResponse::class);
-		$response->method('getStatusCode')->willReturn(Http::STATUS_OK);
-		$response->method('getBody')->willReturn($answer);
+	/** An HTTP client that writes down what it is asked and replies with each answer in turn, the last from then on. */
+	private function clients(string ...$answers): IClientService {
 		$client = $this->createStub(IClient::class);
-		$client->method('get')->willReturnCallback(function (string $url, array $options) use ($response): IResponse {
+		$client->method('get')->willReturnCallback(function (string $url, array $options) use (&$answers): IResponse {
 			$this->asked[] = [$url, $options];
+			$response = $this->createStub(IResponse::class);
+			$response->method('getStatusCode')->willReturn(Http::STATUS_OK);
+			$response->method('getBody')->willReturn(count($answers) > 1 ? array_shift($answers) : $answers[0]);
 
 			return $response;
 		});
@@ -979,8 +1192,13 @@ final class OsmSearchTest extends IntegrationTestCase {
 		self::fail('the seed should have created «Sin clasificar · Otro»');
 	}
 
-	/** Runs the stand-in service and points the app at the way it is to answer. */
+	/** Runs the stand-in service and points the search a person runs at the way it is to answer. */
 	private function startStandIn(string $how): void {
+		$this->pointAt($this->standIn($how));
+	}
+
+	/** Runs the stand-in service and gives the address where it answers that way. */
+	private function standIn(string $how): string {
 		if ($this->standIn === null) {
 			$free = stream_socket_server('tcp://127.0.0.1:0');
 			$this->standInAddress = (string)stream_socket_get_name($free, false);
@@ -994,13 +1212,18 @@ final class OsmSearchTest extends IntegrationTestCase {
 			);
 			self::assertStringContainsString('started', (string)fgets($pipes[2]));
 		}
-		$this->pointAt("http://$this->standInAddress/$how");
+
+		return "http://$this->standInAddress/$how";
 	}
 
 	private function pointAt(string $address): void {
 		// The suite's own setting, which also lets Nextcloud's client reach this machine.
 		$this->setSystemValue('allow_local_remote_servers', true);
 		Server::get(IAppConfig::class)->setValueString('territorio', OsmSearchService::KEY_URL, $address);
+	}
+
+	private function placesAt(string $address): void {
+		Server::get(IAppConfig::class)->setValueString('territorio', self::KEY_PLACES_URL, $address);
 	}
 
 	private function setSystemValue(string $key, mixed $value): void {

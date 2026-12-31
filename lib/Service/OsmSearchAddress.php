@@ -11,7 +11,7 @@ use OCA\Territorio\AppInfo\Application;
 use OCA\Territorio\Exception\InvalidOsmSearchAddressException;
 use OCP\IAppConfig;
 
-/** Where the search in OpenStreetMap asks. Empty means the search is off. */
+/** Where the searches in OpenStreetMap ask: the one a person runs, and the one while typing. Empty means the search is off. */
 class OsmSearchAddress {
 	public function __construct(
 		private IAppConfig $appConfig,
@@ -21,6 +21,14 @@ class OsmSearchAddress {
 	/** As it is stored, which `occ` can do past {@see self::check()}: whoever asks it checks it first. */
 	public function get(): string {
 		return trim($this->appConfig->getValueString(Application::APP_ID, OsmSearchService::KEY_URL, OsmSearchService::PUBLIC_SERVICE));
+	}
+
+	/**
+	 * The address of the centre's own Place search, which the suite writes and no screen shows. Empty when
+	 * there is none, and while {@see self::get()} is empty: that one setting turns off both searches.
+	 */
+	public function ofPlaces(): string {
+		return $this->get() === '' ? '' : trim($this->appConfig->getValueString(Application::APP_ID, OsmSearchService::KEY_PLACES_URL));
 	}
 
 	/** @throws InvalidOsmSearchAddressException */

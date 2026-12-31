@@ -34,8 +34,8 @@ in one place. There is no setting.
 
 - **A server-side proxy.** The Tile Usage Policy says OSMF generally does not recommend proxies:
   traffic from every user of an instance would reach OSM from one address, and the instance would
-  take on a server-side fetch for every tile. The app's one server-side fetch is the search a person
-  runs ([ADR-0004](0004-openstreetmap-is-tiles-and-offline-imports-only.md)).
+  take on a server-side fetch for every tile. The app's only server-side fetches are its
+  two searches ([ADR-0004](0004-openstreetmap-is-tiles-and-offline-imports-only.md)).
 - **Vector rendering from OSM data.** It needs a tile source, which is the problem being solved,
   and it rewrites every layer above the basemap.
 - **Keeping PMTiles.** It works, and a clinic that has it keeps working until the release that

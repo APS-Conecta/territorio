@@ -62,6 +62,7 @@ class PageController extends Controller {
 	public function index(): TemplateResponse {
 		$this->initialState->provideInitialState('comuna', self::comunaState($this->comunaConfig->get()));
 		$this->initialState->provideInitialState('osmSearch', $this->osmSearchAddress->get() !== '');
+		$this->initialState->provideInitialState('placeSearch', $this->osmSearchAddress->ofPlaces() !== '');
 		$this->initialState->provideInitialState('taxonomy', $this->taxonomy->tree());
 		// The cursor is read BEFORE the Features, and the order matters. Read
 		// after, a change landing between the two reads is missing from the list

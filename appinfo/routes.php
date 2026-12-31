@@ -32,6 +32,8 @@ return [
 
 		// Streets and places in OpenStreetMap, when a person asks for them (ADR-0004).
 		['name' => 'osmSearch#search', 'url' => '/osm-search', 'verb' => 'POST'],
+		// And in the centre's own Place search, while the person types.
+		['name' => 'osmSearch#places', 'url' => '/place-search', 'verb' => 'POST'],
 
 		// Exports (ADR-0006). Two routes for one operation because
 		// #[PasswordConfirmationRequired] is an attribute on a method: the

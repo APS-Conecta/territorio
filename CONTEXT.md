@@ -19,7 +19,7 @@ The bounding box of the part of the Comuna where its health establishments are, 
 CUT code. A Comuna of several islands or pieces of land is drawn as several parts; the extent is the
 part holding the most DEIS establishments, or the largest part when none holds any. It decides only
 where the map first opens, and only while the live records' bounds are empty or zero-size (a lone Place),
-and which box a search in OpenStreetMap asks first; it never restricts where a person may pan. The
+and which box a search of streets and places asks first; it never restricts where a person may pan. The
 map reopens on a person's last extent (View); the first time, on the bounds of the live records, and
 while they are empty or zero-size and there is no Comuna extent, on Chile.
 _Avoid_: coverage area, map bounds, viewport, pan limit
@@ -123,8 +123,14 @@ snapping; a Limit names lines in words and points at none.
 _Avoid_: street, road, calle
 
 **OpenStreetMap result**:
-A street or place OpenStreetMap answers a search with. It is not in the Registry until someone adds it.
+A street or place of OpenStreetMap that a search finds: the Place search while typing, or OpenStreetMap
+itself when a person asks it. It is not in the Registry until someone adds it.
 _Avoid_: OSM place, search hit, suggestion
+
+**Place search**:
+The centre's own copy of OpenStreetMap's streets and places of Chile, which Territorio asks while a person
+types. It is a program of the suite; an install without one asks nothing while typing.
+_Avoid_: geocoder, autocomplete, local search
 
 ### Origin and stewardship
 

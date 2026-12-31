@@ -57,6 +57,7 @@
 							:modelValue="omniboxQuery"
 							:assets="liveFiltered"
 							:subcategories="subcategories"
+							:places="places"
 							:osm="osm"
 							:canAskOsm="osmSearch"
 							:osmRegion="osmRegion"
@@ -449,6 +450,10 @@ const POLL_INTERVAL_MS = 5000
 /** The most results a search lists for the Comuna: with fewer, the region is asked too. */
 const OSM_GROUP_ROWS = 10
 
+// While typing, the Place search is asked from this many letters, once no key has come for this long.
+const TYPED_LETTERS = 3
+const TYPING_REST_MS = 250
+
 /** The views the navigation switches between: `pane`'s values, in the order shown. */
 const PANES = [
 	{ id: 'mapa', name: 'Mapa', icon: mdiMapOutline },
@@ -514,6 +519,8 @@ export default {
 			revision: loadState('territorio', 'revision'),
 			/** Whether the search in OpenStreetMap is on: an administrator can switch it off. */
 			osmSearch: loadState('territorio', 'osmSearch'),
+			/** Whether there is a Place search to ask while typing. */
+			placeSearch: loadState('territorio', 'placeSearch'),
 			retiredFeatures: [],
 			// The View is personal (CONTEXT.md): this never leaves the browser and
 			// changing it changes nothing for anyone else.
@@ -528,6 +535,8 @@ export default {
 			pane: 'mapa',
 			// What the search box shows. Typing there offers matches and narrows nothing.
 			omniboxQuery: '',
+			// The streets and places the Place search found for it, or for the text before while its answer comes.
+			places: [],
 			// What asking OpenStreetMap for it came to, for the search box to show; null until asked.
 			osm: null,
 			// The same for the rest of the region, asked when the Comuna gave few results.
@@ -768,6 +777,7 @@ export default {
 			if (query.trim() === '') {
 				this.found = null
 			}
+			this.searchPlaces()
 		},
 
 		// Opening another record, creating one (null to N) or closing clears edit
@@ -796,6 +806,8 @@ export default {
 
 	beforeUnmount() {
 		this.stopPolling()
+		clearTimeout(this.typingTimer)
+		this.typed?.abort()
 		document.removeEventListener('visibilitychange', this.onVisibilityChange)
 		document.removeEventListener('keydown', this.leaveMapModeOnEscape)
 	},
@@ -858,6 +870,35 @@ export default {
 			this.selectAndPan(result.id)
 		},
 
+		/**
+		 * Ask the centre's own Place search for what the search box holds, once typing rests. A newer
+		 * text drops the answer on its way. A failure leaves no rows and says nothing.
+		 */
+		searchPlaces() {
+			clearTimeout(this.typingTimer)
+			this.typed?.abort()
+			const text = this.omniboxQuery.trim()
+			if (!this.placeSearch || text.length < TYPED_LETTERS) {
+				this.places = []
+				return
+			}
+			this.typed = new AbortController()
+			const { signal } = this.typed
+			this.typingTimer = setTimeout(async () => {
+				let rows = []
+				try {
+					const { data } = await axios.post(generateUrl('/apps/territorio/place-search'), { text, ...this.extent }, { signal })
+					rows = data.rows.map((row) => osmResult(row, this.subcategories))
+				} catch (exception) {
+					if (signal.aborted) {
+						return
+					}
+					warnError('asking the Place search failed', exception)
+				}
+				this.places = rows
+			}, TYPING_REST_MS)
+		},
+
 		/** Ask OpenStreetMap for what the search box holds, first in the Comuna. Only a person's Enter or click gets here. */
 		async searchOsm() {
 			if (this.osm?.state === 'waiting' || this.osmRegion?.state === 'waiting') {
@@ -907,7 +948,7 @@ export default {
 		/**
 		 * Show an OpenStreetMap result: a street marked in full, a place under a pin and a card of its own.
 		 *
-		 * @param {object} result one of `osm.rows` or `osmRegion.rows`
+		 * @param {object} result one of `places`, `osm.rows` or `osmRegion.rows`
 		 */
 		goToOsmResult(result) {
 			this.found = result
@@ -1668,9 +1709,10 @@ export default {
 
 				this.mergeFeature(data)
 				if (isNew) {
-					// OpenStreetMap's answer may still offer the place just recorded: the next search leaves it out.
+					// The answers may still offer the place just recorded: the next search leaves it out.
 					this.osm = null
 					this.osmRegion = null
+					this.searchPlaces()
 					showUndo('Guardado', () => this.retire(data.id))
 				}
 				// The cursor is deliberately NOT advanced here. Jumping it to our

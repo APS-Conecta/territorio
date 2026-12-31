@@ -19,7 +19,7 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\IRequest;
 
-/** The search a person runs in OpenStreetMap (ADR-0004). A POST, so that what was typed stays out of the web server's log. */
+/** The searches in OpenStreetMap (ADR-0004). Each is a POST, so that what was typed stays out of the web server's log. */
 class OsmSearchController extends Controller {
 	use Refuses;
 
@@ -32,7 +32,7 @@ class OsmSearchController extends Controller {
 	}
 
 	/**
-	 * The text, the reach, the area on screen and what the Comuna's search returned are all the
+	 * The search a person runs. The text, the reach, the area on screen and what the Comuna's search returned are all the
 	 * browser says. Open to every user, like every other read (ADR-0005).
 	 */
 	#[NoAdminRequired]
@@ -45,6 +45,49 @@ class OsmSearchController extends Controller {
 		mixed $reach = 'comuna',
 		mixed $exclude = [],
 	): JSONResponse {
+		$refusal = $this->refusal($text, $south, $west, $north, $east);
+		if ($refusal !== null) {
+			return $refusal;
+		}
+		if (!in_array($reach, ['comuna', 'region'], true)) {
+			return $this->refuse('Indica dónde buscar: comuna o region.');
+		}
+		if (!is_array($exclude) || count($exclude) > OsmSearchService::MAX_RESULTS || !self::areOsmIds($exclude)) {
+			return $this->refuse(sprintf('Indica %d ids de OpenStreetMap como máximo.', OsmSearchService::MAX_RESULTS));
+		}
+
+		try {
+			return new JSONResponse($reach === 'region'
+				? $this->osm->searchRegion(trim($text), $exclude)
+				: $this->osm->search(trim($text), BoundingBox::fromBounds($south, $west, $north, $east)));
+		} catch (ServerFaultException $e) {
+			return new JSONResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	/** What the centre's own Place search finds while a person types. A failure is one word, which no screen shows. */
+	#[NoAdminRequired]
+	public function places(
+		mixed $text = null,
+		mixed $south = null,
+		mixed $west = null,
+		mixed $north = null,
+		mixed $east = null,
+	): JSONResponse {
+		$refusal = $this->refusal($text, $south, $west, $north, $east);
+		if ($refusal !== null) {
+			return $refusal;
+		}
+
+		try {
+			return new JSONResponse(['rows' => $this->osm->searchPlaces(trim($text), BoundingBox::fromBounds($south, $west, $north, $east))]);
+		} catch (ServerFaultException $e) {
+			return new JSONResponse(['message' => $e->getMessage()], Http::STATUS_SERVICE_UNAVAILABLE);
+		}
+	}
+
+	/** Why neither search takes this text and this area; null when both do. */
+	private function refusal(mixed $text, mixed $south, mixed $west, mixed $north, mixed $east): ?JSONResponse {
 		if ($this->address->get() === '') {
 			return $this->refuse('La búsqueda en OpenStreetMap está apagada.');
 		}
@@ -58,20 +101,7 @@ class OsmSearchController extends Controller {
 			}
 		}
 
-		if (!in_array($reach, ['comuna', 'region'], true)) {
-			return $this->refuse('Indica dónde buscar: comuna o region.');
-		}
-		if (!is_array($exclude) || count($exclude) > OsmSearchService::MAX_RESULTS || !self::areOsmIds($exclude)) {
-			return $this->refuse(sprintf('Indica %d ids de OpenStreetMap como máximo.', OsmSearchService::MAX_RESULTS));
-		}
-
-		try {
-			return new JSONResponse($reach === 'region'
-				? $this->osm->searchRegion($text, $exclude)
-				: $this->osm->search($text, BoundingBox::fromBounds($south, $west, $north, $east)));
-		} catch (ServerFaultException $e) {
-			return new JSONResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
+		return null;
 	}
 
 	/** They come from the browser and go into the request: each is N, W or R and digits, no more than a 64-bit number has. */

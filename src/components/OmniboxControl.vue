@@ -102,21 +102,9 @@
 				role="group"
 				:aria-label="group.name"
 				class="territorio-omnibox__osm">
-				<div
-					v-if="group.answer === null"
-					:id="`${listId}-option-${results.length}`"
-					role="option"
-					class="territorio-omnibox__ask"
-					:class="{ 'territorio-omnibox__item--highlighted': activeIndex === results.length }"
-					:aria-selected="activeIndex === results.length ? 'true' : 'false'"
-					@click="askOsm('searchOsm')">
-					<NcIconSvgWrapper :path="mdiMagnify" />
-					<span class="territorio-omnibox__ask-text">Buscar «{{ query.trim() }}» en OpenStreetMap</span>
-					<kbd aria-hidden="true">Enter</kbd>
-				</div>
-				<div v-else class="territorio-omnibox__heading">
+				<div v-if="group.answer !== null" class="territorio-omnibox__heading">
 					<a
-						v-if="group.answer === osm"
+						v-if="group.answer !== osmRegion"
 						href="https://www.openstreetmap.org/copyright"
 						target="_blank"
 						rel="noopener noreferrer">© OpenStreetMap</a>
@@ -158,6 +146,18 @@
 						Sin resultados.
 					</div>
 				</div>
+				<div
+					v-if="osm === null"
+					:id="`${listId}-option-${optionCount - 1}`"
+					role="option"
+					class="territorio-omnibox__ask"
+					:class="{ 'territorio-omnibox__item--highlighted': activeIndex === optionCount - 1 }"
+					:aria-selected="activeIndex === optionCount - 1 ? 'true' : 'false'"
+					@click="askOsm('searchOsm')">
+					<NcIconSvgWrapper :path="mdiMagnify" />
+					<span class="territorio-omnibox__ask-text">Buscar «{{ query.trim() }}» en OpenStreetMap</span>
+					<kbd aria-hidden="true">Enter</kbd>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -189,6 +189,12 @@ export default {
 		subcategories: {
 			type: Map,
 			default: () => new Map(),
+		},
+
+		/** The streets and places found while typing, which what OpenStreetMap answers takes the place of. */
+		places: {
+			type: Array,
+			default: () => [],
 		},
 
 		/** What asking OpenStreetMap came to: its `state` ('waiting', 'failed' or 'answered') and `rows`; null until asked. */
@@ -256,12 +262,9 @@ export default {
 			return this.isFocused && this.query.trim() !== ''
 		},
 
-		/** How many rows the arrows go through: the records, then OpenStreetMap's, or the row that asks for them. */
+		/** How many rows the arrows go through: the records, then OpenStreetMap's, then the one that asks it, until asked. */
 		optionCount() {
-			if (!this.canAskOsm) {
-				return this.results.length
-			}
-			return this.results.length + (this.osm === null ? 1 : this.osmRows.length)
+			return this.results.length + this.osmRows.length + (this.canAskOsm && this.osm === null ? 1 : 0)
 		},
 
 		/** OpenStreetMap's groups: what each asked and with which event, and its `first` row among all the options. None while the search is off. */
@@ -270,7 +273,8 @@ export default {
 				return []
 			}
 			const first = this.results.length
-			const comuna = { name: 'OpenStreetMap', answer: this.osm, ask: 'searchOsm', first }
+			const typed = this.places.length === 0 ? null : { state: 'answered', rows: this.places }
+			const comuna = { name: 'OpenStreetMap', answer: this.osm ?? typed, ask: 'searchOsm', first }
 			return this.osmRegion === null
 				? [comuna]
 				: [comuna, { name: 'Resto de la región', answer: this.osmRegion, ask: 'searchOsmRegion', first: first + this.osm.rows.length }]
@@ -296,6 +300,13 @@ export default {
 	},
 
 	watch: {
+		// Another row stands where the arrows were: none is chosen, so that Enter opens no row unseen.
+		places() {
+			if (this.osm === null && this.activeIndex >= this.results.length) {
+				this.activeIndex = -1
+			}
+		},
+
 		// The records above may fill the list: what OpenStreetMap answers comes into view.
 		async osm(osm) {
 			if (osm !== null) {

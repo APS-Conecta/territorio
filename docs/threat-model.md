@@ -43,7 +43,7 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
 | ODS review: `POST /ods/preview`, `POST /ods/revise`, `POST /ods/commit` (`OdsController`) | every logged-in user | `#[NoAdminRequired]`; CSRF; `preview` takes a file sent in the request or one the caller can open in their own Nextcloud Files, shared ones included, up to 8 MiB (`ImportFiles`); `revise` and `commit` read the spreadsheet only from the preview kept in the caller's session and refuse without its current token; from the request, `revise` takes `row` and `subcategoryId`, and `commit` takes `decisions`; `commit` refuses when the Registry or the taxonomy changed since the preview (`OdsImportService::commit`) |
 | Export: `POST /export`, **`POST /export/contacts`** (`ExportController`) | every logged-in user | contact export: `#[PasswordConfirmationRequired(strict: true)]` plus a log row (ADR-0006, ADR-0012) |
 | Export log: `GET /export/history` (`ExportController::history`) | **admins only** | no `#[NoAdminRequired]`, deliberately (`lib/Controller/ExportController.php:64-68`) |
-| OpenStreetMap search: `POST /osm-search` (`OsmSearchController`) | every logged-in user | `#[NoAdminRequired]`; CSRF; a text of 1 to 200 characters, four degrees in range, a reach (Comuna or region) and at most 40 OpenStreetMap ids, each `N`, `W` or `R` and up to 19 digits, and nothing else of the request is used; the limits of the fetch are under «Trust boundaries» |
+| OpenStreetMap search: `POST /osm-search` (`OsmSearchController`) | every logged-in user | `#[NoAdminRequired]`; CSRF; a text of 1 to 200 characters and four degrees in range, and nothing else of the request is used; the limits of the fetch are under «Trust boundaries» |
 | Place search: `POST /place-search` (`OsmSearchController`) | every logged-in user | `#[NoAdminRequired]`; CSRF; the same text and four degrees, and nothing else of the request is used; the limits of the fetch are under «Trust boundaries» |
 | Boundaries: `GET /boundaries`; changes: `GET /changes` | every logged-in user | `#[NoAdminRequired]` |
 | Admin settings: `PUT /settings/comuna`, `PUT /settings/osm-search` (`AdminSettingsController`) | **admins only** | no `#[NoAdminRequired]` and no `#[NoCSRFRequired]`, on purpose (see the `AdminSettingsController` class docblock) |
@@ -77,11 +77,11 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
   Nextcloud does not block a local address where the suite allows local servers, so the setting can point
   the server at any host and port it reaches, its own network included, with a `GET` for a path that ends
   in `/search`. What limits that: the address is `http` or `https` with no user, password, query or
-  fragment, checked when it is saved and again when it is asked; no redirect is followed; and the request
-  ends at 10 seconds or 2 MB. At most one request per second leaves, whoever asks
-  (`lib/Service/OsmSearchPace.php`): a search whose turn is more than 5 seconds off fails at once, so that
+  fragment, checked when it is saved and again when it is asked; no redirect is followed; and each of the
+  one or two requests of a search ends at 10 seconds or 2 MB. At most one request per second leaves, whoever
+  asks (`lib/Service/OsmSearchPace.php`): one whose turn is more than 5 seconds off fails at once, so that
   waiting searches do not hold the PHP workers. The answer is untrusted: only a name, an address, a city, a
-  Subcategory, coordinates and OpenStreetMap ids reach the browser, as text and numbers.
+  Subcategory and coordinates reach the browser, as text and numbers.
 - **The Place search is the other** (`OsmSearchService::searchPlaces()`), sent while a person types, from
   the third letter. Its address comes from the app setting `place_search_url`, which the suite writes, no
   page shows and only an administrator can change, with `occ`; the map's page says only whether there is
@@ -90,14 +90,13 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
   the same check when it is asked, no redirect is followed, and each of the three or four requests of a text
   ends at 3 seconds or 2 MB, and all of them at 6 seconds. They wait for no turn, so a person who types holds
   a PHP worker for 6 seconds at most each time. Without that setting, or with `osm_search_url` empty, nobody
-  is asked. Its answer is as untrusted as OpenStreetMap's, and the same fields of it reach the browser, the
-  ids aside.
+  is asked. Its answer is as untrusted as OpenStreetMap's, and the same fields of it reach the browser.
 - **Search privacy:** a person may type a neighbour's name or address. While typing it goes to the Place
   search alone, in the suite's own network. When a person asks OpenStreetMap, the text and one box leave
   the centre: the Comuna extent, or the area on screen when no Comuna is set. When the Comuna gives few
-  results the text leaves once more, with the box of the Region extent and the OpenStreetMap ids already
-  returned. The request comes from the server's address, under a User-Agent that names the app and its
-  version and not the centre. The text is in neither the web server's log, since each route is a `POST`,
+  results, or the area on screen does, the text leaves once more, for all of Chile, with the OpenStreetMap ids
+  already returned and no box. The request comes from the server's address, under a User-Agent that names the
+  app and its version and not the centre. The text is in neither the web server's log, since each route is a `POST`,
   nor in the app's: a failure logs the kind of error alone. A good answer of OpenStreetMap stays a day in
   Nextcloud's distributed cache, under a hash of what was asked; an answer of the Place search is not
   kept.

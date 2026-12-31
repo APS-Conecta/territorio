@@ -99,9 +99,9 @@ describe('osmResult', () => {
 		['a named place', place, ['Cruz Verde', 'Farmacia', 'Picarte 445']],
 		['a place with no name, by its address', { ...place, name: '' }, ['Picarte 445', 'Farmacia', '']],
 		['a place with neither, by its Subcategory', { ...place, name: '', address: '' }, ['Farmacia', 'Farmacia', '']],
-		['a place of the region, with its city', { ...place, city: 'Osorno' }, ['Cruz Verde', 'Farmacia', 'Picarte 445, Osorno']],
-		['a place of the region with no name', { ...place, name: '', city: 'Osorno' }, ['Picarte 445', 'Farmacia', 'Osorno']],
-		['a place of the region with no address', { ...place, address: '', city: 'Osorno' }, ['Cruz Verde', 'Farmacia', 'Osorno']],
+		['a place with its city', { ...place, city: 'Osorno' }, ['Cruz Verde', 'Farmacia', 'Picarte 445, Osorno']],
+		['a place with its city and no name', { ...place, name: '', city: 'Osorno' }, ['Picarte 445', 'Farmacia', 'Osorno']],
+		['a place with its city and no address', { ...place, address: '', city: 'Osorno' }, ['Cruz Verde', 'Farmacia', 'Osorno']],
 		['a street', { street: true, name: 'Picarte', address: '', subcategoryId: null }, ['Picarte', 'Calle', '']],
 	])('names %s', (_, row, wanted) => {
 		const { title, kind, address } = osmResult(row, subcategories)

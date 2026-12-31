@@ -6,7 +6,7 @@ The brief cited OSM's API v0.6 and taginfo alongside the tile service, which inv
 assumption that Territorio talks to OSM at runtime — so it is worth stating when it does: only when
 a person searches. Typing asks the centre's own Place search, and only a person who
 chooses «Buscar «…» en OpenStreetMap» asks OpenStreetMap: the server then asks Nominatim, its public
-search service, once for the Comuna and once more for the region when the Comuna gives few results, under its
+search service, once for the Comuna and once more for all of Chile when the Comuna gives few results, under its
 [usage policy](https://operations.osmfoundation.org/policies/nominatim/), which forbids asking it at every
 key. An answer enters the Registry only if a person adds it. OSM provides the background tiles, and
 OSM-derived features arrive as ordinary GeoJSON Datasets produced by a hand-run Overpass query, which is how the existing 309

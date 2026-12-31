@@ -31,10 +31,7 @@ class OsmSearchController extends Controller {
 		parent::__construct(Application::APP_ID, $request);
 	}
 
-	/**
-	 * The search a person runs. The text, the reach, the area on screen and what the Comuna's search returned are all the
-	 * browser says. Open to every user, like every other read (ADR-0005).
-	 */
+	/** The search a person runs. The text and the area on screen are all the browser says. Open to every user, like every other read (ADR-0005). */
 	#[NoAdminRequired]
 	public function search(
 		mixed $text = null,
@@ -42,24 +39,14 @@ class OsmSearchController extends Controller {
 		mixed $west = null,
 		mixed $north = null,
 		mixed $east = null,
-		mixed $reach = 'comuna',
-		mixed $exclude = [],
 	): JSONResponse {
 		$refusal = $this->refusal($text, $south, $west, $north, $east);
 		if ($refusal !== null) {
 			return $refusal;
 		}
-		if (!in_array($reach, ['comuna', 'region'], true)) {
-			return $this->refuse('Indica dónde buscar: comuna o region.');
-		}
-		if (!is_array($exclude) || count($exclude) > OsmSearchService::MAX_RESULTS || !self::areOsmIds($exclude)) {
-			return $this->refuse(sprintf('Indica %d ids de OpenStreetMap como máximo.', OsmSearchService::MAX_RESULTS));
-		}
 
 		try {
-			return new JSONResponse($reach === 'region'
-				? $this->osm->searchRegion(trim($text), $exclude)
-				: $this->osm->search(trim($text), BoundingBox::fromBounds($south, $west, $north, $east)));
+			return new JSONResponse($this->osm->search(trim($text), BoundingBox::fromBounds($south, $west, $north, $east)));
 		} catch (ServerFaultException $e) {
 			return new JSONResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
 		}
@@ -102,16 +89,5 @@ class OsmSearchController extends Controller {
 		}
 
 		return null;
-	}
-
-	/** They come from the browser and go into the request: each is N, W or R and digits, no more than a 64-bit number has. */
-	private static function areOsmIds(array $ids): bool {
-		foreach ($ids as $id) {
-			if (!is_string($id) || preg_match('/^[NWR]\d{1,19}$/D', $id) !== 1) {
-				return false;
-			}
-		}
-
-		return true;
 	}
 }

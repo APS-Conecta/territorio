@@ -82,20 +82,20 @@ final class OsmResult {
 	}
 
 	/**
-	 * One result per street, whose pieces OpenStreetMap keeps apart: those of one name, ignoring case and accents.
+	 * One result per street, whose pieces OpenStreetMap keeps apart: those of one name in the city their row says,
+	 * ignoring case and accents.
 	 *
 	 * @param array<self> $results
-	 * @param bool $byCity joins only within one city, for an area where a name is another street in each
 	 * @return list<self> each street in its first piece's place, with one box and one line
 	 */
-	public static function joinStreets(array $results, bool $byCity = false): array {
+	public static function joinStreets(array $results): array {
 		$joined = [];
 		foreach ($results as $result) {
 			if (!$result->street) {
 				$joined[] = $result;
 				continue;
 			}
-			$key = 'street ' . Text::fold($result->name) . ($byCity ? "\n" . Text::fold($result->city) : '');
+			$key = 'street ' . Text::fold($result->name) . "\n" . Text::fold($result->shownCity());
 			$first = $joined[$key] ?? null;
 			$joined[$key] = $first === null ? $result : $first->extendedBy($result);
 		}
@@ -120,7 +120,7 @@ final class OsmResult {
 	}
 
 	/** The city its row says. In Santiago, whose city the service gives as «Santiago» or not at all, the comuna: its district. */
-	public function shownCity(): string {
+	private function shownCity(): string {
 		return in_array($this->city, ['', 'Santiago'], true) && $this->district !== '' ? $this->district : $this->city;
 	}
 
@@ -142,12 +142,12 @@ final class OsmResult {
 	}
 
 	/** The point itself, or the middle of an outline. */
-	public function lat(): float {
+	private function lat(): float {
 		return ($this->box->minLat() + $this->box->maxLat()) / 2;
 	}
 
 	/** See {@see lat()}. */
-	public function lon(): float {
+	private function lon(): float {
 		return ($this->box->minLon() + $this->box->maxLon()) / 2;
 	}
 
@@ -155,13 +155,14 @@ final class OsmResult {
 	 * What the browser receives of it, and nothing else of the service's answer.
 	 *
 	 * @param ?int $subcategoryId null for a street, which is filed under none
-	 * @return array{street: bool, name: string, address: string, subcategoryId: ?int, lat: float, lon: float, bounds: array{array{float, float}, array{float, float}}, line: list<list<array{float, float}>>}
+	 * @return array{street: bool, name: string, address: string, city: string, subcategoryId: ?int, lat: float, lon: float, bounds: array{array{float, float}, array{float, float}}, line: list<list<array{float, float}>>}
 	 */
 	public function toClient(?int $subcategoryId): array {
 		return [
 			'street' => $this->street,
 			'name' => $this->name,
 			'address' => $this->address,
+			'city' => $this->shownCity(),
 			'subcategoryId' => $subcategoryId,
 			'lat' => $this->lat(),
 			'lon' => $this->lon(),

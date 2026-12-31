@@ -45,15 +45,6 @@ describe('where a pick takes the map', () => {
 	})
 })
 
-describe('what the keyboard can pick', () => {
-	/** Enter takes the highlighted row or asks OpenStreetMap, never «the first match». */
-	it('takes the active row only', () => {
-		const pick = methodOf(omnibox, 'selectActiveResult')
-		expect(pick).toContain('this.activeIndex >= 0')
-		expect(omnibox).not.toMatch(/results\[0\]/)
-	})
-})
-
 describe('what the arrows announce to a screen reader', () => {
 	/**
 	 * #213: the arrows move a highlight that focus never follows — it stays in

@@ -14000,7 +14000,8 @@ def _enter_opens_the_first_row(page, asks, lists, live, rows, failures):
     OpenStreetMap nothing. Pressed before the answer, it opens that text's first row when it comes,
     never a row of the text before, unless the person types on, marks a row or leaves the box. With
     no rows, or the list closed, it does nothing. The arrows reach every row in order, Enter on the
-    last one asks OpenStreetMap, and Esc closes the list. `asks` and `lists` are the caller's."""
+    last one asks OpenStreetMap, and Esc closes the list. A mark goes with its row: when its Category is
+    hidden in «Capas», Enter opens the first row (#513). `asks` and `lists` are the caller's."""
     place, street, number = rows
     recorded = f"Rediseño {REDESIGN}"
     box, options = page.locator(SEARCH), page.locator(OMNIBOX_OPTION)
@@ -14153,13 +14154,69 @@ def _enter_opens_the_first_row(page, asks, lists, live, rows, failures):
     if not settles(page, lambda: options.count() == 0, timeout=5_000):
         failures.append("Esc left the list open (#507)")
 
+    # Three records of one Category, the last marked, and fewer rows left once it is hidden.
+    text = f"marcado {REDESIGN}"
+    salud = _served_category(page, "salud") or {"label": "Salud"}
+    for nth in range(3):
+        _web_write(
+            page,
+            "POST",
+            "/apps/territorio/features",
+            {
+                "name": f"{text} {nth}",
+                "subcategoryId": place["subcategoryId"],
+                "geometry": {"type": "Point", "coordinates": [-70.95, -33.95]},
+            },
+        )
+    try:
+        if (route := asks(text)) is None:
+            return
+        route.fulfill(json={"rows": [place]})
+        lists(titles([place]), "a text with three records")
+        # The page hears of them with its next look at what changed.
+        if not settles(page, lambda: own.count() == 3):
+            failures.append(f"{own.count()} of the three records are listed (#513)")
+            return
+        for _ in range(3):
+            box.press("ArrowDown")
+        if own.last.get_attribute("aria-selected") != "true":
+            failures.append("three arrows did not mark the third record (#513)")
+        page.locator(LAYERS_BUTTON).click()
+        click_layer(page, salud["label"])
+        page.locator(LAYERS_BUTTON).click()
+        box.click()
+        if not settles(
+            page, lambda: options.count() == 2 and own.count() == 0, timeout=5_000
+        ):
+            failures.append(
+                f"with its Category hidden {options.all_inner_texts()} is listed (#513)"
+            )
+        if (marked := box.get_attribute("aria-activedescendant")) is not None:
+            failures.append(
+                f"with the marked record hidden {marked!r} is marked (#513)"
+            )
+        box.press("Enter")
+        opens(place, "Enter with the marked record hidden")
+        if not page.locator('[data-testid="map-canvas"]').is_visible():
+            failures.append(
+                "Enter with the marked record hidden took the map away (#513)"
+            )
+            return
+        page.locator(LAYERS_BUTTON).click()
+        click_layer(page, salud["label"])
+        page.locator(LAYERS_BUTTON).click()
+    finally:
+        for nth in range(3):
+            retire_in_the_registry(page, f"{text} {nth}")
+
 
 def streets_and_places_are_found_while_typing(browser, failures):
     """#505: from the third letter, once the keys rest, the centre's own Place search is asked, and
     its rows show under «© OpenStreetMap» with their city, before the row that asks OpenStreetMap.
     They stay until the next text's arrive, and an answer that comes late is never listed. A row
-    opens as any other, and leaves once it is recorded. A failure says nothing: the records and the
-    last row are there. Enter opens the first row (#507). The answers are this check's own."""
+    opens as any other, and leaves once it is recorded; undone, it is offered again, and restored it is
+    under «En tu mapa» alone (#513). A failure says nothing: the records and the last row are there.
+    Enter opens the first row (#507). The answers are this check's own."""
     page = _own_page(browser)
     page.clock.install()
     typed, found = f"Rediseño {REDESIGN}", f"Farmacia Prat {RUN}"
@@ -14267,6 +14324,8 @@ def streets_and_places_are_found_while_typing(browser, failures):
         if late in page.evaluate("() => [...window.osmTitlesSeen]"):
             failures.append("the answer to an earlier text was listed (#505)")
         _enter_opens_the_first_row(page, asks, lists, live, rows, failures)
+        if not box.is_visible():
+            return
 
         # A failure is no news: the records, and the row that asks OpenStreetMap, which works.
         text = typed[:-4]
@@ -14289,7 +14348,7 @@ def streets_and_places_are_found_while_typing(browser, failures):
         lists(titles, "OpenStreetMap, asked after a failure,")
 
         # A row opens its card. Recorded, it leaves the list with the next answer.
-        text = typed[:-5]
+        text = f"prat {RUN}"
         if (route := asks(text)) is None:
             return
         route.fulfill(json={"rows": rows})
@@ -14305,6 +14364,35 @@ def streets_and_places_are_found_while_typing(browser, failures):
         asked[-1].fulfill(json={"rows": rows[1:]})
         box.focus()
         lists(titles[1:], "the answer after recording a place")
+
+        # «Deshacer» takes it out of the Registry, and then brings it back: each asks again, and what
+        # OpenStreetMap answered in between goes.
+        for times, says, answer, listed, recorded in (
+            (3, "Guardado", rows, titles, 0),
+            (4, "Retirado", rows[1:], titles[1:], 1),
+        ):
+            toast(page, says).get_by_role("button", name=UNDO).click()
+            if not settles(
+                page, lambda n=times: texts()[-n:] == [text] * n, timeout=5_000
+            ):
+                failures.append(f"«Deshacer» on «{says}» asked nothing again (#513)")
+                return
+            asked[-1].fulfill(json={"rows": answer})
+            box.focus()
+            lists(listed, f"«Deshacer» on «{says}»")
+            if not settles(page, lambda n=recorded: own.count() == n, timeout=5_000):
+                failures.append(
+                    f"after «Deshacer» on «{says}» «En tu mapa» holds {own.count()} records, not {recorded} (#513)"
+                )
+            if says == "Guardado":
+                last_row(text).click()
+                if not settles(page, lambda: len(live) == 2, timeout=5_000):
+                    failures.append(
+                        "the last row asked nothing after «Deshacer» (#513)"
+                    )
+                    return
+                live[1].fulfill(json={"rows": rows})
+                lists(titles, "OpenStreetMap, asked after «Deshacer»,")
     finally:
         retire_in_the_registry(page, found)
         _open_map_with_place_search(page, "")

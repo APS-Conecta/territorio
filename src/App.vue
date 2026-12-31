@@ -768,7 +768,6 @@ export default {
 	watch: {
 		// Another text is another question: the answer shown, and one still on its way, are dropped.
 		omniboxQuery(query) {
-			this.osm = null
 			if (query.trim() === '') {
 				this.found = null
 			}
@@ -867,9 +866,10 @@ export default {
 
 		/**
 		 * Ask the centre's own Place search for what the search box holds, once typing rests. A newer
-		 * text drops the answer on its way. A failure leaves no rows and says nothing.
+		 * text drops the answer on its way, and OpenStreetMap's own. A failure leaves no rows and says nothing.
 		 */
 		searchPlaces() {
+			this.osm = null
 			clearTimeout(this.typingTimer)
 			this.typed?.abort()
 			const text = this.omniboxQuery.trim()
@@ -1211,6 +1211,8 @@ export default {
 			try {
 				const { data } = await axios.delete(generateUrl(`/apps/territorio/features/${id}`))
 				this.mergeFeature(data)
+				// OpenStreetMap may offer it again.
+				this.searchPlaces()
 				showUndo('Retirado', () => this.restore(id))
 			} catch (exception) {
 				showError(await messageFrom(exception, 'No se pudo retirar el registro.'))
@@ -1475,6 +1477,7 @@ export default {
 			try {
 				const { data } = await axios.post(generateUrl(`/apps/territorio/features/${id}/restore`))
 				this.mergeFeature(data)
+				this.searchPlaces()
 			} catch (exception) {
 				showError(await messageFrom(exception, 'No se pudo restaurar el registro.'))
 			}
@@ -1686,7 +1689,6 @@ export default {
 				this.mergeFeature(data)
 				if (isNew) {
 					// The answers may still offer the place just recorded: the next search leaves it out.
-					this.osm = null
 					this.searchPlaces()
 					showUndo('Guardado', () => this.retire(data.id))
 				}

@@ -66,7 +66,7 @@ describe('what the arrows announce to a screen reader', () => {
 	it('points aria-activedescendant at the highlighted option, and nowhere once none is', () => {
 		expect(omnibox).toContain(':aria-activedescendant="activeOptionId"')
 		const active = methodOf(omnibox, 'activeOptionId')
-		// Blur hides the list but keeps activeIndex, so a pointer into a list that
+		// Blur hides the list but keeps the mark, so a pointer into a list that
 		// is no longer there must not survive: the attribute leaves, not dangles.
 		expect(active).toContain('this.showDropdown')
 		expect(active).toContain('this.activeIndex < 0')

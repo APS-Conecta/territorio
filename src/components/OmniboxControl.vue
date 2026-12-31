@@ -143,11 +143,11 @@
 				</div>
 				<div
 					v-if="osm === null"
-					:id="`${listId}-option-${optionCount - 1}`"
+					:id="`${listId}-option-${rows.length - 1}`"
 					role="option"
 					class="territorio-omnibox__ask"
-					:class="{ 'territorio-omnibox__item--highlighted': activeIndex === optionCount - 1 }"
-					:aria-selected="activeIndex === optionCount - 1 ? 'true' : 'false'"
+					:class="{ 'territorio-omnibox__item--highlighted': activeIndex === rows.length - 1 }"
+					:aria-selected="activeIndex === rows.length - 1 ? 'true' : 'false'"
 					@click="askOsm">
 					<NcIconSvgWrapper :path="mdiMagnify" />
 					<span class="territorio-omnibox__ask-text">Buscar «{{ query.trim() }}» en OpenStreetMap</span>
@@ -219,7 +219,8 @@ export default {
 	data() {
 		return {
 			isFocused: false,
-			activeIndex: -1,
+			/** The row the arrows chose, as `rows` names it; null for none. */
+			marked: null,
 			/** Whether Enter was pressed before the answer, whose first row it opens. */
 			enterWaits: false,
 			/** The id of the listbox this combobox owns: what aria-controls names, and every option's id builds on. */
@@ -235,7 +236,7 @@ export default {
 
 			set(val) {
 				this.$emit('update:modelValue', val)
-				this.activeIndex = -1
+				this.marked = null
 				this.enterWaits = false
 				// Choosing a result drops `isFocused` while the input keeps the real
 				// focus, so a second search typed without leaving the box would find
@@ -264,9 +265,17 @@ export default {
 			return this.osm === null ? this.placesPending : this.osm.state === 'waiting'
 		},
 
-		/** How many rows the arrows go through: the records, then OpenStreetMap's, then the one that asks it, until asked. */
-		optionCount() {
-			return this.results.length + this.osmRows.length + (this.canAskOsm && this.osm === null ? 1 : 0)
+		/**
+		 * The rows the arrows go through, each by what it is and not by where it stands: a record's id, then
+		 * OpenStreetMap's results, then the one that asks it, until asked.
+		 */
+		rows() {
+			return [...this.results.map(({ id }) => id), ...this.osmRows, ...(this.canAskOsm && this.osm === null ? ['ask'] : [])]
+		},
+
+		/** Where the marked row stands; -1 with none marked, or once it is not listed. */
+		activeIndex() {
+			return this.rows.indexOf(this.marked)
 		},
 
 		/** The rows under «© OpenStreetMap»: its own answer's once asked, those found while typing before. */
@@ -278,7 +287,7 @@ export default {
 		 * The option the arrows have highlighted, for a screen reader to announce
 		 * (#213): focus stays in the input, so aria-activedescendant is the only
 		 * pointer to the row Enter would take. Nothing highlighted, or the list
-		 * closed (blur keeps activeIndex) — no attribute at all, never a dangling id.
+		 * closed (blur keeps the mark) — no attribute at all, never a dangling id.
 		 */
 		activeOptionId() {
 			if (!this.showDropdown || this.activeIndex < 0) {
@@ -289,15 +298,6 @@ export default {
 	},
 
 	watch: {
-		// Another row stands where the arrows were: none is chosen, so that Enter opens no row unseen.
-		// The last row, which asks OpenStreetMap, is the same one wherever it goes.
-		places(places, before) {
-			if (this.osm === null && this.activeIndex >= this.results.length) {
-				const last = this.activeIndex === this.results.length + before.length
-				this.activeIndex = last ? this.optionCount - 1 : -1
-			}
-		},
-
 		pending() {
 			if (!this.pending && this.enterWaits) {
 				this.enterWaits = false
@@ -340,7 +340,6 @@ export default {
 
 		clearQuery() {
 			this.query = ''
-			this.activeIndex = -1
 			this.$emit('clear')
 			this.$refs.inputRef?.focus()
 		},
@@ -349,12 +348,12 @@ export default {
 			// Choosing a row closed the list: an arrow opens it again.
 			this.isFocused = true
 			this.enterWaits = false
-			const total = this.optionCount
+			const total = this.rows.length
 			if (total === 0) {
 				return
 			}
 			// From no row, up goes to the last one.
-			this.activeIndex = (Math.max(this.activeIndex, delta < 0 ? 0 : -1) + delta + total) % total
+			this.marked = this.rows[(Math.max(this.activeIndex, delta < 0 ? 0 : -1) + delta + total) % total]
 			await this.$nextTick()
 			document.getElementById(this.activeOptionId)?.scrollIntoView({ block: 'nearest' })
 		},
@@ -371,7 +370,7 @@ export default {
 			} else if (this.activeIndex >= 0 && osmIndex === this.osmRows.length) {
 				this.askOsm()
 			} else if (this.pending) {
-				this.activeIndex = -1
+				this.marked = null
 				this.enterWaits = true
 			} else if (this.osmRows.length > 0) {
 				this.chooseOsm(this.osmRows[osmIndex])
@@ -379,7 +378,7 @@ export default {
 		},
 
 		askOsm() {
-			this.activeIndex = -1
+			this.marked = null
 			this.enterWaits = false
 			// «Reintentar» leaves with the failure it stands beside, and would take the focus with it.
 			this.$refs.inputRef.focus()

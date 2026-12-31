@@ -53,6 +53,7 @@ final class OsmResult {
 		private readonly string $address,
 		private readonly string $district,
 		private readonly string $city,
+		private readonly string $county,
 		public readonly BoundingBox $box,
 		/** @var list<list<array{float, float}>> a street's, in one or more parts, each position as [longitude, latitude] */
 		private readonly array $lines,
@@ -76,6 +77,7 @@ final class OsmResult {
 			trim(self::text($said, 'street') . ' ' . self::text($said, 'housenumber')),
 			self::text($said, 'district'),
 			self::text($said, 'city'),
+			self::text($said, 'county'),
 			BoundingBox::around(array_merge(...$lines)),
 			$lines,
 		);
@@ -114,14 +116,18 @@ final class OsmResult {
 			$this->address,
 			$this->district,
 			$this->city,
+			$this->county,
 			BoundingBox::around(array_merge(...$lines)),
 			$lines,
 		);
 	}
 
-	/** The city its row says. In Santiago, whose city the service gives as «Santiago» or not at all, the comuna: its district. */
+	/**
+	 * The city its row says. In Santiago, whose city the service gives as «Santiago» or not at all, the comuna: its
+	 * district. With neither, the province: its county.
+	 */
 	private function shownCity(): string {
-		return in_array($this->city, ['', 'Santiago'], true) && $this->district !== '' ? $this->district : $this->city;
+		return in_array($this->city, ['', 'Santiago'], true) && $this->district !== '' ? $this->district : ($this->city ?: $this->county);
 	}
 
 	/** Whether each word of $typed begins a word of its name, street, number, comuna or city, ignoring case and accents. */

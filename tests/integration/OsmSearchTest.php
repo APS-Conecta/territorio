@@ -292,7 +292,8 @@ final class OsmSearchTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A name is another street in each city, and in each comuna of Santiago, whose city is «Santiago» for all.
+	 * A name is another street in each city, and in each comuna of Santiago, whose city is «Santiago» for all. With no
+	 * city and no comuna, it is another in each province.
 	 *
 	 * @dataProvider searches
 	 */
@@ -309,6 +310,9 @@ final class OsmSearchTest extends IntegrationTestCase {
 			$piece(3, 'ARTURO PRAT', ['district' => 'LA FLORIDA', 'city' => 'Santiago'], [[-70.596, -33.521], [-70.593, -33.519]]),
 			$piece(4, 'Arturo Prat', ['district' => 'Centro', 'city' => 'La Unión'], [[-73.084, -40.294], [-73.082, -40.293]]),
 			$piece(5, 'Arturo Prat', ['district' => 'Villa Prat', 'city' => 'La Union'], [[-73.082, -40.293], [-73.080, -40.291]]),
+			$piece(6, 'Arturo Prat', ['county' => 'Provincia del Tamarugal'], [[-69.330, -20.492], [-69.328, -20.491]]),
+			$piece(7, 'Arturo Prat', ['county' => 'Provincia de Magallanes'], [[-70.910, -53.164], [-70.908, -53.163]]),
+			$piece(8, 'Arturo Prat', ['county' => 'Provincia del Tamarugal'], [[-69.328, -20.491], [-69.326, -20.490]]),
 		];
 
 		$found = self::answer($pieces);
@@ -319,6 +323,8 @@ final class OsmSearchTest extends IntegrationTestCase {
 			['Arturo Prat', 'La Florida', [[-33.522, -70.598], [-33.519, -70.593]], [[[-33.522, -70.598], [-33.521, -70.596]], [[-33.521, -70.596], [-33.519, -70.593]]]],
 			['Arturo Prat', 'San Miguel', [[-33.496, -70.652], [-33.495, -70.651]], [[[-33.496, -70.652], [-33.495, -70.651]]]],
 			['Arturo Prat', 'La Unión', [[-40.294, -73.084], [-40.291, -73.080]], [[[-40.294, -73.084], [-40.293, -73.082]], [[-40.293, -73.082], [-40.291, -73.080]]]],
+			['Arturo Prat', 'Provincia del Tamarugal', [[-20.492, -69.330], [-20.490, -69.326]], [[[-20.492, -69.330], [-20.491, -69.328]], [[-20.491, -69.328], [-20.490, -69.326]]]],
+			['Arturo Prat', 'Provincia de Magallanes', [[-53.164, -70.910], [-53.163, -70.908]], [[[-53.164, -70.910], [-53.163, -70.908]]]],
 		], array_map(static fn (array $row): array => [$row['name'], $row['city'], $row['bounds'], $row['line']], $rows));
 	}
 
@@ -745,7 +751,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 				['Hospital de Quilpué', 'San Martín 1270', 'Quilpué', $hospital],
 				['Hospital de Quilpué - Unidad de Salud Mental', 'Serrano 1060', 'Quilpué', $hospital],
 			]],
-			// The city comes after the streets of its name nearby. OpenStreetMap has it twice, once with no city.
+			// The city comes after the streets of its name nearby. OpenStreetMap has it twice, once with its province alone.
 			'punta arenas' => ['punta arenas', [
 				['Hospedaje Punta Arenas', 'Perú 654', 'Valdivia', $other],
 				['Punta Arenas', '', 'Osorno', 'calle'],
@@ -753,7 +759,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 				['Punta Arenas', '', 'Río Negro', 'calle'],
 				['Plaza Punta Arenas', '', 'Río Negro', $other],
 				['Punta Arenas', '', 'Punta Arenas', $other],
-				['Punta Arenas', '', '', $other],
+				['Punta Arenas', '', 'Provincia de Magallanes', $other],
 				['Punta Arenas', '', 'Ancud', $other],
 			]],
 			// No word begins like that: the loose matches.
@@ -838,7 +844,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 	public static function oneFailure(): array {
 		$around = [['Punta Arenas', 'Osorno'], ['Punta Arenas', 'Temuco'], ['Punta Arenas', 'Río Negro'], ['Plaza Punta Arenas', 'Río Negro']];
 		$guesthouse = ['Hospedaje Punta Arenas', 'Valdivia'];
-		$chile = [['Punta Arenas', 'Punta Arenas'], ['Punta Arenas', ''], ['Punta Arenas', 'Ancud']];
+		$chile = [['Punta Arenas', 'Punta Arenas'], ['Punta Arenas', 'Provincia de Magallanes'], ['Punta Arenas', 'Ancud']];
 
 		return [
 			// The wider box holds the Comuna's too.
@@ -860,8 +866,10 @@ final class OsmSearchTest extends IntegrationTestCase {
 		$answers = self::photon($text);
 		$answers[$failed] = 'no JSON';
 
-		$answer = $this->type($text, ...$answers);
+		[$answer, $logged] = $this->logging(fn (): JSONResponse => $this->type($text, ...$answers));
 
+		self::assertSame(1, substr_count($logged, 'A Place search failed'));
+		self::assertStringNotContainsString($text, $logged);
 		self::assertSame(Http::STATUS_OK, $answer->getStatus());
 		self::assertSame($expected, self::namesAndCities($answer->getData()['rows']));
 	}
@@ -1114,20 +1122,27 @@ final class OsmSearchTest extends IntegrationTestCase {
 		}
 	}
 
-	/** The one plain answer of every failure and the one line of each request that failed, with the log at its most talkative. */
-	private function assertFailsQuietly(bool $typing = false): void {
+	/**
+	 * @param callable(): JSONResponse $ask
+	 * @return array{JSONResponse, string} its answer, and what was logged meanwhile, with the log at its most talkative
+	 */
+	private function logging(callable $ask): array {
 		$this->setSystemValue('loglevel', 0);
 		$log = Server::get(IConfig::class)->getSystemValueString('logfile')
 			?: Server::get(IConfig::class)->getSystemValueString('datadirectory') . '/nextcloud.log';
+		clearstatcache();
 		$before = is_file($log) ? (int)filesize($log) : 0;
 
-		$answer = $this->ask(self::TYPED, Server::get(IClientService::class), typing: $typing);
+		return [$ask(), (string)file_get_contents($log, offset: $before)];
+	}
+
+	/** The one plain answer of every failure and its one line in the log, however many requests failed. */
+	private function assertFailsQuietly(bool $typing = false): void {
+		[$answer, $logged] = $this->logging(fn (): JSONResponse => $this->ask(self::TYPED, Server::get(IClientService::class), typing: $typing));
 
 		self::assertSame($typing ? Http::STATUS_SERVICE_UNAVAILABLE : Http::STATUS_INTERNAL_SERVER_ERROR, $answer->getStatus());
 		self::assertSame(['message' => $typing ? 'unavailable' : 'OpenStreetMap no respondió.'], $answer->getData());
-		clearstatcache();
-		$logged = (string)file_get_contents($log, offset: $before);
-		self::assertSame($typing ? 3 : 1, substr_count($logged, $typing ? 'A Place search failed' : 'An OpenStreetMap search failed'));
+		self::assertSame(1, substr_count($logged, $typing ? 'A Place search failed' : 'An OpenStreetMap search failed'));
 		foreach (['Rosa', 'Secreta', '4711', 'Service text'] as $secret) {
 			self::assertStringNotContainsString($secret, $logged);
 		}

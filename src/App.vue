@@ -58,6 +58,7 @@
 							:assets="liveFiltered"
 							:subcategories="subcategories"
 							:places="places"
+							:placesPending="placesPending"
 							:osm="osm"
 							:canAskOsm="osmSearch"
 							:osmRegion="osmRegion"
@@ -537,6 +538,8 @@ export default {
 			omniboxQuery: '',
 			// The streets and places the Place search found for it, or for the text before while its answer comes.
 			places: [],
+			// Whether that answer has yet to come, from the moment the text changes.
+			placesPending: false,
 			// What asking OpenStreetMap for it came to, for the search box to show; null until asked.
 			osm: null,
 			// The same for the rest of the region, asked when the Comuna gave few results.
@@ -880,8 +883,10 @@ export default {
 			const text = this.omniboxQuery.trim()
 			if (!this.placeSearch || text.length < TYPED_LETTERS) {
 				this.places = []
+				this.placesPending = false
 				return
 			}
+			this.placesPending = true
 			this.typed = new AbortController()
 			const { signal } = this.typed
 			this.typingTimer = setTimeout(async () => {
@@ -896,16 +901,13 @@ export default {
 					warnError('asking the Place search failed', exception)
 				}
 				this.places = rows
+				this.placesPending = false
 			}, TYPING_REST_MS)
 		},
 
-		/** Ask OpenStreetMap for what the search box holds, first in the Comuna. Only a person's Enter or click gets here. */
+		/** Ask OpenStreetMap for what the search box holds, first in the Comuna. Only a person who chooses that gets here. */
 		async searchOsm() {
-			if (this.osm?.state === 'waiting' || this.osmRegion?.state === 'waiting') {
-				return
-			}
 			this.found = null
-			this.osmRegion = null
 			const answer = await this.askOsm('osm')
 			// No ids: there is no Comuna, and so no region.
 			if (answer?.ids && answer.rows.length < OSM_GROUP_ROWS) {

@@ -40,7 +40,7 @@
 				@click="onFocus"
 				@keydown.down.prevent="navigateResults(1)"
 				@keydown.up.prevent="navigateResults(-1)"
-				@keydown.enter.prevent="selectActiveResult"
+				@keydown.enter.prevent="openRow"
 				@keydown.esc="clearQuery">
 
 			<NcButton
@@ -156,7 +156,6 @@
 					@click="askOsm('searchOsm')">
 					<NcIconSvgWrapper :path="mdiMagnify" />
 					<span class="territorio-omnibox__ask-text">Buscar «{{ query.trim() }}» en OpenStreetMap</span>
-					<kbd aria-hidden="true">Enter</kbd>
 				</div>
 			</div>
 		</div>
@@ -197,6 +196,12 @@ export default {
 			default: () => [],
 		},
 
+		/** Whether the Place search has yet to answer for the text on screen: until then `places` are of the text before. */
+		placesPending: {
+			type: Boolean,
+			default: false,
+		},
+
 		/** What asking OpenStreetMap came to: its `state` ('waiting', 'failed' or 'answered') and `rows`; null until asked. */
 		osm: {
 			type: Object,
@@ -226,6 +231,8 @@ export default {
 		return {
 			isFocused: false,
 			activeIndex: -1,
+			/** Whether Enter was pressed before the answer, whose first row it opens. */
+			enterWaits: false,
 			/** The id of the listbox this combobox owns: what aria-controls names, and every option's id builds on. */
 			listId: 'territorio-omnibox-list',
 		}
@@ -240,6 +247,7 @@ export default {
 			set(val) {
 				this.$emit('update:modelValue', val)
 				this.activeIndex = -1
+				this.enterWaits = false
 				// Choosing a result drops `isFocused` while the input keeps the real
 				// focus, so a second search typed without leaving the box would find
 				// results and show none. Typing is the proof it is focused.
@@ -260,6 +268,11 @@ export default {
 
 		showDropdown() {
 			return this.isFocused && this.query.trim() !== ''
+		},
+
+		/** Whether the rows below the records have yet to come: OpenStreetMap's once asked, the Place search's before. */
+		pending() {
+			return this.osm === null ? this.placesPending : this.osm.state === 'waiting'
 		},
 
 		/** How many rows the arrows go through: the records, then OpenStreetMap's, then the one that asks it, until asked. */
@@ -301,10 +314,24 @@ export default {
 
 	watch: {
 		// Another row stands where the arrows were: none is chosen, so that Enter opens no row unseen.
-		places() {
+		// The last row, which asks OpenStreetMap, is the same one wherever it goes.
+		places(places, before) {
 			if (this.osm === null && this.activeIndex >= this.results.length) {
-				this.activeIndex = -1
+				const last = this.activeIndex === this.results.length + before.length
+				this.activeIndex = last ? this.optionCount - 1 : -1
 			}
+		},
+
+		pending() {
+			if (!this.pending && this.enterWaits) {
+				this.enterWaits = false
+				this.openRow()
+			}
+		},
+
+		// Leaving the box, or choosing another row, takes back an Enter that waits.
+		showDropdown() {
+			this.enterWaits = false
 		},
 
 		// The records above may fill the list: what OpenStreetMap answers comes into view.
@@ -353,6 +380,7 @@ export default {
 		async navigateResults(delta) {
 			// Choosing a row closed the list: an arrow opens it again.
 			this.isFocused = true
+			this.enterWaits = false
 			const total = this.optionCount
 			if (total === 0) {
 				return
@@ -363,26 +391,31 @@ export default {
 			document.getElementById(this.activeOptionId)?.scrollIntoView({ block: 'nearest' })
 		},
 
-		selectActiveResult() {
-			const osmIndex = this.activeIndex - this.results.length
-			if (this.activeIndex >= 0 && osmIndex < 0) {
-				this.chooseResult(this.results[this.activeIndex])
-			} else if (this.osmRows[osmIndex] !== undefined) {
-				this.chooseOsm(this.osmRows[osmIndex])
-			} else {
+		/** Enter: open the row the arrows chose, or else the first. A street or place waits for the answer to the text on screen. */
+		openRow() {
+			if (!this.showDropdown) {
+				return
+			}
+			const index = Math.max(this.activeIndex, 0)
+			const osmIndex = index - this.results.length
+			if (osmIndex < 0) {
+				this.chooseResult(this.results[index])
+			} else if (this.activeIndex >= 0 && osmIndex === this.osmRows.length) {
 				this.askOsm('searchOsm')
+			} else if (this.pending) {
+				this.activeIndex = -1
+				this.enterWaits = true
+			} else if (this.osmRows.length > 0) {
+				this.chooseOsm(this.osmRows[osmIndex])
 			}
 		},
 
 		/** @param {string} event 'searchOsm' or, for the region alone, 'searchOsmRegion' */
 		askOsm(event) {
-			if (!this.canAskOsm || this.query.trim() === '') {
-				return
-			}
 			this.activeIndex = -1
+			this.enterWaits = false
 			// «Reintentar» leaves with the failure it stands beside, and would take the focus with it.
 			this.$refs.inputRef.focus()
-			this.isFocused = true
 			this.$emit(event)
 		},
 

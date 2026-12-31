@@ -46,7 +46,7 @@
         "terser-webpack-plugin": "^5.3.10",
         "vitest": "^5.1.2",
         "vue-loader": "^17.4.2",
-        "webpack": "^5.114.2",
+        "webpack": "^5.114.4",
         "webpack-cli": "^6.0.1"
     },
     "engines": {

@@ -45,6 +45,7 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
 | Export log: `GET /export/history` (`ExportController::history`) | **admins only** | no `#[NoAdminRequired]`, deliberately (`lib/Controller/ExportController.php:64-68`) |
 | OpenStreetMap search: `POST /osm-search` (`OsmSearchController`) | every logged-in user | `#[NoAdminRequired]`; CSRF; a text of 1 to 200 characters and four degrees in range, and nothing else of the request is used; the limits of the fetch are under «Trust boundaries» |
 | Place search: `POST /place-search` (`OsmSearchController`) | every logged-in user | `#[NoAdminRequired]`; CSRF; the same text and four degrees, and nothing else of the request is used; the limits of the fetch are under «Trust boundaries» |
+| Whole street: `POST /place-search/street` (`OsmSearchController::street`) | every logged-in user | `#[NoAdminRequired]`; CSRF; the same text and four degrees, the four of the street's own line, and a city that is only compared; nothing else of the request is used; the limits of the fetch are under «Trust boundaries» |
 | Boundaries: `GET /boundaries`; changes: `GET /changes` | every logged-in user | `#[NoAdminRequired]` |
 | Admin settings: `PUT /settings/comuna`, `PUT /settings/osm-search` (`AdminSettingsController`) | **admins only** | no `#[NoAdminRequired]` and no `#[NoCSRFRequired]`, on purpose (see the `AdminSettingsController` class docblock) |
 | CLI `occ territorio:import` (`lib/Command/Import.php`) | server operators | shell access |
@@ -89,7 +90,9 @@ A route without `#[NoAdminRequired]` is admin-only: that attribute is what opens
   server at any host and port it reaches, with a `GET` for a path that ends in `/api`. The address passes
   the same check when it is asked, no redirect is followed, and each of the three or four requests of a text
   ends at 3 seconds or 2 MB, and all of them at 6 seconds. They wait for no turn, so a person who types holds
-  a PHP worker for 6 seconds at most each time. Without that setting, or with `osm_search_url` empty, nobody
+  a PHP worker for 6 seconds at most each time. A street chosen there is asked for once more
+  (`OsmSearchService::wholeStreet()`), one box after another while an answer is full, under the same limits for
+  each request and the same 6 seconds for all. Without that setting, or with `osm_search_url` empty, nobody
   is asked. Its answer is as untrusted as OpenStreetMap's, and the same fields of it reach the browser.
 - **Search privacy:** a person may type a neighbour's name or address. While typing it goes to the Place
   search alone, in the suite's own network. When a person asks OpenStreetMap, the text and one box leave

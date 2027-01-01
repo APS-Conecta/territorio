@@ -2499,8 +2499,9 @@ def clicking_places_the_coordinate(page, failures):
                     f"from {was!r} to {now!r} (#194)",
                 )
 
-        # Still editable after that save, so a click places it again, and with the
-        # divisions back on the map: no Sector or Unidad Vecinal may take the click.
+        # Under «Editar» again a click places it, and with the divisions back on the
+        # map: no Sector or Unidad Vecinal may take the click.
+        edit(page)
         show_divisions(page, hidden)
         canvas.click(position={"x": MAP_CLEAR["x"] + 100, "y": 300})
         page.wait_for_timeout(400)
@@ -2951,8 +2952,6 @@ def agregar_places_a_place_on_the_map(page, errors, failures):
         failures.append(
             "saving an edit showed «Deshacer»: only a new Feature's save offers it (#315)"
         )
-    # A saved edit leaves its form open; the card it goes back to holds «Retirar».
-    sidebar.get_by_role("button", name="Cancelar", exact=True).click()
     sidebar_retire(page).click()
     settles(page, lambda: retired(page, name) is True, timeout=6_000)
     dismiss(page)
@@ -4277,7 +4276,7 @@ def imprimir_fits_one_sheet(page, failures):
     A4, in both orientations, the title, the instance's theming name, the legend of
     the territorial divisions and Categories «Capas» shows, the scale bar, the north
     arrow and the date fit one sheet of that size, and no floating control,
-    navigation or sidebar prints; the form's `@page` size leaves with it. A click on a
+    navigation or sidebar prints; the form's `@page` size leaves with it. Over a card, a click on a
     pin puts that record's card in the form's place (#500). The
     form's «Imprimir», on Carta horizontal and on A4 vertical, prints the screen's
     view: the map fills the sheet around the screen's centre, with no
@@ -4465,6 +4464,10 @@ def imprimir_fits_one_sheet(page, failures):
         _, box = _pdf_sheets(page.pdf(prefer_css_page_size=True))
         if box != PRINT_PAPERS["Carta"]:
             failures.append(f"closing «Imprimir» left its `@page` size: {box}")
+        # The card, since an open form keeps a click on the map from opening a record (#516).
+        page.locator(".territorio-detail__actions").get_by_role(
+            "button", name="Cancelar", exact=True
+        ).click()
         _more(page, "Imprimir")
         note.wait_for()
         if _click_a_pin(page, pin, f"{place!r}'s pin under «Imprimir»", failures) and (
@@ -5464,9 +5467,10 @@ def _a_unidad_vecinal_card_offers_no_edits(page, uv, failures):
 def one_click_opens_the_card(page, failures):
     """#470: one click on a pin, a line or an area, or Enter on a focused one, opens its
     card in the sidebar, and no box opens over the map. One click opens the line and the area
-    inside a Sector whose card is open too (#500)."""
-    place, route, area, sector = (
-        f"Clic {RUN} {what}" for what in ("punto", "línea", "superficie", "sector")
+    inside a Sector whose card is open too (#500). None of them opens over a form (#516)."""
+    place, route, area, sector, beside = (
+        f"Clic {RUN} {what}"
+        for what in ("punto", "línea", "superficie", "sector", "sector vecino")
     )
     west, south = -70.95, -33.95
     seeded = import_dataset(
@@ -5517,6 +5521,12 @@ def one_click_opens_the_card(page, failures):
                             "sector",
                             _a_boundary_box(south - 0.005, west - 0.01, 0.03),
                         ),
+                        (
+                            beside,
+                            "division_territorial",
+                            "sector",
+                            _a_boundary_box(south, west - 0.021, 0.008),
+                        ),
                     )
                 ],
             }
@@ -5525,7 +5535,7 @@ def one_click_opens_the_card(page, failures):
         boundary=False,
     )
     if not seeded:
-        failures.append("could not import the four records one click opens (#470)")
+        failures.append("could not import the five records one click opens (#470)")
         return
     _reload_map(page)
     _only_on_the_map(page, f"Clic {RUN}")
@@ -5573,11 +5583,103 @@ def one_click_opens_the_card(page, failures):
                     f"{card_name(page).all_inner_texts()} open, not its card (#500)"
                 )
             dismiss(page)
+        _an_open_form_stays(page, (west, south), place, sector, beside, failures)
     finally:
         dismiss(page)
         _whole_map(page)
-        for name in (place, route, area, sector):
+        for name in (place, route, area, sector, beside):
             retire_the_runs_record(page, name)
+
+
+def _an_open_form_stays(page, corner, place, sector, beside, failures):
+    """#516: with a Zone just drawn and its form open, or `sector` under «Editar» with a corner moved,
+    a click or Enter on a pin or on a Sector leaves the form and the drawing as they were. «Cancelar»
+    and «Guardar» close the form, and then one click opens the other record."""
+    west, south = corner
+    pin = page.locator(MARKERS).filter(has=page.locator(PIN))
+    drawn = page.locator(".leaflet-overlay-pane path:not([aria-label])")
+    form = page.locator(".territorio-detail__actions")
+    canvas = page.locator(".leaflet-container")
+
+    def at(lat, lon):
+        """Where a coordinate is on the page."""
+        frame = canvas.bounding_box()
+        x, y = page.evaluate(ON_THE_MAP, [lat, lon])
+        return frame["x"] + x, frame["y"] + y
+
+    def held():
+        fields = page.locator(f"{SIDEBAR} input").evaluate_all(
+            "(all) => all.map((field) => field.value)"
+        )
+        return card_name(page).all_inner_texts(), fields, drawn.get_attribute("d")
+
+    def stays(what, other, inside):
+        """Whether a click and Enter on the pin and on the Sector `other`, which is at `inside`, change nothing."""
+        map_holds_still(page)
+        before = held()
+        for name, shape, spot in (
+            (place, pin, lambda: middle_of(pin.bounding_box())),
+            (other, _only_shape(page, other), lambda: at(*inside)),
+        ):
+            for way in ("a click", "Enter"):
+                if way == "Enter":
+                    shape.focus()
+                    page.keyboard.press("Enter")
+                else:
+                    page.mouse.click(*spot())
+                painted(page)
+                if form.count() != 1 or held() != before:
+                    failures.append(
+                        f"with {what}, {way} on {name!r} changed the form or the drawing (#516)"
+                    )
+                    return False
+        return True
+
+    def opens_again(after):
+        if not settles(page, lambda: form.count() == 0, 6_000):
+            failures.append(f"{after} left the form open (#516)")
+        map_holds_still(page)
+        page.mouse.click(*middle_of(pin.bounding_box()))
+        if not settles(page, lambda: card_names(page, place), 6_000):
+            failures.append(
+                f"after {after} a click on {place!r} did not open it (#516)"
+            )
+        dismiss(page)
+
+    if not page.evaluate(LEAFLET_MAP_FINDER):
+        failures.append("the check could not reach the page's Leaflet map (#516)")
+        return
+    page.evaluate(
+        "(at) => window.__territorioMap.setView(at, 14, { animate: false })",
+        [south + 0.01, west],
+    )
+    map_holds_still(page)
+
+    # A Zone in the Sector's empty upper half.
+    start_drawing(page)
+    for lat, lon in ((0.013, 0), (0.019, 0), (0.019, 0.015), (0.013, 0.015)):
+        page.mouse.click(*at(south + lat, west + lon))
+    draw_button(page, "Terminar").click()
+    form.wait_for(timeout=5_000)
+    form_field(page, "Nombre").fill(f"Zona {RUN}")
+    if stays("a Zone just drawn", sector, (south + 0.022, west - 0.007)):
+        form.get_by_role("button", name="Cancelar", exact=True).click()
+        opens_again("«Cancelar»")
+    dismiss(page)
+
+    before = _geometry(page, sector)
+    _only_shape(page, sector).focus()
+    page.keyboard.press("Enter")
+    settles(page, lambda: card_names(page, sector), 6_000)
+    edit(page)
+    map_holds_still(page)
+    x, y = at(south + 0.025, west + 0.02)
+    drag_by(page, {"x": x, "y": y, "width": 0, "height": 0}, 30, -20)
+    if stays("a Sector's corner moved", beside, (south + 0.004, west - 0.017)):
+        save(page, failures, "the Sector whose corner was moved")
+        if _geometry(page, sector) == before:
+            failures.append("the Sector's corner was not moved, or not saved (#516)")
+        opens_again("«Guardar»")
 
 
 def settles(page, predicate, timeout=15_000):
@@ -8780,8 +8882,6 @@ def the_form_shows_the_everyday_fields(page, errors, failures):
             f"«Quitar coordenadas» left {name!r} at {stored.get('geometry')!r} "
             f"with the Fuente {stored.get('sourceRef')!r} (#472)"
         )
-    # A saved edit leaves its form open; the card it goes back to holds «Retirar».
-    sidebar.get_by_role("button", name="Cancelar", exact=True).click()
     sidebar_retire(page).click()
     settles(page, lambda: retired(page, name) is True, timeout=6_000)
     dismiss(page)
@@ -8941,7 +9041,6 @@ def a_record_opens_in_the_sidebar(page, errors, failures):
         )
 
     served = served_history(page, feature_id)
-    sidebar.get_by_role("button", name="Cancelar", exact=True).click()
     by, last = (
         f"{served[0]['actor']} · {local_time(page, served[0]['changedAt'])}",
         page.locator(LAST_CHANGE),
@@ -13239,6 +13338,9 @@ def _exported(page):
 
 OSM_SEARCH_URL = "**/apps/territorio/osm-search"
 PLACE_SEARCH_URL = "**/apps/territorio/place-search"
+WHOLE_STREET_URL = "**/apps/territorio/place-search/street"
+# The mark of an OpenStreetMap street gone to.
+FOUND_STREET = ".territorio-found-street"
 # The titles of `_osm_rows`: a house number with no name goes by its address.
 OSM_TITLES = ["Farmacia Popular", "Avenida Ramón Picarte", "General Lagos 1107"]
 
@@ -13688,26 +13790,54 @@ def a_found_place_is_added_with_its_form_filled_in(page, failures):
             retire_in_the_registry(page, name)
 
 
+# Where the page's Leaflet map, found before, draws a coordinate.
+ON_THE_MAP = "(at) => { const p = window.__territorioMap.latLngToContainerPoint(at); return [p.x, p.y] }"
+
+
+def _whole_avenue(avenue):
+    """`avenue`, the street of `_osm_rows`, with the ends of two of its pieces, a kilometre apart, from
+    tests/fixtures/osm-picarte.json (© OpenStreetMap contributors, ODbL)."""
+    return {
+        **avenue,
+        "bounds": [[-39.8381007, -73.2347836], [-39.8168651, -73.2099302]],
+        "line": [
+            [[-39.8354113, -73.213264], [-39.8381007, -73.2099302]],
+            [[-39.8168651, -73.2347836], [-39.8184123, -73.232114]],
+        ],
+    }
+
+
+def _is_marked_whole(page, street):
+    """Whether the mark reaches from corner to corner of the street's box, all of it on screen."""
+    frame = page.locator(".leaflet-container").bounding_box()
+    (south, west), (north, east) = street["bounds"]
+    left, top = page.evaluate(ON_THE_MAP, [north, west])
+    right, bottom = page.evaluate(ON_THE_MAP, [south, east])
+    drawn = page.locator(FOUND_STREET).bounding_box()
+    x, y = drawn["x"] - frame["x"], drawn["y"] - frame["y"]
+    sides = (x, y, x + drawn["width"], y + drawn["height"])
+    return (
+        left > 0
+        and top > 0
+        and right < frame["width"]
+        and bottom < frame["height"]
+        and all(abs(a - b) <= 10 for a, b in zip(sides, (left, top, right, bottom)))
+    )
+
+
 def a_street_is_marked_until_the_next_thing_is_shown(page, failures):
     """#478: choosing a street of OpenStreetMap's marks its whole length, each piece a line of
     its own. A drawing doesn't stick to the mark and paper leaves it out. The next search, the
     next record opened, the search cleared and a place chosen each take it off the map."""
     url = "**/apps/territorio/osm-search"
     typed = f"Rediseño {REDESIGN}"
-    # The ends of two of the avenue's pieces, a kilometre apart, from tests/fixtures/osm-picarte.json
-    # (© OpenStreetMap contributors, ODbL).
-    pieces = [
-        [[-39.8354113, -73.213264], [-39.8381007, -73.2099302]],
-        [[-39.8168651, -73.2347836], [-39.8184123, -73.232114]],
-    ]
     place, avenue, _ = _osm_rows(page)
-    avenue["bounds"] = [[-39.8381007, -73.2347836], [-39.8168651, -73.2099302]]
-    avenue["line"] = pieces
+    avenue = _whole_avenue(avenue)
+    pieces = avenue["line"]
     box = page.locator(SEARCH)
     osm = page.locator(".territorio-omnibox__osm")
     street = osm.get_by_role("option", name=avenue["name"])
-    mark = page.locator(".territorio-found-street")
-    on_the_map = "(at) => { const p = window.__territorioMap.latLngToContainerPoint(at); return [p.x, p.y] }"
+    mark = page.locator(FOUND_STREET)
 
     def choose_the_street():
         _ask_openstreetmap(page, typed)
@@ -13737,27 +13867,7 @@ def a_street_is_marked_until_the_next_thing_is_shown(page, failures):
         if not choose_the_street():
             return
         canvas = page.locator(".leaflet-container")
-        frame = canvas.bounding_box()
-
-        def is_whole():
-            """The mark reaches from corner to corner of the street's box, all of it on screen."""
-            (south, west), (north, east) = avenue["bounds"]
-            left, top = page.evaluate(on_the_map, [north, west])
-            right, bottom = page.evaluate(on_the_map, [south, east])
-            drawn = mark.bounding_box()
-            x, y = drawn["x"] - frame["x"], drawn["y"] - frame["y"]
-            sides = (x, y, x + drawn["width"], y + drawn["height"])
-            return (
-                left > 0
-                and top > 0
-                and right < frame["width"]
-                and bottom < frame["height"]
-                and all(
-                    abs(a - b) <= 10 for a, b in zip(sides, (left, top, right, bottom))
-                )
-            )
-
-        if not settles(page, is_whole, timeout=5_000):
+        if not settles(page, lambda: _is_marked_whole(page, avenue), timeout=5_000):
             failures.append(
                 f"the mark is at {mark.bounding_box()}, not the street's whole length"
             )
@@ -13772,12 +13882,12 @@ def a_street_is_marked_until_the_next_thing_is_shown(page, failures):
         page.emulate_media(media="screen")
 
         start_drawing(page, "Línea")
-        x, y = page.evaluate(on_the_map, pieces[0][0])
+        x, y = page.evaluate(ON_THE_MAP, pieces[0][0])
         canvas.click(position={"x": x + 10, "y": y - 10})
         points = "() => window.__territorioMap.pm.Draw.Line._layer.getLatLngs()"
         if not settles(page, lambda: len(page.evaluate(points)) == 1, timeout=5_000):
             failures.append("a click beside the street's mark added no point")
-        elif math.dist(page.evaluate(on_the_map, page.evaluate(points)[0]), (x, y)) < 5:
+        elif math.dist(page.evaluate(ON_THE_MAP, page.evaluate(points)[0]), (x, y)) < 5:
             failures.append("a line drawn beside the street's mark stuck to it")
         draw_button(page, "Cancelar").click()
 
@@ -14008,7 +14118,7 @@ def _enter_opens_the_first_row(page, asks, lists, live, rows, failures):
     own = page.locator(".territorio-omnibox__own").locator(OMNIBOX_ITEM)
     osm = page.locator(".territorio-omnibox__osm")
     card = page.locator(".territorio-found-card")
-    mark = page.locator(".territorio-found-street")
+    mark = page.locator(FOUND_STREET)
 
     def titles(answer):
         return [row["name"] or row["address"] for row in answer]
@@ -14216,12 +14326,13 @@ def streets_and_places_are_found_while_typing(browser, failures):
     They stay until the next text's arrive, and an answer that comes late is never listed. A row
     opens as any other, and leaves once it is recorded; undone, it is offered again, and restored it is
     under «En tu mapa» alone (#513). A failure says nothing: the records and the last row are there.
-    Enter opens the first row (#507). The answers are this check's own."""
+    Enter opens the first row (#507), and a street is marked whole (#516). The answers are this check's own."""
     page = _own_page(browser)
     page.clock.install()
     typed, found = f"Rediseño {REDESIGN}", f"Farmacia Prat {RUN}"
-    asked, live = [], []
+    asked, live, whole = [], [], []
     page.route(PLACE_SEARCH_URL, lambda route: asked.append(route))
+    page.route(WHOLE_STREET_URL, lambda route: whole.append(route))
     page.route(OSM_SEARCH_URL, lambda route: live.append(route))
     box = page.locator(SEARCH)
     osm = page.locator(".territorio-omnibox__osm")
@@ -14326,6 +14437,7 @@ def streets_and_places_are_found_while_typing(browser, failures):
         _enter_opens_the_first_row(page, asks, lists, live, rows, failures)
         if not box.is_visible():
             return
+        _a_street_is_marked_whole(page, asks, live, whole, rows, failures)
 
         # A failure is no news: the records, and the row that asks OpenStreetMap, which works.
         text = typed[:-4]
@@ -16435,6 +16547,117 @@ def a_long_list_renders_as_it_scrolls(page, failures):
             failures.append(
                 f"scrolling to the end of the list drew {page.locator(ROWS).count()} rows, after {drawn}"
             )
+
+
+def _a_street_is_marked_whole(page, asks, live, whole, rows, failures):
+    """#516: a street found while typing is marked with its row's line at once, and then with the whole
+    one, which the view holds. An answer that comes after another choice, or after the mark is closed,
+    changes nothing; a failure, or an answer with no piece, leaves the row's line. What OpenStreetMap
+    itself found is asked no more about. `asks` is the caller's, and `whole` the requests it holds."""
+    place, street, _ = rows
+    avenue = _whole_avenue(street)
+    box, mark = page.locator(SEARCH), page.locator(FOUND_STREET)
+    osm = page.locator(".territorio-omnibox__osm")
+    card = page.locator(".territorio-found-card")
+
+    def marks(row, when):
+        """Whether the mark is the line of `row`, each of its pieces, and the view holds it."""
+        pieces = len(row["line"])
+        if settles(
+            page,
+            lambda: (
+                mark.count() == 1
+                and mark.get_attribute("d").count("M") == pieces
+                and _is_marked_whole(page, row)
+            ),
+            timeout=5_000,
+        ):
+            return True
+        failures.append(f"{when} did not mark the street's {pieces} pieces (#516)")
+        return False
+
+    def choose(text):
+        """Choose the street that `text` finds; the request for the whole of it, or None."""
+        sent = len(whole)
+        if (route := asks(text)) is None:
+            return None
+        route.fulfill(json={"rows": [street, place]})
+        osm.get_by_role("option", name=street["name"]).click()
+        if not settles(page, lambda: len(whole) == sent + 1, timeout=5_000):
+            failures.append(
+                f"choosing a street sent {len(whole) - sent} requests for the whole of it, not 1 (#516)"
+            )
+            return None
+        return whole[-1] if marks(street, "choosing a street") else None
+
+    def answer(route, **said):
+        with page.expect_response(WHOLE_STREET_URL):
+            route.fulfill(**said)
+        painted(page)
+
+    if not page.evaluate(LEAFLET_MAP_FINDER):
+        failures.append("the check could not reach the page's Leaflet map (#516)")
+        return
+    for route in whole:
+        route.fulfill(json={"row": None})
+    if (route := choose("calle entera")) is None:
+        return
+    asked = route.request.post_data_json
+    area = [asked.pop(side, None) for side in ("south", "west", "north", "east")]
+    row = {"text": street["name"], "city": street["city"], "bounds": street["bounds"]}
+    if asked != row or not all(isinstance(side, (int, float)) for side in area):
+        failures.append(f"choosing a street asked {asked} in {area} (#516)")
+    answer(route, json={"row": avenue})
+    marks(avenue, "the whole street's answer")
+    page.screenshot(path=str(SHOTS / "osm-street-whole.png"), full_page=False)
+
+    if (route := choose("calle tardía")) is None:
+        return
+    box.press("ArrowDown")
+    osm.get_by_role("option", name=place["name"]).click()
+    settles(page, lambda: card.count() == 1, timeout=5_000)
+    answer(route, json={"row": avenue})
+    if mark.count() or card.count() != 1:
+        failures.append("a whole street that came late took another choice away (#516)")
+        return
+    card.get_by_role("button", name="Cerrar", exact=True).click()
+
+    if (route := choose("calle cerrada")) is None:
+        return
+    box.fill("")
+    settles(page, lambda: mark.count() == 0, timeout=5_000)
+    answer(route, json={"row": avenue})
+    if mark.count():
+        failures.append("a whole street that came late was marked once closed (#516)")
+
+    for text, said in (
+        ("calle sin respuesta", {"status": 503, "json": {"message": "unavailable"}}),
+        ("calle sin tramos", {"json": {"row": None}}),
+    ):
+        if (route := choose(text)) is None:
+            return
+        answer(route, **said)
+        marks(street, f"after {said} the map")
+        if page.get_by_role("alert").count():
+            failures.append(f"after {said} the page says something (#516)")
+
+    sent = len(whole)
+    if (route := asks("calle en vivo")) is None:
+        return
+    route.fulfill(json={"rows": []})
+    osm.get_by_role("option").last.click()
+    if not settles(page, lambda: len(live) == 1, timeout=5_000):
+        failures.append("the last row asked OpenStreetMap nothing (#516)")
+        return
+    live.pop().fulfill(json={"rows": [avenue]})
+    osm.get_by_role("option", name=avenue["name"]).click()
+    marks(avenue, "choosing a street OpenStreetMap itself found")
+    # A request sent by that choice comes before this text's.
+    if (route := asks("calle al final")) is None:
+        return
+    route.fulfill(json={"rows": []})
+    if len(whole) != sent:
+        failures.append("a street OpenStreetMap itself found was asked about (#516)")
 
 
 # The app's scripts, as page.route matches them: its bundles and their chunks.

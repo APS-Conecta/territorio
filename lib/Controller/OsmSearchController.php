@@ -73,7 +73,39 @@ class OsmSearchController extends Controller {
 		}
 	}
 
-	/** Why neither search takes this text and this area; null when both do. */
+	/**
+	 * The whole line of a street of those rows, when a person chooses it: the row's name, city and bounds, and the
+	 * area on screen. `row` is null when no piece of it was found.
+	 */
+	#[NoAdminRequired]
+	public function street(
+		mixed $text = null,
+		mixed $city = null,
+		mixed $bounds = null,
+		mixed $south = null,
+		mixed $west = null,
+		mixed $north = null,
+		mixed $east = null,
+	): JSONResponse {
+		$line = [$bounds[0][0] ?? null, $bounds[0][1] ?? null, $bounds[1][0] ?? null, $bounds[1][1] ?? null];
+		$refusal = $this->refusal($text, $south, $west, $north, $east) ?? $this->refusal($text, ...$line);
+		if ($refusal !== null) {
+			return $refusal;
+		}
+
+		try {
+			return new JSONResponse(['row' => $this->osm->wholeStreet(
+				trim($text),
+				is_string($city) ? $city : '',
+				BoundingBox::fromBounds(...$line),
+				BoundingBox::fromBounds($south, $west, $north, $east),
+			)]);
+		} catch (ServerFaultException $e) {
+			return new JSONResponse(['message' => $e->getMessage()], Http::STATUS_SERVICE_UNAVAILABLE);
+		}
+	}
+
+	/** Why no search takes this text and this area; null when each does. */
 	private function refusal(mixed $text, mixed $south, mixed $west, mixed $north, mixed $east): ?JSONResponse {
 		if ($this->address->get() === '') {
 			return $this->refuse('La búsqueda en OpenStreetMap está apagada.');

@@ -97,12 +97,22 @@ final class OsmResult {
 				$joined[] = $result;
 				continue;
 			}
-			$key = 'street ' . Text::fold($result->name) . "\n" . Text::fold($result->shownCity());
+			$key = self::streetKey($result->name, $result->shownCity());
 			$first = $joined[$key] ?? null;
 			$joined[$key] = $first === null ? $result : $first->extendedBy($result);
 		}
 
 		return array_values($joined);
+	}
+
+	/** What makes two pieces one street. */
+	private static function streetKey(string $name, string $city): string {
+		return 'street ' . Text::fold($name) . "\n" . Text::fold($city);
+	}
+
+	/** Whether it is a piece of the street a row names, as {@see joinStreets()} joins them. */
+	public function isPieceOf(string $name, string $city): bool {
+		return $this->street && self::streetKey($this->name, $this->shownCity()) === self::streetKey($name, $city);
 	}
 
 	private function extendedBy(self $piece): self {

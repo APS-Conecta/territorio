@@ -38,7 +38,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * The searches in OpenStreetMap (ADR-0004), asked through their routes' controller: the one a person
- * runs, and the one of the centre's own Place search while typing.
+ * runs, the one of the centre's own Place search while typing, and that of a street chosen there.
  *
  * Nothing here asks a real service: an answer is one saved by hand, or comes from a stand-in on
  * this machine, and the instance's own address is a name that never resolves (the Makefile's
@@ -52,6 +52,8 @@ final class OsmSearchTest extends IntegrationTestCase {
 	/** The setting and its value as the suite writes them (APS-Conecta/gestion-aio#782). */
 	private const KEY_PLACES_URL = 'place_search_url';
 	private const PLACES = 'http://places.invalid:2322/';
+	/** The corners of the line the avenue's row has while typing (testAStreetFoundWhileTypingIsOneRowWithItsWholeLine). */
+	private const PICARTE = [[-39.8446214, -73.2384849], [-39.8153717, -73.2018516]];
 	private const MAX_BYTES = 2 * 1024 * 1024;
 
 	/** @var list<array{string, array<string, mixed>}> what the app asked the HTTP client for */
@@ -963,6 +965,112 @@ final class OsmSearchTest extends IntegrationTestCase {
 		self::assertLessThan(8, $seconds);
 	}
 
+	/** The Comuna's quarters are asked where the answer is full, and so on: no quarter of the others is. */
+	public function testAStreetChosenWhileTypingIsGivenWholeFromTheQuartersOfEachFullAnswer(): void {
+		Server::get(ComunaConfig::class)->set(Comuna::of('14101', 'Valdivia'));
+		$answers = self::wholeStreet('Avenida Ramón Picarte');
+
+		$row = $this->choose('AVENIDA RAMON PICARTE', 'Valdivia', self::PICARTE, ...$answers)->getData()['row'];
+
+		$lines = self::linesOf('Avenida Ramón Picarte', $answers, static fn (array $said): bool => $said['city'] === 'Valdivia');
+		self::assertCount(113, $lines);
+		self::assertEqualsCanonicalizing($lines, $row['line']);
+		self::assertSame(['Avenida Ramón Picarte', 'Valdivia', true], [$row['name'], $row['city'], $row['street']]);
+		self::assertEqualsWithDelta([[-39.8448407, -73.2455486], [-39.8141735, -73.2016348]], $row['bounds'], 1e-9);
+		self::assertEqualsWithDelta([
+			[-73.412, -40.032, -72.92, -39.636],
+			[-73.412, -40.032, -73.166, -39.834],
+			[-73.166, -40.032, -72.92, -39.834],
+			[-73.412, -39.834, -73.166, -39.636],
+			[-73.166, -39.834, -72.92, -39.636],
+			[-73.412, -39.834, -73.289, -39.735],
+			[-73.289, -39.834, -73.166, -39.735],
+			[-73.412, -39.735, -73.289, -39.636],
+			[-73.289, -39.735, -73.166, -39.636],
+			[-73.289, -39.834, -73.2275, -39.7845],
+			[-73.2275, -39.834, -73.166, -39.7845],
+			[-73.289, -39.7845, -73.2275, -39.735],
+			[-73.2275, -39.7845, -73.166, -39.735],
+		], $this->askedBoxes(), 1e-9);
+	}
+
+	/** Its answer holds the streets of that name in San Miguel and Estación Central too, and the stops named after it. */
+	public function testAStreetOfTheSameNameInAnotherCityIsNotJoined(): void {
+		Server::get(ComunaConfig::class)->set(Comuna::of('13101', 'Santiago'));
+		$answers = self::wholeStreet('Arturo Prat');
+
+		$row = $this->choose('Arturo Prat', 'Santiago', [[-33.4501, -70.6499], [-33.4481, -70.6496]], ...$answers)->getData()['row'];
+
+		$lines = self::linesOf('Arturo Prat', $answers, static fn (array $said): bool => !isset($said['district']));
+		self::assertCount(12, $lines);
+		self::assertEqualsCanonicalizing($lines, $row['line']);
+		self::assertSame(['http://places.invalid:2322/api'], array_column($this->asked, 0));
+		self::assertSame(
+			'q=Arturo Prat&countrycode=CL&lang=es&geometry=true&limit=50&bbox=-70.693,-33.479,-70.625,-33.426&dedupe=0&osm_tag=highway',
+			urldecode($this->asked[0][1]['query']),
+		);
+		self::assertTrue($this->asked[0][1]['nextcloud']['allow_local_address']);
+	}
+
+	/** @return array<string, array{?string, array<mixed>, list<float>}> the Comuna, the box of the row's line and the one asked: west, south, east, north */
+	public static function streetsBoxes(): array {
+		return [
+			'in the area on screen, with no Comuna' => [null, [[-33.54, -70.6], [-33.52, -70.58]], [-70.61, -33.55, -70.56, -33.5]],
+			'outside the Comuna' => ['14101', [[-40.58, -73.14], [-40.57, -73.12]], [-73.24, -40.68, -73.02, -40.47]],
+			'across the edge of the Comuna' => ['14101', [[-39.65, -73.2], [-39.6, -73.1]], [-73.3, -39.75, -73.0, -39.5]],
+		];
+	}
+
+	/** @dataProvider streetsBoxes */
+	public function testAStreetIsAskedForInTheAreaOfTheListOrAroundItsOwnLine(?string $cut, array $line, array $box): void {
+		if ($cut !== null) {
+			Server::get(ComunaConfig::class)->set(Comuna::of($cut, 'Valdivia'));
+		}
+
+		$answer = $this->choose('Los Aromos', 'Osorno', $line, self::answer([]));
+
+		self::assertSame([Http::STATUS_OK, ['row' => null]], [$answer->getStatus(), $answer->getData()]);
+		self::assertEqualsWithDelta([$box], $this->askedBoxes(), 1e-9);
+	}
+
+	/** @return array<string, array{int, int, int}> the request that fails, and the status and the pieces given */
+	public static function failedPieces(): array {
+		return [
+			'the first' => [0, Http::STATUS_SERVICE_UNAVAILABLE, 0],
+			// The Comuna's fifty, and those of its south-west quarter the first answer had no room for.
+			'the third' => [2, Http::STATUS_OK, 75],
+		];
+	}
+
+	/** @dataProvider failedPieces */
+	public function testARequestThatFailsKeepsThePiecesThatCame(int $failed, int $status, int $pieces): void {
+		Server::get(ComunaConfig::class)->set(Comuna::of('14101', 'Valdivia'));
+		$answers = self::wholeStreet('Avenida Ramón Picarte');
+		$answers[$failed] = 'no JSON';
+
+		[$answer, $logged] = $this->logging(fn (): JSONResponse => $this->choose('Avenida Ramón Picarte', 'Valdivia', self::PICARTE, ...$answers));
+
+		self::assertSame($status, $answer->getStatus());
+		self::assertCount($pieces, $answer->getData()['row']['line'] ?? []);
+		self::assertCount($failed + 1, $this->asked);
+		self::assertSame(1, substr_count($logged, 'A Place search failed'));
+		self::assertStringNotContainsString('Picarte', $logged);
+	}
+
+	/** Answers that are always full never end by themselves: the six seconds of a text do, and the pieces that came are given. */
+	public function testTheRequestsOfAStreetShareSixSeconds(): void {
+		$this->placesAt($this->standIn('slow'));
+
+		$start = hrtime(true);
+		$answer = $this->ask('Arturo Prat', Server::get(IClientService::class), body: ['bounds' => self::PICARTE, 'city' => 'Santiago'], choosing: true);
+		$seconds = (hrtime(true) - $start) / 1e9;
+
+		self::assertSame(Http::STATUS_OK, $answer->getStatus());
+		self::assertCount(50, $answer->getData()['row']['line']);
+		self::assertGreaterThan(5.5, $seconds);
+		self::assertLessThan(8, $seconds);
+	}
+
 	/** @return array<string, array{string}> */
 	public static function otherAddresses(): array {
 		return [
@@ -1103,20 +1211,43 @@ final class OsmSearchTest extends IntegrationTestCase {
 		self::assertCount($status === Http::STATUS_OK ? 4 : 0, $this->asked);
 	}
 
+	/** @return array<string, array{array<string, mixed>, int}> the same, and the box of the row's line */
+	public static function choices(): array {
+		return self::questions() + [
+			'a city that is no text' => [['city' => ['Valdivia']], Http::STATUS_OK],
+			'no bounds' => [['bounds' => null], Http::STATUS_UNPROCESSABLE_ENTITY],
+			'bounds that are a text' => [['bounds' => 'box'], Http::STATUS_UNPROCESSABLE_ENTITY],
+			'bounds with one corner' => [['bounds' => [[-39.84, -73.24]]], Http::STATUS_UNPROCESSABLE_ENTITY],
+			'bounds past the south pole' => [['bounds' => [[-90.1, -73.24], [-39.82, -73.2]]], Http::STATUS_UNPROCESSABLE_ENTITY],
+		];
+	}
+
+	/** @dataProvider choices */
+	public function testOnlyWhatTheRouteTakesIsAskedForAStreet(array $body, int $status): void {
+		$this->placesAt(self::PLACES);
+
+		$answer = $this->ask('Picarte', $this->clients(self::answer([])), body: $body + ['city' => 'Valdivia', 'bounds' => self::PICARTE], choosing: true);
+
+		self::assertSame($status, $answer->getStatus());
+		self::assertCount($status === Http::STATUS_OK ? 1 : 0, $this->asked);
+	}
+
 	public function testAnySignedInPersonAsksThroughTheRoutesAndNobodyElse(): void {
 		$password = bin2hex(random_bytes(16));
 		Server::get(IUserManager::class)->createUser(self::STAFF, $password);
-		$body = ['json' => ['text' => 'farmacia'] + self::ON_SCREEN, 'http_errors' => false];
+		$body = ['json' => ['text' => 'farmacia', 'bounds' => self::PICARTE] + self::ON_SCREEN, 'http_errors' => false];
 
 		// This process's app configuration is not the web server's: the instance's own address stands.
 		$staff = $this->request('POST', '/index.php/apps/territorio/osm-search', $body + ['auth' => [self::STAFF, $password]]);
 		self::assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $staff->getStatusCode());
 		self::assertSame(['message' => 'OpenStreetMap no respondió.'], json_decode((string)$staff->getBody(), true));
 
-		$staff = $this->request('POST', '/index.php/apps/territorio/place-search', $body + ['auth' => [self::STAFF, $password]]);
-		self::assertSame(Http::STATUS_SERVICE_UNAVAILABLE, $staff->getStatusCode());
+		foreach (['place-search', 'place-search/street'] as $route) {
+			$staff = $this->request('POST', "/index.php/apps/territorio/$route", $body + ['auth' => [self::STAFF, $password]]);
+			self::assertSame(Http::STATUS_SERVICE_UNAVAILABLE, $staff->getStatusCode(), $route);
+		}
 
-		foreach (['osm-search', 'place-search'] as $route) {
+		foreach (['osm-search', 'place-search', 'place-search/street'] as $route) {
 			$nobody = $this->request('POST', "/index.php/apps/territorio/$route", $body + ['auth' => null]);
 			self::assertSame(Http::STATUS_UNAUTHORIZED, $nobody->getStatusCode(), $route);
 		}
@@ -1161,6 +1292,7 @@ final class OsmSearchTest extends IntegrationTestCase {
 		?ICacheFactory $caches = null,
 		?OsmSearchPace $pace = null,
 		bool $typing = false,
+		bool $choosing = false,
 	): JSONResponse {
 		$controller = new OsmSearchController(Server::get(IRequest::class), new OsmSearchService(
 			$clients,
@@ -1176,7 +1308,11 @@ final class OsmSearchTest extends IntegrationTestCase {
 
 		$body += ['text' => $text] + self::ON_SCREEN;
 
-		return $typing ? $controller->places(...$body) : $controller->search(...$body);
+		return match (true) {
+			$typing => $controller->places(...$body),
+			$choosing => $controller->street(...$body),
+			default => $controller->search(...$body),
+		};
 	}
 
 	private function search(string $text, string $answer, ?TaxonomyService $taxonomy = null): JSONResponse {
@@ -1188,6 +1324,47 @@ final class OsmSearchTest extends IntegrationTestCase {
 		$this->placesAt(self::PLACES);
 
 		return $this->ask($text, $this->clients(...$answers), typing: true);
+	}
+
+	/** What choosing a street found while typing comes to: its row's name, city and bounds, and the answers in turn. */
+	private function choose(string $name, string $city, array $bounds, string ...$answers): JSONResponse {
+		$this->placesAt(self::PLACES);
+
+		return $this->ask($name, $this->clients(...$answers), body: ['city' => $city, 'bounds' => $bounds], choosing: true);
+	}
+
+	/** @return list<string> what Photon gave for the pieces of the street $name, in the order they are asked */
+	private static function wholeStreet(string $name): array {
+		$answers = json_decode((string)file_get_contents(__DIR__ . '/../fixtures/photon-whole-streets.json'), true)[$name];
+
+		return array_map(static fn (array $answer): string => json_encode($answer, JSON_THROW_ON_ERROR), array_values($answers));
+	}
+
+	/**
+	 * @param list<string> $answers
+	 * @param callable(array<string, mixed>): bool $ofCity
+	 * @return list<list<array{float, float}>> the line of each street $name they hold, once and with its latitude first
+	 */
+	private static function linesOf(string $name, array $answers, callable $ofCity): array {
+		$lines = [];
+		foreach ($answers as $answer) {
+			foreach (json_decode($answer, true)['features'] as ['properties' => $said, 'geometry' => $geometry]) {
+				if ($said['type'] === 'street' && $said['name'] === $name && $ofCity($said)) {
+					$lines[$said['osm_id']] = array_map(array_reverse(...), $geometry['coordinates']);
+				}
+			}
+		}
+
+		return array_values($lines);
+	}
+
+	/** @return list<list<float>> the box of each request: west, south, east, north */
+	private function askedBoxes(): array {
+		return array_map(static function (array $asked): array {
+			parse_str($asked[1]['query'], $query);
+
+			return array_map(floatval(...), explode(',', $query['bbox']));
+		}, $this->asked);
 	}
 
 	/** @return list<string> what Photon gave for $text in the Comuna extent, a degree around it and the whole country, and the Comuna's stops, car parks and paths */

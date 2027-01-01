@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: OpenStreetMap contributors, https://www.openstreetmap.org/copyright
+SPDX-License-Identifier: ODbL-1.0
+
+What Photon 1.3.0 holding all of Chile gave for two streets' pieces, saved on 2027-01-01 from OpenStreetMap's
+data of 2026-12-27: in the whole Comuna extent (`comuna`), and in the quarters of each answer that was full, in the order
+they are asked. A digit for each level names the quarter: 1 south-west, 2 south-east, 3 north-west, 4
+north-east. No test asks a real Place search.

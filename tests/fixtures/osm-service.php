@@ -41,6 +41,15 @@ switch ($how) {
 		), range(1, 10));
 		echo json_encode($ten);
 		break;
+	case 'slow':
+		// As many pieces of a street as one request gives, and not before this long.
+		usleep(900_000);
+		$piece = json_decode((string)file_get_contents(__DIR__ . '/photon-whole-streets.json'), true)['Arturo Prat']['comuna']['features'][0];
+		echo json_encode(['features' => array_map(
+			static fn (int $n): array => array_replace_recursive($piece, ['properties' => ['osm_id' => $n]]),
+			range(1, 50),
+		)]);
+		break;
 	default:
 		echo $answer;
 }

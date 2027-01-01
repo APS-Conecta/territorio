@@ -186,7 +186,7 @@
 							:movingId="mapMode === 'moving' ? movingId : null"
 							:found="found"
 							@mapClick="placeDraft"
-							@select="select"
+							@select="selectOnMap"
 							@move="dropPlace"
 							@draw="startDrawn"
 							@reshape="reshapeDraft"
@@ -775,8 +775,8 @@ export default {
 		},
 
 		// Opening another record, creating one (null to N) or closing clears edit
-		// mode; an update save keeps it. Reopening the same record goes through
-		// select(), which clears it itself («Cancelar», #195).
+		// mode. Reopening the same record goes through select(), which clears it
+		// itself («Cancelar», #195), as save() does.
 		'draft.id': function() {
 			this.editing = false
 			this.sidebarTab = 'detalles'
@@ -922,16 +922,35 @@ export default {
 		},
 
 		/**
-		 * Show an OpenStreetMap result: a street marked in full, a place under a pin and a card of its own.
+		 * Show an OpenStreetMap result: a street marked, a place under a pin and a card of its own.
+		 *
+		 * The mark of a street found while typing starts with its row's line, and the whole one takes its place
+		 * when the Place search gives it. That answer is dropped when something else, or nothing, is shown by then.
 		 *
 		 * @param {object} result one of `places` or `osm.rows`
 		 */
-		goToOsmResult(result) {
+		async goToOsmResult(result) {
 			this.found = result
-			if (result.street) {
-				this.$refs.mapComponent.fitStreetBounds(result.bounds)
-			} else {
+			if (!result.street) {
 				this.$refs.mapComponent.panToLocation(result.lat, result.lon)
+				return
+			}
+			const asked = this.found
+			const { name, city, bounds } = result
+			// The area on screen, before the map moves to the street.
+			const question = { text: name, city, bounds, ...this.extent }
+			this.$refs.mapComponent.fitStreetBounds(bounds)
+			if (this.osm !== null) {
+				return
+			}
+			try {
+				const { data } = await axios.post(generateUrl('/apps/territorio/place-search/street'), question)
+				if (this.found === asked && data.row !== null) {
+					this.found = osmResult(data.row, this.subcategories)
+					this.$refs.mapComponent.fitStreetBounds(data.row.bounds)
+				}
+			} catch (exception) {
+				warnError('asking the Place search for a whole street failed', exception)
 			}
 		},
 
@@ -1046,6 +1065,17 @@ export default {
 			this.historyFailed = false
 			if (feature !== undefined) {
 				this.loadHistory(id)
+			}
+		},
+
+		/**
+		 * A click or Enter on a record of the map. An open form stays: what it holds is not saved yet (#516).
+		 *
+		 * @param {number} id the record's id
+		 */
+		selectOnMap(id) {
+			if (!this.draftEditable) {
+				this.select(id)
 			}
 		},
 
@@ -1703,6 +1733,7 @@ export default {
 				}
 				this.selectedId = data.id
 				this.draft = draftFrom(data)
+				this.editing = false
 				// The save ends the form the GPS line named the origin of; the
 				// record's later edits are its own (#325).
 				this.gpsNote = ''

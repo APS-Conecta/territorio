@@ -27,7 +27,7 @@ use UnexpectedValueException;
 
 /**
  * Finds the streets and places of OpenStreetMap (ADR-0004): in Nominatim, its public search service, when a
- * person asks, and in the centre's own Place search, Photon, while a person types.
+ * person asks, and in the centre's own Place search, Photon, while a person types and when they choose a street.
  *
  * The public service's policy binds whoever ships the app: https://operations.osmfoundation.org/policies/nominatim/
  */
@@ -42,9 +42,13 @@ class OsmSearchService {
 	private const MAX_RESULTS = 40;
 	private const MAX_ROWS = 10;
 	private const MAX_SECONDS = 10;
-	/** For all the requests of a text being typed, which the next one makes useless, and for each of them. */
+	/** For all the requests of a text being typed, which the next one makes useless, or of a street chosen, and for each of them. */
 	private const MAX_SECONDS_TYPING = 6;
 	private const MAX_SECONDS_PLACES = 3;
+	/** The most Photon gives to one request. */
+	private const MAX_PIECES = 50;
+	/** How far around its own line a street that leaves the area of the list is looked for. */
+	private const AROUND_DEGREES = 0.1;
 	/** The rows kept for the country's best, so that distance never hides a place typed by its name. */
 	private const MAX_FAR = 3;
 	/** What is listed after every other place: stops, car parks, access roads and paths carry the name of what they lead to. */
@@ -112,15 +116,9 @@ class OsmSearchService {
 	public function searchPlaces(string $text, BoundingBox $onScreen): array {
 		$until = hrtime(true) / 1e9 + self::MAX_SECONDS_TYPING;
 		$box = $this->nearest($onScreen);
-		$wider = BoundingBox::fromBounds(
-			max(-90, $box->minLat() - 1),
-			max(-180, $box->minLon() - 1),
-			min(90, $box->maxLat() + 1),
-			min(180, $box->maxLon() + 1),
-		);
 		$logged = false;
 		$ofComuna = $this->askPlaces($text, $box, $until, $logged);
-		$around = $this->askPlaces($text, $wider, $until, $logged);
+		$around = $this->askPlaces($text, $box->widenedBy(1), $until, $logged);
 		$ofChile = $this->askPlaces($text, null, $until, $logged);
 		if ($ofComuna === null && $around === null && $ofChile === null) {
 			throw new ServerFaultException('unavailable');
@@ -139,6 +137,43 @@ class OsmSearchService {
 		}
 
 		return $this->rows($fitting === [] ? $this->nearestFirst($found, $near) : $results);
+	}
+
+	/**
+	 * A street found while typing, whole: Photon leaves pieces of one name out of the list's answers, and none out of these.
+	 *
+	 * The box asked is the list's, or one around the street's own line when that leaves it. Each full answer has
+	 * its box asked again in quarters. The first request that fails, or the end of their time, ends them: the
+	 * pieces found are kept.
+	 *
+	 * @param string $name its row's, as $city and $line, the box of the line its row has
+	 * @return ?array<string, mixed> its row with every piece found in its line, or null when none was
+	 * @throws ServerFaultException when the first request gives no usable answer, or there is none to ask
+	 */
+	public function wholeStreet(string $name, string $city, BoundingBox $line, BoundingBox $onScreen): ?array {
+		$until = hrtime(true) / 1e9 + self::MAX_SECONDS_TYPING;
+		$box = $this->nearest($onScreen);
+		$inside = $box->holds($line->minLon(), $line->minLat()) && $box->holds($line->maxLon(), $line->maxLat());
+		$boxes = [$inside ? $box : $line->widenedBy(self::AROUND_DEGREES)];
+		$logged = false;
+		$pieces = null;
+		while ($boxes !== []) {
+			$box = array_shift($boxes);
+			$features = $this->placeFeatures($name, $box, $until, $logged, self::MAX_PIECES, '&dedupe=0&osm_tag=highway');
+			if ($features === null) {
+				break;
+			}
+			$pieces = ($pieces ?? []) + self::read($features);
+			if (count($features) >= self::MAX_PIECES) {
+				array_push($boxes, ...$box->quarters());
+			}
+		}
+		if ($pieces === null) {
+			throw new ServerFaultException('unavailable');
+		}
+		$street = OsmResult::joinStreets(array_filter($pieces, static fn (OsmResult $piece): bool => $piece->isPieceOf($name, $city)));
+
+		return ($street[0] ?? null)?->toClient(null);
 	}
 
 	/**
@@ -251,38 +286,57 @@ class OsmSearchService {
 	}
 
 	/**
+	 * One of the requests of a text being typed.
+	 *
+	 * @param bool $last asks for what LISTED_LAST names and nothing else, which is left out otherwise
+	 * @return ?array<string, OsmResult> by their ids; null as {@see placeFeatures()}, which says the rest
+	 */
+	private function askPlaces(string $text, ?BoundingBox $box, float $until, bool &$logged, bool $last = false): ?array {
+		$features = $this->placeFeatures(
+			$text,
+			$box,
+			$until,
+			$logged,
+			// In a box, room for a street's pieces, and for the places the Registry holds.
+			$box === null || $last ? self::MAX_ROWS : 2 * self::MAX_ROWS,
+			// Photon takes `exclude` repeated and the values of `include` in one.
+			$last ? '&include=' . implode(',', self::LISTED_LAST) : '&exclude=' . implode('&exclude=', self::LISTED_LAST),
+		);
+
+		return $features === null ? null : self::read($features);
+	}
+
+	/**
 	 * One request to the Place search, for Chile alone.
 	 *
 	 * @param ?BoundingBox $box null for the whole country
-	 * @param float $until when the text's time ends
-	 * @param bool $logged whether one of the text's requests failed before, as only the first to fail is logged
-	 * @param bool $last asks for what LISTED_LAST names and nothing else, which is left out otherwise
-	 * @return ?array<string, OsmResult> by their ids; null when it gives no usable answer
+	 * @param float $until when the time of the requests it is one of ends
+	 * @param bool $logged whether one of them failed before, as only the first to fail is logged
+	 * @param string $which the parameters that say what is asked for, written out
+	 * @return ?array<mixed> the answer's features; null when it gives no usable answer
 	 */
-	private function askPlaces(string $text, ?BoundingBox $box, float $until, bool &$logged, bool $last = false): ?array {
+	private function placeFeatures(string $text, ?BoundingBox $box, float $until, bool &$logged, int $limit, string $which): ?array {
 		try {
 			$seconds = min(self::MAX_SECONDS_PLACES, $until - hrtime(true) / 1e9);
 			if ($seconds < 0.001) {
 				// The HTTP client counts whole milliseconds and takes 0 for no limit.
 				throw new UnexpectedValueException();
 			}
-			return self::read($this->features(OsmSearchAddress::check($this->address->ofPlaces()) . '/api', [
-				// Written out, because Photon takes `exclude` repeated and the values of `include` in one.
+			return $this->features(OsmSearchAddress::check($this->address->ofPlaces()) . '/api', [
 				'query' => http_build_query([
 					'q' => $text,
 					'countrycode' => 'CL',
 					'lang' => 'es',
 					// The whole line of a street.
 					'geometry' => 'true',
-					// In a box, room for a street's pieces, and for the places the Registry holds.
-					'limit' => $box === null || $last ? self::MAX_ROWS : 2 * self::MAX_ROWS,
+					'limit' => $limit,
 				] + ($box === null ? [] : [
 					'bbox' => implode(',', [$box->minLon(), $box->minLat(), $box->maxLon(), $box->maxLat()]),
-				])) . ($last ? '&include=' . implode(',', self::LISTED_LAST) : '&exclude=' . implode('&exclude=', self::LISTED_LAST)),
+				])) . $which,
 				'timeout' => $seconds,
 				// It is on the suite's own network. Only this request may reach one.
 				'nextcloud' => ['allow_local_address' => true],
-			]));
+			]);
 		} catch (Throwable $e) {
 			if (!$logged) {
 				$this->logFailure('A Place search', $e);

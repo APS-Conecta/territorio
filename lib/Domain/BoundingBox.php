@@ -71,6 +71,29 @@ final class BoundingBox {
 		return $this->maxLon;
 	}
 
+	/** This box and $degrees more on each side, within the edges of the world. */
+	public function widenedBy(float $degrees): self {
+		return new self(
+			max(-90, $this->minLat - $degrees),
+			max(-180, $this->minLon - $degrees),
+			min(90, $this->maxLat + $degrees),
+			min(180, $this->maxLon + $degrees),
+		);
+	}
+
+	/** @return list<self> south-west, south-east, north-west and north-east */
+	public function quarters(): array {
+		$lat = ($this->minLat + $this->maxLat) / 2;
+		$lon = ($this->minLon + $this->maxLon) / 2;
+
+		return [
+			new self($this->minLat, $this->minLon, $lat, $lon),
+			new self($this->minLat, $lon, $lat, $this->maxLon),
+			new self($lat, $this->minLon, $this->maxLat, $lon),
+			new self($lat, $lon, $this->maxLat, $this->maxLon),
+		];
+	}
+
 	/**
 	 * Leaflet's fitBounds order, [[south, west], [north, east]].
 	 *

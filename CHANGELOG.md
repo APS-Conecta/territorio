@@ -5,6 +5,102 @@ All notable changes to Territorio are recorded here. Decisions behind them live 
 
 ## [Unreleased]
 
+## [0.85.0] — 2027-01-02
+
+### Added
+
+- Tabla has its own «Buscar en la tabla» and «Sector» list. The search finds a record by name, address,
+  contact, Category or Subcategory, the count reads «3 registros de 7», and «Ver todos» clears both when
+  nothing matches. What is typed and chosen lasts while the app is open (#469).
+- A record's card says who changed it last and when, in «Último cambio» (#471).
+- Análisis filters by «Línea» in «Tipo» and by «En un sector» in «Ubicación» (#474).
+- Análisis has «Ver en la tabla» beside «Ver en el mapa»: the Tabla opens with exactly the places counted,
+  the ones with no location included, under a chip «Resultados de Análisis» that removes the selection
+  (#475).
+- The search box, «Buscar lugares y calles», finds streets and places in OpenStreetMap when a person
+  asks. A place gets a provisional pin and a card, a street is shown in full,
+  and the Registry gains nothing (#477).
+- A street that OpenStreetMap keeps in pieces is one row of the search, and choosing it marks its
+  whole length on the map until the next search, the next record opened or the search cleared (#478).
+- The searches in OpenStreetMap leave at most one per second, counting everyone who uses the app. A search
+  that would wait more than five seconds for its turn fails instead, and a good answer is kept for a day in
+  Nextcloud's cache (#479).
+- An administrator can change the address of the OpenStreetMap search, or leave it empty to switch off both
+  searches, that one and the one while typing, in «Búsqueda en OpenStreetMap» on Territorio's administration
+  page (#480).
+- «Agregar al mapa», on the card of a place found in OpenStreetMap, opens the new Place's form with its
+  Subcategory, name, address, position and Fuente filled in. Nothing is saved before «Guardar» (#482).
+- «Cancelar» beside «Guardar» in the form of every new record, which leaves nothing (#482).
+- The search box lists streets and places of all of Chile while a person types, from the third letter, each
+  with its city and the Comuna's first. They come from the centre's own Place search, which the suite brings,
+  so what is typed stays in the centre; OpenStreetMap is still asked only when a person asks (#505).
+- Enter in the search box opens the first result: a record of «En tu mapa», or else the first street or
+  place. Pressed before the answer to what is typed, it opens the first row when it comes. The arrows choose
+  another row, down to the last one, which asks OpenStreetMap (#507).
+- «Buscar «…» en OpenStreetMap» looks in the Comuna, or in the area on screen with no Comuna, and in all of
+  Chile when that gives fewer than ten results. Both answers are one list, the Comuna's first and each result
+  with its city. In Santiago a street of the same name in two comunas is two results, here and while a person
+  types (#508).
+
+### Changed
+
+- The search box, «Más», «Agregar», «Medir» and the list with its «Ordenar» and «Sector» show on Mapa alone.
+  Tabla and Análisis take the whole screen, with ☰ in their own header on a phone (#468).
+- What is typed in the search box narrows neither the Tabla nor an export, and the Export log does not name
+  it (#468).
+- The empty list says «Todavía no hay registros» and nothing else (#468).
+- Tabla lists every live record: «Capas», Mapa's «Sector» list and a selection brought from Análisis leave
+  it whole (#469).
+- One click on a pin, a line or an area opens its full card in the right-hand sidebar, with no box over the
+  map. At the top are its icon, its name, its Category and Subcategory, and «Editar», «Mover» and «Retirar»
+  (#470).
+- The card shows at once everything recorded, each line with its icon: address, hours, phone, email, contact person with their role, notes and source; a line's length or an area's surface; a Sector's Límite and its registered population. What has no value is left out (#471).
+- The phone and the email are links that call and write. A stored text that is not one phone number or one email address stays text (#471).
+- A record's form shows its everyday fields unfolded and in one order. Only «Coordenadas y fuente» is folded, and it opens when a save is refused. The hints on placing the pin, on reshaping and on where the Sector comes from are gone, and what a refused save says stays in sight while the form scrolls (#472).
+- Análisis opens with a table of the Sectors: Personas inscritas, Lugares and Lugares por cada
+  1.000 personas, in place of «Por sector». Every filter changes it; a Sector chosen in «Dentro de»
+  marks its row and leaves the others beside it (#473).
+- A Sector with no Población inscrita shows «Agregar» there, which opens its form (#473).
+- Análisis keeps two filters in sight: «Categoría», with each Category's Subcategories under it, and
+  «Dentro de». Buscar, Tipo and Ubicación are behind «Más filtros», which counts the ones in use. Each
+  filter in use has its chip (#474).
+- «Categorías» has a bar per Category and becomes «Subcategorías» inside one. «Por revisar» counts the
+  places with no location and those outside the Sectors, in place of the three location cards (#474).
+- «Ubicación» offers only the choices that can match, with or without a Sector drawn (#474).
+- The search box does not offer the Boundary features an administrator loads. They keep one use: a
+  drawn line snaps to them (#476).
+- The search in OpenStreetMap leaves out a place the Registry already holds: a live record of the same
+  name within 200 m (#482).
+- While a person types, the nearest streets and places come first: the Comuna's, then those around it, then up
+  to three of the rest of Chile, so that a city or a hospital far away is reached by its name. Every typed word
+  has to begin a word of the row, unless no row has them all; bus stops, car parks, access roads and paths come
+  last; and in Santiago the row says the comuna (#506).
+
+### Removed
+
+- Tabla's «Volver al mapa»: the navigation does that (#469).
+- The card's «Centrar» button: opening a record from the list or the search box already moves the map to it
+  (#470).
+- The introduction and the explanatory sentences of Análisis (#474).
+- «Exportar» of Análisis: «Ver en el mapa» carries the same places, and «Más» exports them (#475).
+- The route `GET /boundaries/names` (#476).
+
+### Fixed
+
+- A save refused after its record was closed is read on every screen, also on a phone, not only in the
+  navigation's list (#468).
+- A record opened from the Tabla while Mapa hides it has its pin on the map, and «Mover», until its card
+  closes (#475).
+- «Cerrar», on the card of a place found in OpenStreetMap, and «Editar categorías» no longer count as a
+  click on the map, which moved the open Place or added a point to the drawing (#500).
+- With a Sector's card open, one click on a record inside it opens that record (#500).
+- With «Imprimir» open, opening a record or a new record's form shows it (#500).
+- «Exportar» after «Ver en el mapa» carries the places Análisis counted, without the Zone of «Dentro de»
+  drawn around them (#500).
+- A street found while typing is marked whole when a person chooses it, not a few of its pieces (#516).
+- A click on a record of the map leaves an open form as it is: a Route or Zone just drawn, or a record under
+  «Editar», is not lost (#516).
+
 ## [0.84.3] — 2026-12-26
 
 ### Added

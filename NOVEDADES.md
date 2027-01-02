@@ -2,6 +2,20 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Novedades de Territorio
 
+## 0.85.0 - 2027-01-02
+
+- En «Mapa», escribe tres letras o más en «Buscar lugares y calles» y aparecen calles y lugares de todo Chile, primero los de tu comuna, cada uno con su ciudad. Enter abre el primer resultado. Si eliges una calle, se marca entera.
+- Esa búsqueda no sale de tu centro. Solo la última fila, «Buscar «…» en OpenStreetMap», envía fuera lo que escribiste: no la uses con datos de pacientes.
+- «Agregar al mapa», en la tarjeta de un lugar encontrado, abre el formulario con sus datos ya escritos. El lugar queda registrado cuando pulsas «Guardar».
+- En «Mapa», un clic en un registro abre su ficha completa, con el horario, el teléfono, el correo y el último cambio.
+- El formulario muestra a la vista los datos de uso diario y deja plegado «Coordenadas y fuente». Al guardar vuelves a la ficha. Un clic en otro registro del mapa no cierra un formulario abierto.
+- «Tabla» tiene su propia búsqueda y su propia lista «Sector»: lo que filtras en «Mapa» ya no la cambia.
+- «Análisis» compara los sectores por «Lugares por cada 1.000 personas». Si a un sector le falta la población inscrita, la escribes desde ahí con «Agregar».
+- «Análisis» deja a la vista dos filtros, «Categoría» y «Dentro de». Los demás están en «Más filtros».
+- «Ver en la tabla» abre en «Tabla» los lugares que cuenta «Análisis». Para exportarlos, pulsa «Ver en el mapa» y luego «Más».
+- El cuadro de búsqueda, «Más» y la lista de la izquierda están solo en «Mapa».
+- Si administras el servidor, en «Búsqueda en OpenStreetMap» puedes cambiar la dirección del servicio o dejarla vacía, lo que apaga las dos búsquedas. La búsqueda mientras escribes necesita la versión 1.7.0 de la suite o una posterior.
+
 ## 0.84.3 - 2026-12-26
 
 - El mapa se abre donde lo dejaste, también después de cerrar sesión y en otro computador.
